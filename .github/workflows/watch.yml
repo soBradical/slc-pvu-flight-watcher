@@ -1,0 +1,84 @@
+name: Check SLC and PVU Flight Deals
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "What to run"
+        type: choice
+        default: "Normal scan (3 credits, or 2 if the hub scan already ran today)"
+        options:
+          - "Normal scan (3 credits, or 2 if the hub scan already ran today)"
+          - "Test notification (0 credits)"
+          - "Bags test (2 credits)"
+          - "Hub check (2 credits)"
+      hub_check:
+        description: 'Only for Hub check: airport and dates, e.g. "LIH 2027-01-07 2027-01-13"'
+        type: string
+        default: ""
+  schedule:
+    # Cron times are always UTC: 14:17 and 02:17 UTC = 7:17 AM and 7:17 PM MST (8:17 during daylight time).
+    # Credits: 3 + 2 a day (the hub scan runs once a day) = about 150 a month of the 250 free.
+    - cron: '17 14,2 * * *'
+
+permissions:
+  contents: write
+
+# Never let a manual run overlap a scheduled one (they would race on deals.db).
+concurrency:
+  group: flight-watcher
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run flight watcher
+        env:
+          SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          MODE: ${{ inputs.mode }}
+          HUB_CHECK: ${{ inputs.hub_check }}
+        run: |
+          # Scheduled runs have no inputs, so MODE is empty and a normal scan runs.
+          case "$MODE" in
+            "Test notification"*)
+              python deal_watcher.py --test-push ;;
+            "Bags test"*)
+              python deal_watcher.py --bags-test ;;
+            "Hub check"*)
+              if [ -z "$HUB_CHECK" ]; then
+                echo "Hub check needs an airport and dates, e.g. LIH 2027-01-07 2027-01-13"
+                exit 1
+              fi
+              # Unquoted on purpose: "AIRPORT START END" becomes three arguments (validated by the script).
+              python deal_watcher.py --hub-check $HUB_CHECK ;;
+            *)
+              if [ -n "$HUB_CHECK" ]; then
+                echo "Note: the hub check box is only used when 'Hub check' is chosen; running a normal scan."
+              fi
+              python deal_watcher.py ;;
+          esac
+
+      # always(): save even if the scan reported errors, so alerts that were
+      # already sent aren't forgotten and re-sent on the next run.
+      - name: Save deals.db, price history and status
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deals.db
+          if [ -d history ]; then git add history; fi
+          if [ -f status.json ]; then git add status.json; fi
+          git diff --staged --quiet || git commit -m "Update seen deals, price history and status"
+          # Pick up any commit you made (e.g. from the GitHub web editor) mid-run.
+          git pull --rebase
+          git push
