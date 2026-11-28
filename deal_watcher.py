@@ -1,4 +1,5 @@
 import argparse
+import base64
 import csv
 import glob
 import hashlib
@@ -9,7 +10,7 @@ import sqlite3
 import sys
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 SERPAPI_KEY = os.environ.get("SERPAPI_KEY", "")
@@ -572,8 +573,45 @@ HISTORY_DIR = "history"
 HISTORY_COLUMNS = [
     "observed_at", "scan", "origin", "city", "country", "airport", "start_date",
     "end_date", "airline", "stops", "flight_duration_min", "base_price", "bag_fee",
-    "total_price", "ceiling",
+    "total_price", "ceiling", "departure_airport",
 ]
+# A Google Flights "tfs" link value is a base64 protobuf. Each flight leg holds its
+# departure airport as field 13 (byte "j"), a small message whose field 2 is the code.
+_TFS_FROM = re.compile(rb"j[\x05-\x0f](?:\x08[\x00-\x7f])?\x12\x03([A-Z]{3})")
+
+
+def departure_airport(dest: dict, allowed: list[str]) -> str:
+    """Which of the searched airports this fare leaves from, or "" if it can't be told.
+
+    Explore results don't say, but their Google Flights link usually does. Only a
+    single, searched airport counts, so an unexpected link never guesses wrong.
+    """
+    if dest.get("_departure"):
+        return dest["_departure"]
+    try:
+        tfs = parse_qs(urlparse(dest.get("link") or "").query).get("tfs", [""])[0]
+        if not tfs:
+            return ""
+        raw = base64.urlsafe_b64decode(tfs + "=" * (-len(tfs) % 4))
+    except Exception:
+        return ""
+    found = {code.decode() for code in _TFS_FROM.findall(raw)} & set(allowed)
+    return found.pop() if len(found) == 1 else ""
+
+
+def upgrade_history_file(path: str):
+    """Add any new columns to an existing monthly file (old rows get blanks)."""
+    with open(path, newline="", encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))
+    if not rows or rows[0] == HISTORY_COLUMNS:
+        return
+    old = rows[0]
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(HISTORY_COLUMNS)
+        for row in rows[1:]:
+            values = dict(zip(old, row))
+            writer.writerow([values.get(col, "") for col in HISTORY_COLUMNS])
 
 
 def log_prices(destinations: list[dict], origin_label: str, is_hub_scan: bool, bags_included: bool = False):
@@ -615,6 +653,7 @@ def log_prices(destinations: list[dict], origin_label: str, is_hub_scan: bool, b
             bag_fee,
             total_price,
             get_threshold(city, country, is_hub_scan=is_hub_scan),
+            departure_airport(dest, (POSITIONING_HUBS if is_hub_scan else DEPARTURE_AIRPORTS).split(",")),
         ])
     if not rows:
         return
@@ -622,6 +661,8 @@ def log_prices(destinations: list[dict], origin_label: str, is_hub_scan: bool, b
     try:
         os.makedirs(HISTORY_DIR, exist_ok=True)
         is_new = not os.path.exists(path)
+        if not is_new:
+            upgrade_history_file(path)
         with open(path, "a", newline="", encoding="utf-8") as fh:
             writer = csv.writer(fh)
             if is_new:
@@ -951,7 +992,7 @@ def process_destinations(
                 f"after you land (separate tickets)"
             )
         elif is_hub_scan:
-            route_label = origin_label
+            route_label = departure_airport(dest, POSITIONING_HUBS.split(",")) or origin_label
             price_label = f"~${total_price}"
             total_line = (
                 f"Hub fare ${effective_price}{bag_label} + est. ${POSITIONING_ESTIMATE_RT} "
@@ -962,7 +1003,7 @@ def process_destinations(
                 "(book the hop yourself; leave a long connection)"
             )
         else:
-            route_label = origin_label
+            route_label = departure_airport(dest, DEPARTURE_AIRPORTS.split(",")) or origin_label
             price_label = f"${total_price}"
             total_line = f"Total: ${effective_price}{bag_label}"
             hub_note = ""
@@ -1157,6 +1198,8 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
             hawaii_batch = safe_fetch(
                 "SLC-Hawaii", dur, departure_id="SLC", arrival_area_id="/m/03gh4", bags=SEARCH_BAGS
             )
+            for d in hawaii_batch:
+                d["_departure"] = "SLC"  # this search only leaves from SLC
             hub_hawaii_batch = []
             if hub_scan_due(conn):
                 errors_before = len(ERRORS)
@@ -1177,6 +1220,9 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
             "bags": SEARCH_BAGS if fixture is None else int(bags_included),
             "general_bags": int(general_bags),
         }
+        if general_batch:
+            known = sum(1 for d in general_batch if departure_airport(d, DEPARTURE_AIRPORTS.split(",")))
+            print(f"Departure airport (SLC or PVU) found for {known} of {len(general_batch)} everywhere fares.")
         print(
             f"Explore scan (duration={dur}) returned "
             f"{len(general_batch)} general + {len(hawaii_batch)} SLC-Hawaii + "
