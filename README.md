@@ -1,0 +1,182 @@
+# slc-pvu-flight-watcher
+
+A personal flight-deal watcher for Salt Lake City (SLC) and Provo (PVU). It runs twice a day on GitHub Actions, looks for unusually cheap round-trip fares, and sends a push notification to your phone when one beats your price ceilings.
+
+Prices are **per person, round trip, with a carry-on bag included**. The searches ask for carry-on prices directly, so budget airlines' bag fees are already in the fare and the cheapest carry-on-friendly airline is shown. Alerts also show a "family of 4" estimate.
+
+## What it does
+
+Each run makes up to three SerpAPI "Google Travel Explore" searches for one-week trips (up to one stop):
+
+1. **General:** the cheapest fares from SLC and PVU to everywhere.
+2. **Hawaii:** the cheapest fares from SLC to Hawaii.
+3. **Positioning hubs:** the cheapest fares from LAX, SEA, SFO and PHX to Hawaii (see [Hub deals](#hub-deals)). This one runs only on the first run of each day.
+
+For each fare it:
+
+- drops domestic flights longer than 11 hours,
+- compares the total to the price ceiling for that region,
+- sends an alert if it's under the ceiling and new (or at least $25 cheaper than the last alert for the same trip).
+
+It also checks a free deal feed (The Flight Deal) and alerts on posts that mention SLC or Provo. Feeds cost no SerpAPI credits. (Secret Flying was removed because it blocks GitHub's servers.)
+
+Everything it sees is appended to a monthly price log, so you can tune the ceilings from real data.
+
+## Price ceilings (defaults)
+
+Edit these at the top of `deal_watcher.py`. They are round-trip dollars per person, including carry-on fees.
+
+| Setting | Default | Covers |
+|---|---|---|
+| `SHORT_HAUL_WEST_MAX` | $110 | Las Vegas, Phoenix, Denver, California, Pacific Northwest, etc. |
+| `MAINLAND_US_MAX` | $195 | Rest of the mainland US |
+| `FLORIDA_GULF_MAX` | $230 | Florida and Gulf Coast |
+| `ALASKA_TERRITORY_MAX` | $340 | Alaska, Puerto Rico, US Virgin Islands |
+| `HAWAII_MAX` | $360 | SLC/PVU to Hawaii |
+| `NEAR_INTL_MAX` | $340 | Mexico, Canada, Caribbean, Central America |
+| `EUROPE_SA_MAX` | $580 | Europe and South America |
+| `LONG_HAUL_PACIFIC_MAX` | $750 | Asia, Oceania, Middle East, Africa |
+| `HUB_HAWAII_TOTAL_MAX` | $300 | Hub fare plus the hop from SLC (see below) |
+| `RE_ALERT_DROP` | $25 | A known fare re-alerts only if it drops by this much |
+
+Ceilings are guesses meant to be reviewed. Once the watcher has collected a few weeks of data, compare `history/prices-*.csv` against them.
+
+## Hub deals
+
+Flights to Hawaii are often cheaper from a West Coast airport. A "hub deal" means: fly SLC/PVU to the hub on the same day, then take a separate ticket from the hub to Hawaii.
+
+When a hub fare could pass the ceiling (the fare plus a $170 minimum hop is at or under `HUB_HAWAII_TOTAL_MAX`), the watcher spends 2 SerpAPI credits to look up the real connection:
+
+1. Find which hub the fare leaves from, and when.
+2. Find the cheapest nonstop SLC/PVU round trip that lands at least 3 hours before that flight.
+
+The alert then shows the real total, flight times and connection length. If the lookup can't run or fails, you get an alert using a flat $170 estimate, marked "not verified". Real hops seen so far cost about $190 to $260 round trip, so hub deals are rare.
+
+The watcher does not check the return timing. The alert reminds you to book the flight home so it leaves at least 2 hours after you land. Because these are separate tickets, an airline will not rebook you if the first flight is late.
+
+The hub scan itself runs once a day (`HUB_SCANS_PER_DAY`; set it to 0 to turn hub deals off). Lookup limits: 36 credits per month (`HUB_CHECK_BUDGET_MONTHLY`) and no lookups when SerpAPI credits left would drop below 20 (`HUB_CHECK_CREDIT_RESERVE`). Each fare is only looked up once unless it gets $25 cheaper.
+
+## Setup
+
+1. Put this repository on GitHub (it can be public; secrets are not stored in it).
+2. Create a [SerpAPI](https://serpapi.com) account. The free plan includes 250 searches a month.
+3. Pick a long, random ntfy topic name (for example `slc-flights-8f3k2m9x`). Anyone who knows the name can read and send to it, so treat it like a password.
+4. Install the [ntfy](https://ntfy.sh) app on your phone and subscribe to that topic.
+5. In the repository, go to **Settings > Secrets and variables > Actions** and add two repository secrets:
+   - `SERPAPI_KEY`: your SerpAPI key
+   - `NTFY_TOPIC`: the topic name from step 3
+6. Go to the **Actions** tab, choose **Check SLC and PVU Flight Deals**, click **Run workflow**, and choose **Test notification** in the **What to run** list. Your phone should get "Flight watcher test" within seconds. This uses no credits.
+
+The workflow then runs on its own at 7:17 AM and 7:17 PM Mountain Standard Time (8:17 by the clock during daylight saving time). The schedule is written in UTC (`17 14,2 * * *`) because GitHub always reads it that way. GitHub can delay scheduled runs, sometimes by an hour or more, and occasionally skips one when it's busy. Scheduled runs only use the workflow file on the default branch (`main`).
+
+## Dashboard
+
+`dashboard/index.html` is a page that shows:
+
+- **Watcher health:** the last run, credits left, how each search went, the deal feed and hub lookups, and any errors.
+- **Closest to a deal:** each destination's latest fare per person and for 4 people, its ceiling, and how far over or under it is. A green mark means it's under the ceiling; amber means it's within 15%.
+- **Hub fares to Hawaii**, in their own table.
+- **Trends:** the cheapest fare per day for each region, and a chart for any one destination you pick.
+
+It reads `status.json` and `history/` from the repository, so it updates by itself a minute or so after each run. It costs no SerpAPI credits.
+
+**Turn it on (once):**
+
+1. In the repository, go to **Settings > Pages**.
+2. Under **Build and deployment**, set **Source** to **Deploy from a branch**.
+3. Set **Branch** to `main` and the folder to `/ (root)`, then click **Save**.
+4. After a minute or two, the dashboard is at `https://<your-username>.github.io/<repository-name>/dashboard/` (Settings > Pages shows the site address at the top).
+
+The page is public, like the repository. It asks search engines not to list it, and it holds no secrets: `status.json` contains only run results and errors that have already been scrubbed. Don't add trips you've actually booked to the repository, alerts or dashboard. GitHub Pages on the free plan needs a public repository, so making the repository private turns the dashboard off.
+
+Until the first run that writes `status.json`, the health section says "No status yet"; the fare tables and charts work from the price history right away.
+
+## Credit budget
+
+| Item | Credits |
+|---|---|
+| Morning run (general, Hawaii, hubs) | 3 |
+| Evening run (general, Hawaii) | 2 |
+| Per month | about 150 |
+| Hub lookups (capped, rare) | up to 36 a month |
+
+That leaves a cushion under the 250 free searches a month. Checking your credit balance and the account details is free. You get a push when fewer than 20 credits are left (once a month).
+
+## Manual runs
+
+In **Actions > Check SLC and PVU Flight Deals > Run workflow**, pick one option from **What to run**:
+
+| Option | What it does | Credits |
+|---|---|---|
+| Normal scan | The same scan as the schedule. Sends real alerts. | 3, or 2 if the hub scan already ran today |
+| Test notification | Sends one test push and stops | 0 |
+| Bags test | Shows how SerpAPI's `bags` option changes Explore prices and which airline becomes cheapest. Last run: Frontier +$64 to +$80, Breeze +$90, others +$0; the cheapest airline changed for 15 of 47 destinations. | 2 |
+| Hub check | Also fill in the hub box with an airport and dates, for example `LIH 2027-01-07 2027-01-13`. Prints the hubs and the cheapest workable hop. Sends no alerts. | 2 |
+
+The hub box is ignored unless **Hub check** is chosen.
+
+## Tests
+
+The tests run on GitHub automatically, in the **Tests** workflow, whenever `deal_watcher.py`, the tests or a workflow file changes, including edits you make in the web editor. They use made-up data, so they cost no SerpAPI credits and send no notifications.
+
+- A green check next to your commit means the tests passed.
+- A red X means something broke. GitHub emails you, and the **Tests** run in the Actions tab shows which test failed. A bad paste usually shows up here.
+- The settings you tune (ceilings, fees, hop estimates) are fixed inside the tests, so changing them won't make tests fail.
+- To run them by hand: **Actions > Tests > Run workflow**. On a computer: `python -m unittest discover -s tests -v`.
+
+## Running on a computer
+
+Requires Python 3.10 or newer (the workflow uses 3.12) and no extra packages. Set `SERPAPI_KEY` and `NTFY_TOPIC` as environment variables first.
+
+```
+python deal_watcher.py                     # normal run
+python deal_watcher.py --dry-run           # print alerts instead of sending; deals.db is not changed
+python deal_watcher.py --save-fixture f.json   # normal run, then save the raw search results
+python deal_watcher.py --fixture f.json    # re-run from a saved file: no credits, no network searches
+python deal_watcher.py --test-push         # send one test notification
+python deal_watcher.py --bags-test         # 2 credits
+python deal_watcher.py --hub-check LIH 2027-01-07 2027-01-13   # 2 credits
+```
+
+## Files
+
+| Path | Purpose |
+|---|---|
+| `deal_watcher.py` | The whole program: settings at the top, then the search, alert and lookup logic |
+| `CHANGELOG.md` | What changed and why, newest first. Add a line when you change a setting. |
+| `.github/workflows/watch.yml` | The twice-daily schedule and the manual-run options |
+| `.github/workflows/tests.yml` | Runs the tests when the code changes |
+| `tests/test_deal_watcher.py` | Offline tests |
+| `deals.db` | SQLite memory of past alerts, so you aren't alerted twice. Updated by the workflow after each run. |
+| `history/prices-YYYY-MM.csv` | Every fare seen, one file per month, with the ceiling that applied. Opens in Excel or Google Sheets. |
+| `status.json` | What happened on the last run, for the dashboard. Written by the workflow after each run. |
+| `dashboard/index.html` | The dashboard page |
+| `.nojekyll` | Empty file that tells GitHub Pages to serve the files as they are |
+
+The workflow commits `deals.db` and `history/` back to the repository after each run. If you edit files in the GitHub web editor while a run is in progress, it will merge the changes first.
+
+## Errors
+
+If anything goes wrong, you get a "Flight watcher error" push and the Actions run is marked failed (GitHub also emails you). Alerts that were already sent are still saved, so they won't repeat. The same error is pushed at most once a day; later runs still log it and still show as failed.
+
+If SerpAPI credits run out completely, the watcher skips the flight searches (they would only fail), keeps checking the deal feed, and sends one "out of SerpAPI credits" push a month. Searches start again on their own when your plan resets.
+
+A deal feed that is blocked or down only logs a warning. You get one error push after it has failed 6 runs in a row (about 3 days). If a feed stays blocked, remove it from `RSS_FEEDS`.
+
+## Known limits
+
+- SerpAPI's Explore search reports only the cheapest fare per destination (now the cheapest with a carry-on). Fares with other bag needs aren't shown.
+- `SEARCH_BAGS` (top of `deal_watcher.py`) controls the carry-on pricing. Set it to 0 to go back to base fares plus the estimates in `CARRY_ON_FEES_RT`, which are then hard-coded and change over time.
+- If the everywhere search can't price a carry-on (SerpAPI has returned "Empty results" for it), the watcher repeats it without one and adds estimated fees from `CARRY_ON_FEES_RT` and `UNITED_NA_CARRY_ON_RT`. It tries carry-on pricing again after `CARRY_ON_RETRY_DAYS` (7). Alerts say "est. bag fee", and the dashboard marks those prices with *. Current estimates (round trip, checked November 2026): Frontier $80, Breeze $90, Allegiant $90, United Basic Economy $45. Spirit stopped flying in 2026, and JetBlue includes a carry-on on all fares.
+- In `history/prices-*.csv`, rows saved before this change list the base fare plus a `bag_fee`; newer rows list the carry-on price with `bag_fee` 0. `total_price` is comparable in both.
+- Searches cover one-week trips only (6 to 8 days), up to one stop.
+- Hub lookups don't check the return timing.
+- Fares for 4 people may not all be available at the single-seat price.
+
+## Troubleshooting
+
+- **No alerts:** Normal. Alerts only fire when a fare is under its ceiling. Open the latest `history/prices-*.csv` to see how close the best fares were.
+- **Scheduled run didn't happen:** GitHub sometimes delays or skips scheduled runs. Check that Actions is enabled (Settings > Actions) and that the workflow isn't shown as disabled in the Actions tab. GitHub turns off schedules in public repositories after 60 days with no commits, but the watcher's own commits keep it active.
+- **Red run in Actions:** Open the log. The error is also in your push notification.
+- **Test notification doesn't arrive:** Check that the `NTFY_TOPIC` secret exactly matches the topic your phone is subscribed to.
+- **Alerts repeat after a code change:** The format of the saved keys in `deals.db` changed. Delete `deals.db` for a clean start. The next run recreates it.

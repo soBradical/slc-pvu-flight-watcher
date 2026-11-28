@@ -1,0 +1,1300 @@
+import argparse
+import csv
+import glob
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import sys
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+SERPAPI_KEY = os.environ.get("SERPAPI_KEY", "")
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "")
+
+# Set by --dry-run / --fixture: alerts are printed instead of pushed and the
+# database on disk is never modified.
+DRY_RUN = False
+# Problems found during this run; reported in one push at the end.
+ERRORS: list[str] = []
+# SerpAPI credits left, as last reported by the (free) Account API; None if unknown.
+CREDITS_LEFT: int | None = None
+# False when running from a fixture: no live lookups are made.
+ALLOW_LOOKUPS = True
+# What happened this run, saved to status.json for the dashboard.
+STATUS: dict = {"searches": {}, "feeds": {}}
+
+# === 1. SEARCH SETTINGS ===
+DEPARTURE_AIRPORTS = "SLC,PVU"
+POSITIONING_HUBS = "LAX,SEA,SFO,PHX"
+ADULTS = 1                    # Searches and ceilings are per person
+FAMILY_SIZE = 4               # Only used for the "family of N" estimate line in alerts
+MAX_STOPS = 2                 # 1 = nonstop only, 2 = up to 1 stop, 0 = any stops
+TRIP_DURATIONS = [2]          # 2 = 1 week (6-8 days)
+MAX_DOMESTIC_HOURS = 11       # Blocks overnight/excessive layovers on US/Hawaii flights
+
+# === 2. REGIONAL ROUND-TRIP PRICE CEILINGS (USD, CARRY-ON INCLUDED) ===
+SHORT_HAUL_WEST_MAX = 110     # Vegas, Phoenix, Denver, LA, Seattle, etc.
+MAINLAND_US_MAX = 195         # Rest of Mainland US (East Coast, Midwest, Texas)
+FLORIDA_GULF_MAX = 230        # Florida & Gulf Coast beach airports
+ALASKA_TERRITORY_MAX = 340    # Alaska, Puerto Rico, USVI
+HAWAII_MAX = 360              # Direct SLC/PVU -> Hawaii ceiling
+HUB_HAWAII_TOTAL_MAX = 300    # Hub deal ceiling: hub fare + POSITIONING_ESTIMATE_RT (kept below the
+                              # direct HAWAII_MAX because a hub trip is more hassle)
+SEARCH_BAGS = 1               # Carry-on bags priced into every search (SerpAPI `bags`). Prices then already
+                              # include the carry-on fee and CARRY_ON_FEES_RT is not added. 0 = base fares +
+                              # the estimated fees below.
+POSITIONING_ESTIMATE_RT = 170 # Fallback guess for the same-day SLC/PVU <-> hub round trip, used only when
+                              # the real hop price can't be looked up (carry-on only; adjust to taste).
+                              # Real hops seen in January 2027 searches were about $190-$260.
+POSITIONING_FLOOR_RT = 170    # Cheapest plausible hop. A hub fare that can't beat the ceiling even with this
+                              # hop is skipped without spending any SerpAPI credits.
+HUB_CHECK_BUDGET_MONTHLY = 36 # SerpAPI credits per month for looking up real hub hops (2 per fare)
+HUB_CHECK_CREDIT_RESERVE = 20 # Skip hub lookups if they would leave fewer than this many credits
+HUB_CONNECT_BUFFER_MIN = 180  # The SLC/PVU flight must land at least this long before the Hawaii flight leaves
+HUB_PRICE_MATCH_TOLERANCE = 2 # Dollars: how closely a flight search must match the Explore fare to count as the same fare
+NEAR_INTL_MAX = 340           # Mexico, Canada, Caribbean, Central America
+EUROPE_SA_MAX = 580           # Europe & South America
+LONG_HAUL_PACIFIC_MAX = 750   # Asia, Australia, New Zealand, Middle East, Africa
+RE_ALERT_DROP = 25            # Re-alert only if an already-seen fare drops $25+
+LOW_QUOTA_WARN = 20           # Push a warning (once a month) when SerpAPI credits left drop below this
+CARRY_ON_RETRY_DAYS = 7       # If the everywhere search can't price a carry-on, use fee estimates this many days
+HUB_SCANS_PER_DAY = 1         # The hub -> Hawaii scan runs on the first run of each (Utah) day only
+RSS_FAIL_ALERT_RUNS = 6       # A feed that fails this many runs in a row (~3 days) triggers one error push
+
+# === 3. ROUND-TRIP OVERHEAD CARRY-ON FEE SURCHARGES (USD) ===
+# Used only when a search can't price the carry-on itself (SEARCH_BAGS = 0, or the fallback).
+# Checked November 2026. Fees vary by route and date, so these are typical round-trip amounts.
+CARRY_ON_FEES_RT = {
+    "frontier": 80,           # Bags test: +$64 to +$80 round trip on 12 routes (median +$80)
+    "breeze": 90,             # Bags test: +$90 round trip on 3 routes (Nice fare has no carry-on)
+    "allegiant": 90,          # Allegiant lists $10-$75 per flight; about $45 each way when added at booking
+}
+# Spirit stopped flying in 2026, and JetBlue Blue Basic has included a carry-on since September 2024.
+UNITED_NA_CARRY_ON_RT = 45    # United Basic Economy allows no carry-on in the US; this is the typical extra
+                              # for a fare that includes one (bags test: +$4 and +$42)
+
+# === 4. FREE MISTAKE-FARE RSS FEEDS (0 SERPAPI CREDITS) ===
+RSS_FEEDS = [
+    ("The Flight Deal", "https://www.theflightdeal.com/feed/"),
+]
+RSS_ORIGIN_PATTERN = re.compile(r"\b(SLC|Salt Lake|PVU|Provo)\b", re.IGNORECASE)
+
+FLORIDA_GULF_CITIES = {
+    "Orlando", "Sanford", "Tampa", "St. Petersburg", "Clearwater",
+    "Miami", "Fort Lauderdale", "Fort Myers", "Sarasota", "Bradenton",
+    "Pensacola", "Panama City", "Fort Walton Beach", "Destin", "Valparaiso",
+    "West Palm Beach", "Key West", "Jacksonville", "Daytona Beach",
+    "Melbourne", "Punta Gorda", "Vero Beach", "Gulfport", "Biloxi", "Mobile"
+}
+
+SHORT_HAUL_WEST_CITIES = {
+    "Las Vegas", "Phoenix", "Denver", "Los Angeles", "San Diego",
+    "Burbank", "Santa Ana", "Ontario", "Long Beach", "San Francisco",
+    "Oakland", "San Jose", "Sacramento", "Seattle", "Portland",
+    "Boise", "Reno", "Spokane", "Palm Springs", "Tucson", "Albuquerque"
+}
+
+ALASKA_TERRITORY_CITIES = {
+    "Anchorage", "Fairbanks", "Juneau", "Ketchikan", "Sitka",
+    "San Juan", "Aguadilla", "Ponce", "Charlotte Amalie", "Christiansted"
+}
+
+HAWAII_CITIES = {
+    "Honolulu", "Oahu", "Kahului", "Maui", "Kailua-Kona", "Kona",
+    "Big Island", "Lihue", "Kauai", "Hilo", "Kapalua", "Waimea", "Lanai City",
+    "Lanai", "Hana", "Ho'olehua", "Molokai", "Kaunakakai"
+}
+
+NEAR_INTL_COUNTRIES = {
+    "Mexico", "Canada", "Bahamas", "Jamaica", "Dominican Republic",
+    "Costa Rica", "Belize", "Aruba", "Turks and Caicos", "Puerto Rico",
+    "U.S. Virgin Islands", "Cayman Islands", "Panama", "Guatemala", "El Salvador"
+}
+
+EUROPE_SA_COUNTRIES = {
+    "United Kingdom", "France", "Germany", "Italy", "Spain", "Netherlands",
+    "Ireland", "Portugal", "Switzerland", "Austria", "Belgium", "Denmark",
+    "Sweden", "Norway", "Finland", "Iceland", "Greece", "Poland", "Czechia",
+    "Hungary", "Croatia", "Scotland", "Colombia", "Peru", "Ecuador",
+    "Brazil", "Argentina", "Chile"
+}
+
+US_TERRITORIES = {"Puerto Rico", "U.S. Virgin Islands"}
+
+DB_PATH = "deals.db"
+UTAH_TIME = timezone(timedelta(hours=-7))  # Mountain Standard Time; close enough for picking "today"
+
+
+def init_db(dry_run: bool = False):
+    if dry_run:
+        # Work on an in-memory copy so a dry run never touches deals.db.
+        conn = sqlite3.connect(":memory:")
+        if os.path.exists(DB_PATH):
+            disk = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+            disk.backup(conn)
+            disk.close()
+    else:
+        conn = sqlite3.connect(DB_PATH)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS seen_deals (
+            deal_key TEXT PRIMARY KEY,
+            lowest_price INTEGER NOT NULL,
+            last_alerted TEXT NOT NULL
+        )
+    """)
+    conn.commit()
+    return conn
+
+
+def get_region(city: str, country: str, is_hub_scan: bool = False) -> str:
+    """The ceiling region a destination belongs to (also used by the dashboard)."""
+    if is_hub_scan:
+        return "Hub to Hawaii"
+    # The city lists below are US-only. Without the country check, "Melbourne,
+    # Australia" or "Panama City, Panama" would match the Florida lists.
+    in_us = country == "United States"
+    if in_us and city in HAWAII_CITIES:
+        return "Hawaii"
+    if (in_us or country in US_TERRITORIES) and city in ALASKA_TERRITORY_CITIES:
+        return "Alaska & territories"
+    if in_us and city in FLORIDA_GULF_CITIES:
+        return "Florida & Gulf"
+    if in_us and city in SHORT_HAUL_WEST_CITIES:
+        return "West"
+    if in_us:
+        return "Mainland US"
+    if country in NEAR_INTL_COUNTRIES:
+        return "Near international"
+    if country in EUROPE_SA_COUNTRIES:
+        return "Europe & South America"
+    return "Long haul"
+
+
+def region_ceilings() -> dict[str, int]:
+    # Built on each call so edited (or test-pinned) settings are always used.
+    return {
+        "Hub to Hawaii": HUB_HAWAII_TOTAL_MAX,
+        "Hawaii": HAWAII_MAX,
+        "Alaska & territories": ALASKA_TERRITORY_MAX,
+        "Florida & Gulf": FLORIDA_GULF_MAX,
+        "West": SHORT_HAUL_WEST_MAX,
+        "Mainland US": MAINLAND_US_MAX,
+        "Near international": NEAR_INTL_MAX,
+        "Europe & South America": EUROPE_SA_MAX,
+        "Long haul": LONG_HAUL_PACIFIC_MAX,
+    }
+
+
+def get_threshold(city: str, country: str, is_hub_scan: bool = False) -> int:
+    return region_ceilings()[get_region(city, country, is_hub_scan)]
+
+
+def get_carry_on_surcharge(airline: str, country: str) -> int:
+    if not airline:
+        return 0
+    lower = airline.lower()
+    surcharge = 0
+    for carrier, fee in CARRY_ON_FEES_RT.items():
+        if carrier in lower:
+            surcharge = max(surcharge, fee)
+    # United Basic excludes a carry-on, but an itinerary like "Delta and United"
+    # is sold by another airline, so only charge when United is the only carrier.
+    only_united = all("united" in part for part in re.split(r",| and ", lower) if part.strip())
+    if only_united and country in {"United States", "Canada", "Mexico"}:
+        surcharge = max(surcharge, UNITED_NA_CARRY_ON_RT)
+    return surcharge
+
+
+def fetch_explore_deals(
+    travel_duration: int,
+    departure_id: str = DEPARTURE_AIRPORTS,
+    arrival_area_id: str | None = None,
+    bags: int = 0,
+) -> list[dict]:
+    params = {
+        "engine": "google_travel_explore",
+        "departure_id": departure_id,
+        "adults": ADULTS,
+        "stops": MAX_STOPS,
+        "travel_duration": travel_duration,
+        "currency": "USD",
+        "gl": "us",
+        "hl": "en",
+        "api_key": SERPAPI_KEY,
+    }
+    if arrival_area_id:
+        params["arrival_area_id"] = arrival_area_id
+    if bags:
+        params["bags"] = bags
+
+    query = urlencode(params)
+    req = Request(f"https://serpapi.com/search?{query}")
+    with urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if "error" in data:
+        raise RuntimeError(data["error"])
+    return data.get("destinations", [])
+
+
+def send_push(
+    title: str,
+    body: str,
+    click_url: str,
+    priority: str = "high",
+    tags: str = "airplane,money_with_wings",
+):
+    if DRY_RUN:
+        print(f"[DRY RUN] push: {title}\n{body}\n(click: {click_url})\n")
+        return
+    headers = {
+        "Title": title,
+        "Priority": priority,
+        "Tags": tags,
+        "Click": click_url,
+    }
+    req = Request(
+        f"https://ntfy.sh/{NTFY_TOPIC}",
+        data=body.encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urlopen(req, timeout=15):
+        pass
+
+
+def redact(text: str) -> str:
+    # Logs on a public repo and ntfy are both public, so never let a secret through.
+    for secret in (SERPAPI_KEY, NTFY_TOPIC):
+        if secret:
+            text = text.replace(secret, "***")
+    return text
+
+
+def record_error(message: str):
+    message = redact(message)
+    print(f"ERROR: {message}")
+    ERRORS.append(message)
+
+
+def guarded(label: str, fn, *args, **kwargs):
+    """Run one stage; a failure is recorded and the remaining stages still run."""
+    try:
+        return fn(*args, **kwargs)
+    except Exception as exc:
+        record_error(f"{label} failed: {exc}")
+
+
+def new_errors_today(conn: sqlite3.Connection, errors: list[str]) -> list[str]:
+    """Errors not already pushed today (Utah time). Each one is remembered for the rest of the day."""
+    today = f"{datetime.now(UTAH_TIME):%Y-%m-%d}"
+    conn.execute(
+        "DELETE FROM seen_deals WHERE deal_key LIKE 'error|%' AND deal_key NOT LIKE ?",
+        (f"error|{today}|%",),
+    )
+    fresh = []
+    for message in errors:
+        key = f"error|{today}|{hashlib.sha1(message.encode('utf-8')).hexdigest()[:16]}"
+        if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (key,)).fetchone():
+            continue
+        fresh.append(message)
+        conn.execute(
+            "INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, 0, ?)",
+            (key, datetime.now(timezone.utc).isoformat()),
+        )
+    conn.commit()
+    return fresh
+
+
+def report_errors(conn: sqlite3.Connection | None = None):
+    """One push listing this run's errors. With conn, an error already pushed today is left out
+    (it is still in the log, and the run is still marked failed)."""
+    errors = ERRORS
+    if conn is not None and errors:
+        errors = new_errors_today(conn, errors)
+        if not errors:
+            print("Errors were already reported today; no new error push.")
+    if not errors:
+        return
+    server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+    repo = os.environ.get("GITHUB_REPOSITORY", "soBradical/slc-pvu-flight-watcher")
+    lines = errors[:10]
+    if len(errors) > len(lines):
+        lines.append(f"...and {len(errors) - len(lines)} more (see the Actions log)")
+    try:
+        send_push(
+            "Flight watcher error",
+            "\n".join(lines),
+            f"{server}/{repo}/actions",
+            priority="high",
+            tags="warning",
+        )
+    except Exception as exc:
+        # The run still exits non-zero, so GitHub's own failure email covers this.
+        print(f"Could not send error push: {redact(str(exc))}")
+
+
+def check_quota(conn: sqlite3.Connection):
+    """Warn once a month when SerpAPI credits run low. The Account API is free."""
+    global CREDITS_LEFT
+    if not SERPAPI_KEY:
+        return
+    try:
+        req = Request(
+            f"https://serpapi.com/account.json?{urlencode({'api_key': SERPAPI_KEY})}"
+        )
+        with urlopen(req, timeout=15) as resp:
+            # Never print this response: it contains the API key and account email.
+            left = json.loads(resp.read().decode("utf-8")).get("total_searches_left")
+    except Exception as exc:
+        print(f"Quota check skipped: {redact(str(exc))}")
+        return
+    if not isinstance(left, int):
+        return
+    print(f"SerpAPI credits left: {left}")
+    CREDITS_LEFT = left
+    if left >= LOW_QUOTA_WARN:
+        return
+
+    warn_key = f"quota-warning|{datetime.now(timezone.utc):%Y-%m}"
+    if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (warn_key,)).fetchone():
+        return
+    try:
+        send_push(
+            "Flight watcher: SerpAPI credits low",
+            f"Only {left} SerpAPI credits left this month. "
+            f"Each day uses about {(5 if HUB_SCANS_PER_DAY else 4) * len(TRIP_DURATIONS)}.",
+            "https://serpapi.com/dashboard",
+            priority="default",
+            tags="warning",
+        )
+    except Exception as exc:
+        record_error(f"Low-quota push failed: {exc}")
+        return
+    conn.execute(
+        "INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, ?, ?)",
+        (warn_key, left, datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+
+
+def out_of_credits(conn: sqlite3.Connection) -> bool:
+    """True when the free credit check says 0 searches are left.
+
+    Searches would only fail, so the run skips them and sends one push a month
+    instead of an error push (and a failed run) twice a day until the reset.
+    """
+    if CREDITS_LEFT is None or CREDITS_LEFT > 0:
+        return False
+    print("SerpAPI credits used up: skipping flight searches this run.")
+    key = f"quota-empty|{datetime.now(timezone.utc):%Y-%m}"
+    if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (key,)).fetchone():
+        return True
+    try:
+        send_push(
+            "Flight watcher: out of SerpAPI credits",
+            "No credits left, so flight searches are paused until your SerpAPI plan resets. "
+            "The deal feed is still checked.",
+            "https://serpapi.com/dashboard",
+            priority="default",
+            tags="warning",
+        )
+    except Exception as exc:
+        record_error(f"Out-of-credits push failed: {exc}")
+        return True
+    if not DRY_RUN:
+        remember_price(conn, key, 0)
+    return True
+
+
+def hub_scan_key() -> str:
+    return f"hub-scan|{datetime.now(UTAH_TIME):%Y-%m-%d}"
+
+
+def hub_scan_due(conn: sqlite3.Connection) -> bool:
+    """True if today's hub -> Hawaii scan hasn't run yet."""
+    if not HUB_SCANS_PER_DAY:
+        return False
+    row = conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (hub_scan_key(),)).fetchone()
+    return row is None
+
+
+def counted_fetch(*args, **kwargs) -> list[dict]:
+    """fetch_explore_deals, counted against the credits-left estimate. Raises on errors."""
+    global CREDITS_LEFT
+    # Keep the running count honest so the hub-lookup reserve check sees this run's searches too.
+    if CREDITS_LEFT is not None:
+        CREDITS_LEFT -= 1
+    return fetch_explore_deals(*args, **kwargs)
+
+
+def safe_fetch(label: str, *args, **kwargs) -> list[dict]:
+    try:
+        results = counted_fetch(*args, **kwargs)
+    except Exception as exc:
+        record_error(f"SerpAPI '{label}' call failed: {exc}")
+        STATUS["searches"][label] = {"status": "failed"}
+        return []
+    STATUS["searches"][label] = {"status": "ok", "results": len(results)}
+    return results
+
+
+CARRY_ON_PAUSE_KEY = "carry-on-paused|general"
+
+
+def carry_on_paused_until(conn: sqlite3.Connection) -> str | None:
+    """The Utah date until which the everywhere search skips carry-on pricing, or None."""
+    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (CARRY_ON_PAUSE_KEY,)).fetchone()
+    if row is None:
+        return None
+    until = datetime.fromordinal(row[0]).date()
+    return until.isoformat() if datetime.now(UTAH_TIME).date() < until else None
+
+
+def fetch_general(conn: sqlite3.Connection, dur: int) -> tuple[list[dict], bool]:
+    """The SLC/PVU -> everywhere search. Returns (results, carry_on_included).
+
+    SerpAPI has returned "Empty results" for this search with a carry-on priced in,
+    while the same search without one works. When that happens, search again
+    without the carry-on (fee estimates are added instead) and skip carry-on
+    pricing here for CARRY_ON_RETRY_DAYS, so a broken option costs about one
+    extra credit a week rather than one a run.
+    """
+    if SEARCH_BAGS and carry_on_paused_until(conn) is None:
+        try:
+            results = counted_fetch(dur, bags=SEARCH_BAGS)
+        except Exception as exc:
+            if "empty results" not in str(exc).lower():
+                record_error(f"SerpAPI 'general' call failed: {exc}")
+                STATUS["searches"]["general"] = {"status": "failed"}
+                return [], True
+            until = datetime.now(UTAH_TIME).date() + timedelta(days=CARRY_ON_RETRY_DAYS)
+            print(
+                "Carry-on pricing unavailable for the everywhere search; using fee estimates "
+                f"until {until.isoformat()}."
+            )
+            if not DRY_RUN:
+                remember_price(conn, CARRY_ON_PAUSE_KEY, until.toordinal())
+        else:
+            conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (CARRY_ON_PAUSE_KEY,))
+            conn.commit()
+            STATUS["searches"]["general"] = {"status": "ok", "results": len(results)}
+            return results, True
+    results = safe_fetch("general", dur)
+    if STATUS["searches"].get("general", {}).get("status") == "ok":
+        STATUS["searches"]["general"]["carry_on"] = "estimated"
+    return results, False
+
+
+def note_feed_failure(conn: sqlite3.Connection, source_name: str, exc: Exception):
+    """Feeds are a bonus and some sites block GitHub's servers, so one failure is
+    only a warning. Raise a real error once, after RSS_FAIL_ALERT_RUNS in a row."""
+    key = f"rss-fail|{source_name}"
+    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (key,)).fetchone()
+    count = (row[0] if row else 0) + 1
+    conn.execute(
+        """
+        INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, ?, ?)
+        ON CONFLICT(deal_key) DO UPDATE SET
+            lowest_price = excluded.lowest_price, last_alerted = excluded.last_alerted
+        """,
+        (key, count, datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+    print(f"RSS warning ({source_name}): {redact(str(exc))} (failed {count} run(s) in a row)")
+    STATUS["feeds"][source_name] = {"status": "failing", "runs_in_a_row": count}
+    if count == RSS_FAIL_ALERT_RUNS:
+        record_error(
+            f"RSS feed '{source_name}' has failed {count} runs in a row ({exc}). "
+            f"If it stays blocked, remove it from RSS_FEEDS."
+        )
+
+
+def check_rss_feeds(conn: sqlite3.Connection):
+    for source_name, feed_url in RSS_FEEDS:
+        try:
+            req = Request(feed_url, headers={"User-Agent": "Mozilla/5.0"})
+            with urlopen(req, timeout=15) as resp:
+                xml_bytes = resp.read()
+            root = ET.fromstring(xml_bytes)
+        except Exception as exc:
+            note_feed_failure(conn, source_name, exc)
+            continue
+        # Feed is reachable again: reset its failure streak.
+        conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (f"rss-fail|{source_name}",))
+        conn.commit()
+        STATUS["feeds"][source_name] = {"status": "ok"}
+
+        for item in root.findall(".//item"):
+            title_text = (item.findtext("title") or "").strip()
+            link_text = (item.findtext("link") or "").strip()
+            desc_text = (item.findtext("description") or "").strip()
+            combined = f"{title_text} {desc_text}"
+
+            if not title_text or not RSS_ORIGIN_PATTERN.search(combined):
+                continue
+
+            rss_key = f"rss|{link_text or title_text}"
+            already_seen = conn.execute(
+                "SELECT 1 FROM seen_deals WHERE deal_key = ?", (rss_key,)
+            ).fetchone()
+            if already_seen:
+                continue
+
+            push_title = f"[{source_name}] {title_text[:90]}"
+            push_body = f"{title_text}\nTap to view deal details"
+            try:
+                send_push(
+                    push_title,
+                    push_body,
+                    link_text or "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD",
+                )
+            except Exception as exc:
+                # Not saved as seen, so it is retried on the next run.
+                record_error(f"RSS push failed ('{title_text[:60]}'): {exc}")
+                continue
+            print(f"RSS alert sent: {push_title}")
+
+            conn.execute(
+                """
+                INSERT INTO seen_deals (deal_key, lowest_price, last_alerted)
+                VALUES (?, 0, ?)
+                """,
+                (rss_key, datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
+
+
+HISTORY_DIR = "history"
+HISTORY_COLUMNS = [
+    "observed_at", "scan", "origin", "city", "country", "airport", "start_date",
+    "end_date", "airline", "stops", "flight_duration_min", "base_price", "bag_fee",
+    "total_price", "ceiling",
+]
+
+
+def log_prices(destinations: list[dict], origin_label: str, is_hub_scan: bool, bags_included: bool = False):
+    """Append every fare seen (not just alerts) to a monthly CSV.
+
+    Used later to set the price ceilings from real data. total_price includes
+    the carry-on fee and, for hub scans, the estimated SLC hop; ceiling is the
+    limit that applied to that fare at the time. When the search already priced
+    in a carry-on (bags_included), base_price holds that price and bag_fee is 0.
+    """
+    if DRY_RUN:
+        return
+    now = datetime.now(timezone.utc)
+    rows = []
+    for dest in destinations:
+        base_price = dest.get("flight_price")
+        city = dest.get("name")
+        start_date = dest.get("start_date")
+        end_date = dest.get("end_date")
+        if not all([base_price, city, start_date, end_date]):
+            continue
+        country = dest.get("country", "United States")
+        airline = dest.get("airline", "Multiple airlines")
+        bag_fee = 0 if bags_included else get_carry_on_surcharge(airline, country)
+        total_price = base_price + bag_fee + (POSITIONING_ESTIMATE_RT if is_hub_scan else 0)
+        rows.append([
+            now.isoformat(timespec="seconds"),
+            "hub" if is_hub_scan else "direct",
+            origin_label,
+            city,
+            country,
+            (dest.get("destination_airport") or {}).get("code", ""),
+            start_date,
+            end_date,
+            airline,
+            dest.get("number_of_stops", ""),
+            dest.get("flight_duration", ""),
+            base_price,
+            bag_fee,
+            total_price,
+            get_threshold(city, country, is_hub_scan=is_hub_scan),
+        ])
+    if not rows:
+        return
+    path = os.path.join(HISTORY_DIR, f"prices-{now:%Y-%m}.csv")
+    try:
+        os.makedirs(HISTORY_DIR, exist_ok=True)
+        is_new = not os.path.exists(path)
+        with open(path, "a", newline="", encoding="utf-8") as fh:
+            writer = csv.writer(fh)
+            if is_new:
+                writer.writerow(HISTORY_COLUMNS)
+            writer.writerows(rows)
+    except Exception as exc:
+        # Logging is a nice-to-have; never let it break alerts.
+        print(f"Price history not saved: {redact(str(exc))}")
+
+
+def fetch_flights(params: dict) -> dict:
+    """One SerpAPI Google Flights search (uses 1 credit). Raises on API errors."""
+    query = urlencode({
+        **params,
+        "engine": "google_flights",
+        "adults": ADULTS,
+        "currency": "USD",
+        "gl": "us",
+        "hl": "en",
+        "api_key": SERPAPI_KEY,
+    })
+    req = Request(f"https://serpapi.com/search?{query}")
+    with urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if "error" in data:
+        raise RuntimeError(data["error"])
+    return data
+
+
+def flight_options(data: dict) -> list[dict]:
+    return (data.get("best_flights") or []) + (data.get("other_flights") or [])
+
+
+def parse_flight_time(text) -> datetime | None:
+    # Flight times are local to their airport, e.g. "2027-01-07 10:15".
+    try:
+        return datetime.strptime(text, "%Y-%m-%d %H:%M")
+    except (TypeError, ValueError):
+        return None
+
+
+def fmt_clock(moment: datetime) -> str:
+    return moment.strftime("%I:%M %p").lstrip("0")
+
+
+def fmt_gap(minutes: int) -> str:
+    return f"{minutes // 60}h {minutes % 60:02d}m"
+
+
+def remember_price(conn: sqlite3.Connection, key: str, price: int):
+    conn.execute(
+        """
+        INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, ?, ?)
+        ON CONFLICT(deal_key) DO UPDATE SET
+            lowest_price = excluded.lowest_price, last_alerted = excluded.last_alerted
+        """,
+        (key, price, datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+
+
+def hub_budget_key() -> str:
+    return f"hub-credits|{datetime.now(timezone.utc):%Y-%m}"
+
+
+def hub_credits_used(conn: sqlite3.Connection) -> int:
+    row = conn.execute(
+        "SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (hub_budget_key(),)
+    ).fetchone()
+    return row[0] if row else 0
+
+
+def spend_hub_credit(conn: sqlite3.Connection):
+    """Count one hub lookup against the monthly budget (counted before the call, so failures count too)."""
+    global CREDITS_LEFT
+    conn.execute(
+        """
+        INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, 1, ?)
+        ON CONFLICT(deal_key) DO UPDATE SET
+            lowest_price = lowest_price + 1, last_alerted = excluded.last_alerted
+        """,
+        (hub_budget_key(), datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+    if CREDITS_LEFT is not None:
+        CREDITS_LEFT -= 1
+
+
+def can_afford_hub_check(conn: sqlite3.Connection) -> bool:
+    if not ALLOW_LOOKUPS or not SERPAPI_KEY:
+        return False
+    if HUB_CHECK_BUDGET_MONTHLY - hub_credits_used(conn) < 2:
+        print("  Hub check skipped: monthly hub-lookup budget used up.")
+        return False
+    if CREDITS_LEFT is not None and CREDITS_LEFT - 2 < HUB_CHECK_CREDIT_RESERVE:
+        print("  Hub check skipped: SerpAPI credits too low.")
+        return False
+    return True
+
+
+def fetch_hub_options(conn: sqlite3.Connection, airport_code: str, start_date: str, end_date: str) -> list[dict]:
+    """Step 1 (1 credit): every hub -> Hawaii option for these dates, with the hub and departure time.
+
+    The Explore results don't say which hub a fare leaves from, so this finds out.
+    """
+    spend_hub_credit(conn)
+    data = fetch_flights({
+        "departure_id": POSITIONING_HUBS,
+        "arrival_id": airport_code,
+        "outbound_date": start_date,
+        "return_date": end_date,
+        "type": 1,
+        "stops": MAX_STOPS,
+        "bags": SEARCH_BAGS,
+    })
+    hubs = POSITIONING_HUBS.split(",")
+    options = []
+    for option in flight_options(data):
+        legs = option.get("flights") or []
+        price = option.get("price")
+        if not legs or not isinstance(price, (int, float)):
+            continue
+        dep = legs[0].get("departure_airport") or {}
+        depart = parse_flight_time(dep.get("time"))
+        if dep.get("id") in hubs and depart:
+            options.append({
+                "hub": dep["id"], "depart": depart, "price": price,
+                "airline": legs[0].get("airline") or "",
+            })
+    return options
+
+
+def find_hubs_for_fare(conn: sqlite3.Connection, airport_code: str, start_date: str, end_date: str, fare: int) -> dict:
+    """The hub(s) whose option matches this Explore fare -> {hub: {"depart", "airline"}}.
+
+    If several options match, the latest departure per hub is kept (easiest to connect to).
+    """
+    hubs: dict[str, dict] = {}
+    for option in fetch_hub_options(conn, airport_code, start_date, end_date):
+        if abs(option["price"] - fare) > HUB_PRICE_MATCH_TOLERANCE:
+            continue
+        current = hubs.get(option["hub"])
+        if current is None or option["depart"] > current["depart"]:
+            hubs[option["hub"]] = {"depart": option["depart"], "airline": option["airline"]}
+    return hubs
+
+
+def find_cheapest_hop(conn: sqlite3.Connection, hubs: dict, start_date: str, end_date: str) -> dict | None:
+    """Step 2 (1 credit): cheapest nonstop SLC/PVU <-> hub round trip that works with the Hawaii flight.
+
+    The outbound flight must land at least HUB_CONNECT_BUFFER_MIN before the
+    Hawaii flight leaves. The return flight home is not checked (you pick it
+    after you know when you land).
+    TODO (revisit when updating ceilings): also check return timing; that needs
+    the Hawaii flight's landing time, which costs about 2 more credits per fare.
+    """
+    spend_hub_credit(conn)
+    data = fetch_flights({
+        "departure_id": DEPARTURE_AIRPORTS,
+        "arrival_id": ",".join(hubs),
+        "outbound_date": start_date,
+        "return_date": end_date,
+        "type": 1,
+        "stops": 1,
+        "bags": SEARCH_BAGS,
+    })
+    best = None
+    for option in flight_options(data):
+        legs = option.get("flights") or []
+        price = option.get("price")
+        if len(legs) != 1 or not isinstance(price, (int, float)):
+            continue
+        leg = legs[0]
+        dep, arr = leg.get("departure_airport") or {}, leg.get("arrival_airport") or {}
+        hub = arr.get("id")
+        leave, arrive = parse_flight_time(dep.get("time")), parse_flight_time(arr.get("time"))
+        if hub not in hubs or not leave or not arrive:
+            continue
+        gap_min = int((hubs[hub]["depart"] - arrive).total_seconds() // 60)
+        if gap_min < HUB_CONNECT_BUFFER_MIN:
+            continue
+        airline = leg.get("airline") or ""
+        total = int(price) + (0 if SEARCH_BAGS else get_carry_on_surcharge(airline, "United States"))
+        if best is None or total < best["total"]:
+            best = {
+                "hub": hub, "origin": dep.get("id", ""), "airline": airline,
+                "price": int(price), "total": total, "leave": leave, "arrive": arrive,
+                "gap_min": gap_min, "hawaii_depart": hubs[hub]["depart"],
+            }
+    return best
+
+
+def verify_hub_deal(conn: sqlite3.Connection, airport_code: str, start_date: str, end_date: str, fare: int) -> dict:
+    """Look up the real connection for a promising hub fare (at most 2 credits).
+
+    status: "ok" (hop found), "no-connection" (hub found, no workable same-day
+    flight), "no-match" (the fare wasn't found in a flight search), or
+    "unverified" (couldn't look it up; the caller falls back to the flat estimate).
+    """
+    if not airport_code or not can_afford_hub_check(conn):
+        return {"status": "unverified"}
+    try:
+        hubs = find_hubs_for_fare(conn, airport_code, start_date, end_date, fare)
+        if not hubs:
+            print(f"  Hub check: no flight-search option matched ${fare} to {airport_code} ({start_date}).")
+            return {"status": "no-match"}
+        hop = find_cheapest_hop(conn, hubs, start_date, end_date)
+    except Exception as exc:
+        record_error(f"Hub check failed for {airport_code} {start_date}: {exc}")
+        return {"status": "unverified"}
+    if hop is None:
+        print(f"  Hub check: no same-day SLC/PVU flight to {', '.join(hubs)} lands {HUB_CONNECT_BUFFER_MIN // 60}+ hours early.")
+        return {"status": "no-connection"}
+    print(f"  Hub check: {hop['hub']} -> {airport_code}, SLC/PVU hop ${hop['total']} ({hop['airline']}), {fmt_gap(hop['gap_min'])} connection.")
+    return {"status": "ok", "hop": hop}
+
+
+def process_destinations(
+    conn: sqlite3.Connection,
+    destinations: list[dict],
+    origin_label: str,
+    is_hub_scan: bool = False,
+    bags_included: bool = False,
+):
+    log_prices(destinations, origin_label, is_hub_scan, bags_included)
+
+    for dest in destinations:
+        base_price = dest.get("flight_price")
+        city = dest.get("name")
+        country = dest.get("country", "United States")
+        start_date = dest.get("start_date")
+        end_date = dest.get("end_date")
+        airline = dest.get("airline", "Multiple airlines")
+        stops = dest.get("number_of_stops")
+        duration_mins = dest.get("flight_duration")
+        airport_code = (dest.get("destination_airport") or {}).get("code", "")
+
+        if not all([base_price, city, start_date, end_date]):
+            continue
+
+        if country == "United States" and duration_mins and duration_mins > (MAX_DOMESTIC_HOURS * 60):
+            continue
+
+        # With bags_included the search already priced a carry-on, so nothing is added.
+        bag_fee = 0 if bags_included else get_carry_on_surcharge(airline, country)
+        effective_price = base_price + bag_fee
+        # A hub deal also needs a same-day SLC/PVU hop, which this search can't
+        # price. Assume the cheapest plausible hop to decide whether the fare is
+        # worth looking up; the real hop price is checked further down.
+        total_price = effective_price + (POSITIONING_FLOOR_RT if is_hub_scan else 0)
+        ceiling = get_threshold(city, country, is_hub_scan=is_hub_scan)
+
+        if city in HAWAII_CITIES or city in FLORIDA_GULF_CITIES:
+            fee_note = f" (${base_price}+${bag_fee} bag)" if bag_fee else ""
+            prefix = f"[{origin_label}] " if is_hub_scan else ""
+            print(
+                f"  Beach watch -> {prefix}{city}: ${effective_price}{fee_note} "
+                f"({start_date} to {end_date}, {airline})"
+            )
+
+        if total_price > ceiling:
+            continue
+
+        deal_key = f"{origin_label}|{city}|{start_date}|{end_date}"
+        check_key = f"hubcheck|{deal_key}"
+        row = conn.execute(
+            "SELECT lowest_price FROM seen_deals WHERE deal_key = ?",
+            (deal_key,),
+        ).fetchone()
+        seen_prices = [row[0]] if row is not None else []
+        if is_hub_scan:
+            checked = conn.execute(
+                "SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (check_key,)
+            ).fetchone()
+            if checked is not None:
+                seen_prices.append(checked[0])
+        # Stored prices are the fare itself (without the hop), so a $25+ fare drop re-opens a deal.
+        if seen_prices and effective_price > (min(seen_prices) - RE_ALERT_DROP):
+            continue
+
+        hop = None
+        if is_hub_scan:
+            check = verify_hub_deal(conn, airport_code, start_date, end_date, effective_price)
+            if check["status"] == "ok":
+                hop = check["hop"]
+                total_price = effective_price + hop["total"]
+            else:
+                # Couldn't verify: fall back to the flat estimate.
+                total_price = effective_price + POSITIONING_ESTIMATE_RT
+            if check["status"] in ("ok", "no-match", "no-connection"):
+                # Remember this fare was checked so it doesn't spend credits again.
+                remember_price(conn, check_key, effective_price)
+            if check["status"] == "no-connection" or total_price > ceiling:
+                print(
+                    f"  Hub deal skipped: {city} ${effective_price} fare, "
+                    f"total ${total_price} ({check['status']})."
+                )
+                continue
+
+        flights_url = dest.get("link") or (
+            "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD"
+        )
+
+        code_label = f" ({airport_code})" if airport_code else ""
+        stop_label = "Nonstop" if stops == 0 else (f"{stops} stop" if stops else "1 stop or less")
+        drop_note = ""
+        if row:
+            drop_note = f" (fare down from ${row[0]})" if is_hub_scan else f" (down from ${row[0]})"
+        hub_tag = "[POSITIONING HUB] " if is_hub_scan else ""
+        if bag_fee:
+            bag_label = f" w/ carry-on (${base_price} + ${bag_fee} est. bag fee)"
+        else:
+            bag_label = " w/ carry-on" if bags_included else ""
+
+        if hop:
+            route_label = hop["hub"]
+            price_label = f"${total_price}"
+            total_line = (
+                f"Hub fare ${effective_price}{bag_label} + SLC/PVU hop ${hop['total']} "
+                f"({hop['airline']}) = ${total_price}"
+            )
+            hub_note = (
+                f"\nOutbound: {hop['origin']} {fmt_clock(hop['leave'])} -> {hop['hub']} "
+                f"{fmt_clock(hop['arrive'])}, then {hop['hub']} -> {airport_code or city} "
+                f"{fmt_clock(hop['hawaii_depart'])} ({fmt_gap(hop['gap_min'])} connection)"
+                f"\nReturn: book your flight home from {hop['hub']} to leave 2+ hours "
+                f"after you land (separate tickets)"
+            )
+        elif is_hub_scan:
+            route_label = origin_label
+            price_label = f"~${total_price}"
+            total_line = (
+                f"Hub fare ${effective_price}{bag_label} + est. ${POSITIONING_ESTIMATE_RT} "
+                f"SLC hop (not verified) = ~${total_price}"
+            )
+            hub_note = (
+                "\nNeeds a same-day SLC/PVU flight to the hub, on a separate ticket "
+                "(book the hop yourself; leave a long connection)"
+            )
+        else:
+            route_label = origin_label
+            price_label = f"${total_price}"
+            total_line = f"Total: ${effective_price}{bag_label}"
+            hub_note = ""
+        family_line = (
+            f"Family of {FAMILY_SIZE}: ~${total_price * FAMILY_SIZE} "
+            f"(if {FAMILY_SIZE} seats are available at this fare)"
+        )
+
+        title = (
+            f"{hub_tag}{price_label} RT/person: {route_label} -> "
+            f"{city}{code_label}{drop_note}"
+        )
+        body = (
+            f"{city}, {country}\n"
+            f"{total_line}\n"
+            f"{family_line}\n"
+            f"Dates: {start_date} to {end_date}\n"
+            f"Carrier: {airline} ({stop_label}){hub_note}\n"
+            f"Tap to view flights"
+        )
+
+        try:
+            send_push(title, body, flights_url)
+        except Exception as exc:
+            # Not saved as seen, so it is retried on the next run.
+            record_error(f"Push failed for {city}: {exc}")
+            continue
+        print(f"Alert sent: {title}")
+
+        conn.execute(
+            """
+            INSERT INTO seen_deals (deal_key, lowest_price, last_alerted)
+            VALUES (?, ?, ?)
+            ON CONFLICT(deal_key) DO UPDATE SET
+                lowest_price = excluded.lowest_price,
+                last_alerted = excluded.last_alerted
+            """,
+            (deal_key, effective_price, datetime.now(timezone.utc).isoformat()),
+        )
+        conn.commit()
+
+
+def run_bags_test():
+    """Spend 2 SerpAPI credits to see what the `bags` option does to Explore prices.
+
+    Prints the cheapest fare per destination without and with one carry-on bag.
+    If prices rise by about the fees in CARRY_ON_FEES_RT, `bags=1` can replace
+    the fee table. If the cheapest airline changes, it also shows carry-on-friendly
+    fares that the normal search hides behind a cheaper budget fare.
+    """
+    dur = TRIP_DURATIONS[0]
+    plain = safe_fetch("no bags", dur)
+    with_bag = safe_fetch("1 carry-on bag", dur, bags=1)
+
+    def cheapest_by_city(batch):
+        best = {}
+        for d in batch:
+            price, city = d.get("flight_price"), d.get("name")
+            if price and city and (city not in best or price < best[city]["flight_price"]):
+                best[city] = d
+        return best
+
+    a, b = cheapest_by_city(plain), cheapest_by_city(with_bag)
+    both = sorted(set(a) & set(b))
+    print(
+        f"Bags test: {len(a)} destinations without bags, {len(b)} with 1 carry-on, "
+        f"{len(both)} in both. (Dates can differ between the two searches.)"
+    )
+    changed = 0
+    deltas: dict[str, list[int]] = {}
+    for city in both:
+        x, y = a[city], b[city]
+        delta = y["flight_price"] - x["flight_price"]
+        if x.get("airline") == y.get("airline"):
+            deltas.setdefault(x.get("airline", "?"), []).append(delta)
+        else:
+            changed += 1
+        dates = "" if x.get("start_date") == y.get("start_date") else f" [dates {x.get('start_date')} vs {y.get('start_date')}]"
+        print(
+            f"  {city}: {x.get('airline')} ${x['flight_price']} -> "
+            f"{y.get('airline')} ${y['flight_price']} ({delta:+d}){dates}"
+        )
+    print(f"Cheapest airline changed for {changed} of {len(both)} destinations.")
+    for airline, vals in sorted(deltas.items()):
+        vals.sort()
+        print(f"  Same airline, price change with 1 carry-on: {airline}: median {vals[len(vals) // 2]:+d} (n={len(vals)})")
+    report_errors()
+
+
+def run_hub_check(airport: str, start_date: str, end_date: str):
+    """Manual test (2 SerpAPI credits): look up a hub deal by hand. Sends no alerts, saves nothing.
+
+    Shows which hubs have fares to AIRPORT on these dates, then the cheapest
+    same-day SLC/PVU hop that connects to them.
+    """
+    conn = init_db(dry_run=True)  # in-memory copy, only used for the credit counter
+    try:
+        options = fetch_hub_options(conn, airport, start_date, end_date)
+        if not options:
+            print(f"Hub check: no hub -> {airport} options found for {start_date} to {end_date}.")
+            return
+        # Cheapest option per hub (latest departure if tied) is what a deal would use.
+        best: dict[str, dict] = {}
+        for option in options:
+            cur = best.get(option["hub"])
+            if cur is None or (option["price"], -option["depart"].timestamp()) < (cur["price"], -cur["depart"].timestamp()):
+                best[option["hub"]] = option
+        print(f"Hubs with fares to {airport} ({start_date} to {end_date}), cheapest first:")
+        for option in sorted(best.values(), key=lambda o: o["price"]):
+            print(f"  {option['hub']}: ${option['price']} {option['airline']}, departs {fmt_clock(option['depart'])}")
+        hubs = {h: {"depart": o["depart"], "airline": o["airline"]} for h, o in best.items()}
+        hop = find_cheapest_hop(conn, hubs, start_date, end_date)
+        if hop is None:
+            print(f"No nonstop SLC/PVU flight lands {HUB_CONNECT_BUFFER_MIN // 60}+ hours before those departures.")
+            return
+        print(
+            f"Cheapest workable hop: {hop['origin']} {fmt_clock(hop['leave'])} -> {hop['hub']} "
+            f"{fmt_clock(hop['arrive'])} ({hop['airline']}, ${hop['total']} round trip incl. carry-on), "
+            f"then {hop['hub']} -> {airport} {fmt_clock(hop['hawaii_depart'])} "
+            f"({fmt_gap(hop['gap_min'])} connection)."
+        )
+    except Exception as exc:
+        record_error(f"Hub check failed: {exc}")
+    finally:
+        report_errors()
+
+
+STATUS_PATH = "status.json"
+
+
+def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
+    """Save what happened this run for the dashboard. Public, so never anything secret:
+    the only free text is the error list, and each error goes through redact() again."""
+    files = sorted(glob.glob(os.path.join(HISTORY_DIR, "prices-*.csv")))
+    regions: dict[str, str] = {}
+    for path in files:
+        try:
+            with open(path, newline="", encoding="utf-8") as fh:
+                for row in csv.DictReader(fh):
+                    key = f"{row['scan']}|{row['city']}|{row['country']}"
+                    if key not in regions:
+                        regions[key] = get_region(row["city"], row["country"], row["scan"] == "hub")
+        except Exception as exc:
+            print(f"Status: could not read {path}: {redact(str(exc))}")
+    status = {
+        "schema": 1,
+        "last_run": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "credits_left": CREDITS_LEFT,
+        "out_of_credits": out_of_credits_now,
+        "searches": STATUS["searches"],
+        "feeds": STATUS["feeds"],
+        "errors": [redact(e) for e in ERRORS[:20]],
+        "carry_on_estimated_until": carry_on_paused_until(conn),
+        "hub_lookups_used": hub_credits_used(conn),
+        "hub_lookup_budget": HUB_CHECK_BUDGET_MONTHLY,
+        "family_size": FAMILY_SIZE,
+        "ceilings": region_ceilings(),
+        "history_files": [p.replace(os.sep, "/") for p in files],
+        "regions": regions,
+    }
+    try:
+        with open(STATUS_PATH, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(status, indent=1, ensure_ascii=False) + "\n")
+    except Exception as exc:
+        print(f"Status not saved: {redact(str(exc))}")
+
+
+def run(fixture: dict | None = None, save_fixture: str | None = None):
+    global ALLOW_LOOKUPS, STATUS
+    STATUS = {"searches": {}, "feeds": {}}
+    if fixture is not None:
+        ALLOW_LOOKUPS = False  # offline run: no live hub lookups
+    conn = init_db(dry_run=DRY_RUN)
+    recorded: dict[str, dict] = {}
+
+    if fixture is None:
+        guarded("SerpAPI quota check", check_quota, conn)
+    skip_searches = fixture is None and out_of_credits(conn)
+
+    for dur in ([] if skip_searches else TRIP_DURATIONS):
+        if fixture is not None:
+            entry = fixture.get(str(dur), {})
+            general_batch = entry.get("general", [])
+            hawaii_batch = entry.get("hawaii", [])
+            hub_hawaii_batch = entry.get("hub_hawaii", [])
+            bags_included = bool(entry.get("bags", 0))  # older fixtures have base fares
+            general_bags = bool(entry.get("general_bags", bags_included))
+        else:
+            # Each call is independent: one failure doesn't stop the others.
+            bags_included = bool(SEARCH_BAGS)
+            general_batch, general_bags = fetch_general(conn, dur)
+            hawaii_batch = safe_fetch(
+                "SLC-Hawaii", dur, departure_id="SLC", arrival_area_id="/m/03gh4", bags=SEARCH_BAGS
+            )
+            hub_hawaii_batch = []
+            if hub_scan_due(conn):
+                errors_before = len(ERRORS)
+                hub_hawaii_batch = safe_fetch(
+                    "Hub-Hawaii", dur, departure_id=POSITIONING_HUBS, arrival_area_id="/m/03gh4",
+                    bags=SEARCH_BAGS,
+                )
+                if len(ERRORS) == errors_before and not DRY_RUN:
+                    # Done for today. A failed scan isn't marked, so the next run retries it.
+                    remember_price(conn, hub_scan_key(), 0)
+            else:
+                print("Hub-Hawaii scan skipped: already ran today.")
+                STATUS["searches"]["Hub-Hawaii"] = {"status": "skipped"}
+        recorded[str(dur)] = {
+            "general": general_batch,
+            "hawaii": hawaii_batch,
+            "hub_hawaii": hub_hawaii_batch,
+            "bags": SEARCH_BAGS if fixture is None else int(bags_included),
+            "general_bags": int(general_bags),
+        }
+        print(
+            f"Explore scan (duration={dur}) returned "
+            f"{len(general_batch)} general + {len(hawaii_batch)} SLC-Hawaii + "
+            f"{len(hub_hawaii_batch)} Hub-Hawaii destinations."
+        )
+
+        guarded(
+            "Processing general results",
+            process_destinations, conn, general_batch, "SLC/PVU",
+            is_hub_scan=False, bags_included=general_bags,
+        )
+        guarded(
+            "Processing SLC-Hawaii results",
+            process_destinations, conn, hawaii_batch, "SLC/PVU",
+            is_hub_scan=False, bags_included=bags_included,
+        )
+        guarded(
+            "Processing hub results",
+            process_destinations, conn, hub_hawaii_batch, POSITIONING_HUBS,
+            is_hub_scan=True, bags_included=bags_included,
+        )
+
+    # Check free RSS feeds for SLC/PVU mistake fares (0 API credits)
+    guarded("RSS check", check_rss_feeds, conn)
+
+    if save_fixture and fixture is None:
+        if ERRORS:
+            print("Not saving fixture: this run had errors.")
+        else:
+            with open(save_fixture, "w", encoding="utf-8") as fh:
+                json.dump(recorded, fh)
+            print(f"Saved SerpAPI responses to {save_fixture}")
+
+    report_errors(conn)
+    if fixture is None and not DRY_RUN:
+        write_status(conn, skip_searches)
+    conn.close()
+
+
+def main() -> int:
+    global DRY_RUN
+    parser = argparse.ArgumentParser(description="SLC/PVU flight deal watcher")
+    parser.add_argument(
+        "--dry-run", action="store_true",
+        help="print alerts instead of sending them; deals.db is not modified",
+    )
+    parser.add_argument(
+        "--fixture", metavar="FILE",
+        help="read SerpAPI responses from FILE instead of calling the API "
+             "(uses no credits; implies --dry-run)",
+    )
+    parser.add_argument(
+        "--test-push", action="store_true",
+        help="send one test notification and exit (uses no SerpAPI credits)",
+    )
+    parser.add_argument(
+        "--hub-check", nargs=3, metavar=("AIRPORT", "START", "END"),
+        help="test a hub lookup by hand, e.g. --hub-check LIH 2027-01-07 2027-01-13 "
+             "(uses 2 SerpAPI credits; sends no alerts)",
+    )
+    parser.add_argument(
+        "--bags-test", action="store_true",
+        help="compare Explore prices with and without 1 carry-on bag (uses 2 SerpAPI credits)",
+    )
+    parser.add_argument(
+        "--save-fixture", metavar="FILE",
+        help="after an error-free live run, save the raw SerpAPI responses to FILE "
+             "for later --fixture runs",
+    )
+    args = parser.parse_args()
+
+    DRY_RUN = args.dry_run or bool(args.fixture)
+    if args.test_push:
+        if not DRY_RUN and not NTFY_TOPIC:
+            sys.exit("NTFY_TOPIC is not set.")
+        server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+        repo = os.environ.get("GITHUB_REPOSITORY", "soBradical/slc-pvu-flight-watcher")
+        try:
+            send_push(
+                "Flight watcher test",
+                "Notifications are working. Real deal alerts will look like this.",
+                f"{server}/{repo}/actions",
+                priority="default",
+                tags="white_check_mark",
+            )
+        except Exception as exc:
+            print(f"Test push FAILED: {redact(str(exc))}")
+            return 1
+        print("Test push sent.")
+        return 0
+    if args.bags_test:
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        run_bags_test()
+        return 1 if ERRORS else 0
+    if args.hub_check:
+        airport, start_date, end_date = args.hub_check
+        if not (re.fullmatch(r"[A-Z]{3}", airport)
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", start_date)
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", end_date)):
+            sys.exit("Use --hub-check AIRPORT START END, e.g. --hub-check LIH 2027-01-07 2027-01-13")
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        run_hub_check(airport, start_date, end_date)
+        return 1 if ERRORS else 0
+    fixture = None
+    if args.fixture:
+        with open(args.fixture, encoding="utf-8") as fh:
+            fixture = json.load(fh)
+    elif not SERPAPI_KEY:
+        sys.exit("SERPAPI_KEY is not set (or use --fixture FILE to run offline).")
+    if not DRY_RUN and not NTFY_TOPIC:
+        sys.exit("NTFY_TOPIC is not set (or use --dry-run to print alerts instead).")
+
+    run(fixture, args.save_fixture)
+    # Non-zero exit makes the workflow fail visibly (GitHub emails you as well).
+    return 1 if ERRORS else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
