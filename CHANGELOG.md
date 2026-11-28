@@ -7,6 +7,14 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
 ## 2026-11-28
 
 ### Added
+- **Departure airport and travel time on the dashboard.** Each SLC/PVU row shows the
+  route, e.g. "SLC - DFW · Mainland US", and flights that aren't nonstop show the total
+  time for the flight out, layovers included (e.g. "1 stop · 5h 24m total"). The
+  watcher now reads SLC or PVU from each fare's Google Flights link and saves it in a
+  new `departure_airport` column; older rows show "SLC/PVU". Alert titles use it too.
+- **Sorting on the dashboard's SLC/PVU table.** Click a column heading (Destination,
+  Per person, ×4, Ceiling, Status, Trip) to sort; click it again to reverse. On a
+  phone, where the headings are hidden, use the Sort by menu and its direction button.
 - **Dashboard** (`dashboard/index.html`, published with GitHub Pages). Shows watcher
   health, the latest fare for each destination against its ceiling (SLC/PVU and hub
   tables), a chart per region and a chart for any one destination. It updates itself
