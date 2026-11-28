@@ -391,6 +391,78 @@ class TestCarryOnFallback(InTempDir):
         self.assertTrue(any("Invalid API key" in e for e in m.ERRORS))
         self.assertEqual(self.keys("carry-on-paused|"), [])
 
+
+# ---------------------------------------------------------------------------
+def tfs_link(*legs):
+    """A Google Flights link encoded the way Google does (field 13 = from, 14 = to)."""
+    import base64
+
+    def sub(field, payload):
+        return bytes([(field << 3) | 2, len(payload)]) + payload
+
+    def airport(code):
+        return b"\x08\x01\x12\x03" + code.encode()
+
+    body = b"\x08\x1c\x10\x02"
+    for date, frm, to in legs:
+        froms = b"".join(sub(13, airport(c)) for c in frm.split(","))
+        body += sub(3, sub(2, date.encode()) + froms + sub(14, airport(to)))
+    return "https://www.google.com/travel/flights?tfs=" + base64.urlsafe_b64encode(body).decode().rstrip("=") + "&hl=en"
+
+
+class TestDepartureAirport(InTempDir):
+    def test_reads_the_departure_airport_from_the_link(self):
+        m = load()
+        allowed = ["SLC", "PVU"]
+        self.assertEqual(m.departure_airport({"link": tfs_link(("2027-01-30", "PVU", "DFW"), ("2027-02-08", "DFW", "PVU"))}, allowed), "PVU")
+        self.assertEqual(m.departure_airport({"link": tfs_link(("2027-01-30", "SLC", "DFW"))}, allowed), "SLC")
+        self.assertEqual(m.departure_airport({"link": tfs_link(("2027-01-30", "SLC,PVU", "DFW"))}, allowed), "", "both: can't tell")
+        self.assertEqual(m.departure_airport({"link": "https://www.google.com/travel/flights?q=x"}, allowed), "")
+        self.assertEqual(m.departure_airport({"link": "https://x/?tfs=%%%"}, allowed), "")
+        self.assertEqual(m.departure_airport({}, allowed), "")
+        self.assertEqual(m.departure_airport({"_departure": "SLC"}, allowed), "SLC")
+
+    def test_logged_and_used_in_alerts(self):
+        pushes = []
+        m = live_module(pushes)
+        vegas = dest("Las Vegas", 90, "Allegiant", code="LAS")
+        vegas["link"] = tfs_link(("2027-03-01", "PVU", "LAS"), ("2027-03-08", "LAS", "PVU"))
+        honolulu = dest("Honolulu", 300, code="HNL")
+
+        def fake(dur, departure_id=None, arrival_area_id=None, bags=0):
+            if arrival_area_id is None:
+                return [vegas]
+            return [honolulu] if departure_id == "SLC" else []
+
+        m.fetch_explore_deals = fake
+        _, out = self.quiet(m.run)
+        self.assertIn("found for 1 of 1", out)
+        titles = [t for t, _ in pushes]
+        self.assertTrue(any("PVU -> Las Vegas" in t for t in titles), titles)
+        self.assertTrue(any("SLC -> Honolulu" in t for t in titles), titles)
+        with open(glob.glob("history/prices-*.csv")[0], newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertEqual({r["city"]: r["departure_airport"] for r in rows if r["scan"] == "direct"},
+                         {"Las Vegas": "PVU", "Honolulu": "SLC"})
+
+    def test_old_history_files_get_the_new_column(self):
+        m = load()
+        os.makedirs("history")
+        path = f"history/prices-{datetime.now(timezone.utc):%Y-%m}.csv"
+        old_cols = m.HISTORY_COLUMNS[:-1]
+        with open(path, "w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(old_cols)
+            w.writerow(["2026-11-01T00:00:00+00:00", "direct", "SLC/PVU", "Boston", "United States", "BOS",
+                        "2027-03-01", "2027-03-08", "Delta", "1", "300", "250", "0", "250", "195"])
+        m.log_prices([dest("Denver", 99, code="DEN")], "SLC/PVU", False, True)
+        with open(path, newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertEqual(list(rows[0].keys()), m.HISTORY_COLUMNS)
+        self.assertEqual([r["city"] for r in rows], ["Boston", "Denver"])
+        self.assertEqual(rows[0]["departure_airport"], "")
+        self.assertEqual(rows[0]["total_price"], "250")
+
 # ---------------------------------------------------------------------------
 class TestErrorsAndCredits(InTempDir):
     def test_one_failed_search_does_not_stop_the_others(self):
