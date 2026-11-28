@@ -125,12 +125,18 @@ button { cursor: pointer; }
 /* Filters */
 .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
 .filters label { font-size: 13px; color: var(--ink-2); }
+.filters .filter { display: inline-flex; align-items: center; gap: 8px; }
 
 /* Fare tables */
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--grid); vertical-align: top; }
 th { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+th .sort { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; border-radius: 4px; }
+th .sort:hover { color: var(--ink); }
+th .sort:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+th[aria-sort] .sort { color: var(--ink); }
+th .arrow { font-size: 10px; min-width: 8px; }
 tbody tr:last-child td { border-bottom: 0; }
 td.r, th.r { text-align: right; }
 .city { font-weight: 600; }
@@ -216,10 +222,21 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
 
   <section aria-labelledby="h-direct">
     <h2 id="h-direct">Closest to a deal from SLC/PVU</h2>
-    <p class="sub">Latest fare for each destination, per person, round trip, carry-on included. Sorted by how close it is to its ceiling.</p>
+    <p class="sub">Latest fare for each destination, per person, round trip, carry-on included. Travel times are for the flight out, layovers included. Click a column heading, or use Sort by, to change the order.</p>
     <div class="filters">
-      <label for="region">Region</label>
-      <select id="region"><option value="">All regions</option></select>
+      <span class="filter"><label for="region">Region</label>
+      <select id="region"><option value="">All regions</option></select></span>
+      <span class="filter"><label for="sort-key">Sort by</label>
+      <select id="sort-key">
+        <option value="status">Status (closest to a deal)</option>
+        <option value="dest">Destination</option>
+        <option value="fare">Per person</option>
+        <option value="x4">×4</option>
+        <option value="ceiling">Ceiling</option>
+        <option value="trip">Trip dates</option>
+      </select>
+      </span>
+      <button id="sort-dir" type="button" aria-label="Reverse the sort order">↑ Closest first</button>
     </div>
     <div class="card table-wrap" id="direct"></div>
   </section>
@@ -464,6 +481,18 @@ function latestPerDestination(rows, scan) {
   }
   return [...best.values()].sort((a, b) => a.total / a.ceil - b.total / b.ceil);
 }
+function fmtDuration(mins) {
+  const m = Number(mins);
+  if (!Number.isFinite(m) || m <= 0) return "";
+  return `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
+}
+function tripDetail(r) {
+  // Total time for the flight out, layovers included; shown only when it isn't nonstop.
+  if (r.stops === "0") return `${r.airline} · nonstop`;
+  const stops = r.stops ? ` · ${r.stops} stop${r.stops === "1" ? "" : "s"}` : "";
+  const time = fmtDuration(r.flight_duration_min);
+  return `${r.airline}${stops}${time ? ` · ${time} total` : ""}`;
+}
 function statusCell(r) {
   const gap = r.total - r.ceil;
   if (gap === 0) return badge("good", "Deal · at the ceiling");
@@ -471,21 +500,50 @@ function statusCell(r) {
   if (gap <= r.ceil * CLOSE_PCT) return badge("warning", `Close · ${money(gap)} over`);
   return el("span", { class: "muted", text: `${money(gap)} over` });
 }
-function renderTable(boxId, list, family, status, limit) {
+// Sort keys for the fare tables. Ties fall back to "closest to a deal", then destination.
+const SORTS = {
+  dest: r => r.city.toLowerCase(),
+  fare: r => r.total,
+  x4: r => r.total,
+  ceiling: r => r.ceil,
+  status: r => r.total / r.ceil,
+  trip: r => r.start_date,
+};
+function sortList(list, sort) {
+  if (!sort) return list;
+  const key = SORTS[sort.key] || SORTS.status;
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return [...list].sort((a, b) => sort.dir * cmp(key(a), key(b)) || cmp(SORTS.status(a), SORTS.status(b)) || cmp(a.city, b.city));
+}
+function renderTable(boxId, list, family, status, limit, sort) {
   const box = document.getElementById(boxId);
   box.replaceChildren();
   if (!list.length) { box.append(el("div", { class: "empty", text: "No recent fares yet." })); return; }
+  list = sortList(list, sort);
   const table = el("table");
   const head = el("tr");
-  for (const [t, cls] of [["Destination"], ["Per person", "r"], [`×${family}`, "r"], ["Ceiling", "r"], ["Status"], ["Trip"], [""]])
-    head.append(el("th", { class: cls, scope: "col", text: t }));
+  const cols = [["dest", "Destination"], ["fare", "Per person", "r"], ["x4", `×${family}`, "r"], ["ceiling", "Ceiling", "r"],
+                ["status", "Status"], ["trip", "Trip"], [null, ""]];
+  for (const [key, t, cls] of cols) {
+    const active = sort && key && sort.key === key;
+    const th = el("th", { class: cls, scope: "col", "aria-sort": active ? (sort.dir > 0 ? "ascending" : "descending") : null });
+    if (sort && key) {
+      const btn = el("button", { class: "sort", type: "button", title: `Sort by ${t}` }, t,
+        el("span", { class: "arrow", "aria-hidden": "true", text: active ? (sort.dir > 0 ? "▲" : "▼") : "" }));
+      btn.addEventListener("click", () => sort.onChange(key));
+      th.append(btn);
+    } else th.textContent = t;
+    head.append(th);
+  }
   table.append(el("thead", {}, head));
   const body = el("tbody");
   const shown = limit ? list.slice(0, limit) : list;
   for (const r of shown) {
     const gap = r.total - r.ceil;
     const tr = el("tr", { class: gap <= 0 ? "deal" : gap <= r.ceil * CLOSE_PCT ? "close" : null });
-    const place = [r.country !== "United States" ? r.country : null, r.airport, regionOf(r, status)].filter(Boolean).join(" · ");
+    const from = r.departure_airport || (r.scan === "hub" ? "LAX/SEA/SFO/PHX" : "SLC/PVU");
+    const route = r.airport ? `${from} - ${r.airport}` : from;
+    const place = [route, r.country !== "United States" ? r.country : null, regionOf(r, status)].filter(Boolean).join(" · ");
     tr.append(
       el("td", { "data-k": "dest" }, el("div", { class: "city", text: r.city }), el("div", { class: "small", text: place })),
       el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city", text: priceText(r) }),
@@ -495,7 +553,7 @@ function renderTable(boxId, list, family, status, limit) {
       el("td", { class: "r num", "data-k": "ceiling", text: money(r.ceil) }),
       el("td", { "data-k": "status" }, statusCell(r)),
       el("td", { "data-k": "trip" }, el("div", { text: fmtTrip(r.start_date, r.end_date) }),
-        el("div", { class: "small", text: `${r.airline}${r.stops === "0" ? " · nonstop" : r.stops ? ` · ${r.stops} stop` : ""}` })),
+        el("div", { class: "small", text: tripDetail(r) })),
       el("td", { "data-k": "link" }, el("a", { href: flightsLink(r), target: "_blank", rel: "noopener noreferrer", text: "Search" })));
     body.append(tr);
   }
@@ -508,7 +566,7 @@ function renderTable(boxId, list, family, status, limit) {
   }
   if (limit && list.length > limit) {
     const btn = el("button", { type: "button", text: `Show all ${list.length}` });
-    btn.addEventListener("click", () => renderTable(boxId, list, family, status, 0));
+    btn.addEventListener("click", () => (sort?.onShowAll ? sort.onShowAll() : renderTable(boxId, list, family, status, 0, sort)));
     box.append(el("div", { class: "more" }, btn));
   }
 }
@@ -637,10 +695,25 @@ function render({ status, rows }) {
   const keep = sel.value;
   sel.replaceChildren(el("option", { value: "", text: "All regions" }), ...regions.map(r => el("option", { value: r, text: r })));
   sel.value = regions.includes(keep) ? keep : "";
+  const keySel = document.getElementById("sort-key"), dirBtn = document.getElementById("sort-dir");
+  const sort = directSort;
+  sort.onChange = key => {
+    // Clicking the current column reverses it; a new column starts low to high (A to Z, soonest first).
+    sort.dir = sort.key === key ? -sort.dir : 1;
+    sort.key = key;
+    drawDirect();
+  };
+  sort.onShowAll = () => { sort.showAll = true; drawDirect(); };
+  keySel.onchange = () => { sort.key = keySel.value; sort.dir = 1; drawDirect(); };
+  dirBtn.onclick = () => { sort.dir = -sort.dir; drawDirect(); };
   const drawDirect = () => {
     const pick = sel.value;
     const list = pick ? direct.filter(r => regionOf(r, status) === pick) : direct;
-    renderTable("direct", list, family, status, pick ? 0 : DIRECT_ROWS);
+    keySel.value = sort.key;
+    const words = { dest: ["A to Z", "Z to A"], trip: ["Soonest first", "Latest first"],
+                    status: ["Closest first", "Farthest first"] }[sort.key] || ["Low to high", "High to low"];
+    dirBtn.textContent = sort.dir > 0 ? `↑ ${words[0]}` : `↓ ${words[1]}`;
+    renderTable("direct", list, family, status, pick || sort.showAll ? 0 : DIRECT_ROWS, sort);
   };
   sel.onchange = drawDirect;
   drawDirect();
@@ -707,6 +780,7 @@ function render({ status, rows }) {
 })();
 
 let data = null;
+const directSort = { key: "status", dir: 1, showAll: false };
 load().then(d => {
   data = d;
   if (!d.rows.length && !d.status) {
