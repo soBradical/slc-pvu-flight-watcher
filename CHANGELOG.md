@@ -6,6 +6,12 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
 
 ## 2026-11-29
 
+### Removed (afternoon)
+- **Duration test and Deals test** from the Run workflow menu. They answered their questions
+  (Explore's travel time is the flight out; Deals works from SLC only, one week, up to 1 stop)
+  and both are now built into the scan. Bags test stays, to check by hand whether SerpAPI
+  can price a carry-on again (the scan also retries on its own every 7 days).
+
 ### Changed (afternoon)
 - **Morning run moved from 7:17 AM to 9:17 AM** Mountain time (cron-job.org `17 9,19 * * *`).
   Airlines publish US fare changes on weekdays at about 8 AM, 11 AM, 2 PM and 6 PM Mountain
