@@ -1724,6 +1724,99 @@ def run_deal_check(airport: str, start_date: str, end_date: str):
         report_errors()
 
 
+PRICE_RESEARCH_PATH = os.path.join(HISTORY_DIR, "price-research.csv")
+PRICE_RESEARCH_MAX_AIRPORTS = 15
+PRICE_RESEARCH_COLUMNS = [
+    "checked_at", "departure", "airport", "start_date", "end_date", "cheapest", "cheapest_from",
+    "cheapest_airline", "cheapest_stops", "lowest_price", "price_level", "typical_low", "typical_high",
+    "history_days", "history_min", "history_median", "history_max",
+]
+
+
+def price_research_row(departure: str, airport: str, start_date: str, end_date: str, data: dict) -> dict:
+    """One line of price research: the cheapest fare found and Google's price insights."""
+    options = sorted((o for o in flight_options(data) if isinstance(o.get("price"), int)),
+                     key=lambda o: o["price"])
+    cheapest = options[0] if options else {}
+    airlines = sorted({leg.get("airline", "?") for leg in cheapest.get("flights") or []})
+    insights = data.get("price_insights") or {}
+    low, high = (list(insights.get("typical_price_range") or []) + [None, None])[:2]
+    prices = sorted(p[1] for p in insights.get("price_history") or []
+                    if isinstance(p, (list, tuple)) and len(p) > 1 and isinstance(p[1], (int, float)))
+    return {
+        "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "departure": departure,
+        "airport": airport,
+        "start_date": start_date,
+        "end_date": end_date,
+        "cheapest": cheapest.get("price", ""),
+        "cheapest_from": (((cheapest.get("flights") or [{}])[0].get("departure_airport") or {}).get("id", "")
+                          if cheapest else ""),
+        "cheapest_airline": " and ".join(airlines),
+        "cheapest_stops": max(len(cheapest.get("flights") or []) - 1, 0) if cheapest else "",
+        "lowest_price": insights.get("lowest_price", ""),
+        "price_level": insights.get("price_level", ""),
+        "typical_low": low if low is not None else "",
+        "typical_high": high if high is not None else "",
+        "history_days": len(prices),
+        "history_min": prices[0] if prices else "",
+        "history_median": prices[len(prices) // 2] if prices else "",
+        "history_max": prices[-1] if prices else "",
+    }
+
+
+def run_price_research(airports: list[str], start_date: str, end_date: str, departure: str = "SLC"):
+    """Manual research (1 SerpAPI credit per airport): Google's typical price range for each route.
+
+    Searches a round trip from DEPARTURE (SLC by default; "SLC,PVU" includes Provo's budget
+    flights, though Google may then leave out its price insights) on these dates, up to 1 stop, with no
+    bags, so the prices are comparable with Google Flights and fare sites (add the carry-on fee
+    yourself for budget airlines). Prints each result and adds it to
+    history/price-research.csv, which the workflow saves. Sends no alerts; deals.db is untouched.
+    """
+    rows = []
+    for airport in airports:
+        try:
+            data = fetch_flights({
+                "departure_id": departure,
+                "arrival_id": airport,
+                "outbound_date": start_date,
+                "return_date": end_date,
+                "type": 1,
+                "stops": MAX_STOPS,
+            })
+        except Exception as exc:
+            record_error(f"Price research for {airport} failed: {exc}")
+            continue
+        row = price_research_row(departure, airport, start_date, end_date, data)
+        rows.append(row)
+        if row["typical_low"] != "":
+            insight = (f"Google typical ${row['typical_low']}-${row['typical_high']}, "
+                       f"level '{row['price_level']}'")
+            if row["history_days"]:
+                insight += (f", last {row['history_days']} days ${row['history_min']}-"
+                            f"${row['history_max']} (median ${row['history_median']})")
+        else:
+            insight = "no price insights in this response"
+        cheapest = (f"${row['cheapest']} {row['cheapest_airline']} from {row['cheapest_from'] or '?'}"
+                    f" ({'nonstop' if row['cheapest_stops'] == 0 else '1 stop'})"
+                    if row["cheapest"] != "" else "no fares")
+        print(f"{departure}-{airport} {start_date} to {end_date}: cheapest {cheapest}; {insight}")
+    if rows and not DRY_RUN:
+        try:
+            os.makedirs(HISTORY_DIR, exist_ok=True)
+            new_file = not os.path.exists(PRICE_RESEARCH_PATH)
+            with open(PRICE_RESEARCH_PATH, "a", newline="", encoding="utf-8") as fh:
+                writer = csv.DictWriter(fh, fieldnames=PRICE_RESEARCH_COLUMNS)
+                if new_file:
+                    writer.writeheader()
+                writer.writerows(rows)
+            print(f"Saved {len(rows)} line(s) to {PRICE_RESEARCH_PATH}.")
+        except Exception as exc:
+            print(f"Price research not saved: {redact(str(exc))}")
+    report_errors()
+
+
 STATUS_PATH = "status.json"
 
 
@@ -1925,6 +2018,12 @@ def main() -> int:
         help="compare the everywhere search without and with an 11-hour flight limit (uses 2 SerpAPI credits)",
     )
     parser.add_argument(
+        "--price-research", nargs="+", metavar="ARG",
+        help="Google's typical price range per route: AIRPORTS START END [FROM], e.g. "
+             "--price-research LAS,MCO,OGG 2027-02-09 2027-02-16 (1 SerpAPI credit per airport; "
+             "FROM defaults to SLC)",
+    )
+    parser.add_argument(
         "--bags-test", action="store_true",
         help="compare Explore prices with and without 1 carry-on bag (uses 2 SerpAPI credits)",
     )
@@ -1973,6 +2072,23 @@ def main() -> int:
         if not SERPAPI_KEY:
             sys.exit("SERPAPI_KEY is not set.")
         run_deals_test(departure, "WEEK" in extras, "1STOP" in extras)
+        return 1 if ERRORS else 0
+    if args.price_research is not None:
+        words = [w.upper() for w in args.price_research]
+        codes = r"[A-Z]{3}(,[A-Z]{3})*"
+        if not (len(words) in (3, 4)
+                and re.fullmatch(codes, words[0])
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", words[1])
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", words[2])
+                and (len(words) == 3 or re.fullmatch(codes, words[3]))):
+            sys.exit("Use --price-research AIRPORTS START END [FROM], "
+                     "e.g. --price-research LAS,MCO,OGG 2027-02-09 2027-02-16")
+        airports = list(dict.fromkeys(words[0].split(",")))
+        if len(airports) > PRICE_RESEARCH_MAX_AIRPORTS:
+            sys.exit(f"At most {PRICE_RESEARCH_MAX_AIRPORTS} airports per run (1 credit each).")
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        run_price_research(airports, words[1], words[2], words[3] if len(words) == 4 else "SLC")
         return 1 if ERRORS else 0
     for flag, value, fn, example in (
         ("--hub-check", args.hub_check, run_hub_check, "LIH 2027-01-07 2027-01-13"),
