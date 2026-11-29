@@ -6,6 +6,29 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
 
 ## 2026-11-29
 
+### Changed (afternoon)
+- **New price ceilings and groups**, set from Google's typical price range for one week
+  (Mar 2–9, 2027, from SLC or PVU, Price research) plus the carry-on fee where the
+  cheapest airline charges one: about the cheapest 20% of fares. Kayak's 12-month route
+  pages for SLC and PVU and the watcher's own history agreed. Most old ceilings were below
+  the cheapest fares seen, so they could almost never alert.
+
+  | Group | Old | New | Evidence (typical low, base fare) |
+  |---|---|---|---|
+  | West | $110 | $135 | Las Vegas $55, Phoenix $55, LAX $65 (Frontier, +$80 carry-on) |
+  | Central US (was Mainland US) | $195 | $195 | Dallas $110 (+$80); lowest in 61 days $116 |
+  | Eastern US (new) | $195 | $270 | Atlanta $190 (+$80); Philadelphia/Pittsburgh $249 Delta nonstop seen |
+  | Florida & Gulf | $230 | $290 | Orlando $185 (+$80), 61-day low $265; Allegiant PVU–Sanford $196 (+$90) |
+  | Hawaii | $360 | $400 | Maui $385, Kauai $400, Honolulu $405 (Alaska, carry-on included) |
+  | Alaska & territories | $340 | $430 | Anchorage $410, San Juan $470 (today $384, "low") |
+  | Mexico beaches (new) | $340 | $400 | Cancún $355, Puerto Vallarta $415, Los Cabos $425 |
+  | Caribbean & Central America (new) | $340 | $500 | Kayak about $500+; the 65% bargain alert covers the rest |
+
+  Eastern US is everything east of the Mississippi except Florida and the Gulf
+  (`EASTERN_US_CITIES`, e.g. Atlanta, Chicago, Nashville, New York, Boston). Canada and the
+  rest of Mexico keep the $340 "Near international" ceiling but stay not watched. Hub to
+  Hawaii ($300) and South Pacific ($750) are unchanged.
+
 ### Added
 - **Price research** in the Run workflow menu (1 credit per airport, 15 at most): the
   cheapest round trip from SLC and Google's typical price range and recent price history
