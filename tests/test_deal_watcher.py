@@ -831,6 +831,79 @@ class TestManualCommands(InTempDir):
         self.assertIn("Cheapest workable hop: SLC 5:30 AM -> LAX 6:50 AM", out)
         self.assertFalse(os.path.exists("deals.db"))
 
+    def test_deals_test(self):
+        m = live_module([])
+        urls = []
+        deals = {"departure_informations": [{"airport_code": "SLC"}, {"airport_code": "PVU"}], "deals": [
+            {"name": "Dallas", "country": "United States", "price": 150, "average_price": 300, "discount_percentage": 50,
+             "start_date": "2027-01-30", "end_date": "2027-02-06", "departure_airport_code": "PVU",
+             "arrival_airport_code": "DFW", "airline": "Allegiant", "stops": 0, "flight_duration": 165},
+            {"name": "Paris", "country": "France", "price": 700, "start_date": "2027-03-01", "end_date": "2027-03-08",
+             "departure_airport_code": "SLC", "arrival_airport_code": "CDG", "stops": 1, "flight_duration": 700},
+        ]}
+        m.urlopen = lambda req, timeout=0: (urls.append(req.full_url), FakeResp(json.dumps(deals).encode()))[1]
+        sys.argv = ["deal_watcher.py", "--deals-test"]
+        rc, out = self.quiet(m.main)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(urls), 1)
+        self.assertIn("engine=google_flights_deals", urls[0])
+        self.assertIn("departure_id=SLC%2CPVU", urls[0])
+        self.assertIn("Departure information: SLC, PVU", out)
+        self.assertIn("PVU -> DFW Dallas, United States: $150, usually $300 (50% off)", out)
+        self.assertIn("ceiling $195: UNDER", out)
+        self.assertIn("SLC -> CDG Paris, France: $700, no usual price given", out)
+        self.assertIn("$120 over", out)
+        self.assertNotIn("SECRETKEY123", out)
+        self.assertFalse(os.path.exists("deals.db"))
+
+    def test_deal_check(self):
+        m = live_module([])
+        calls = []
+
+        def leg(a, at, b, bt, airline="Frontier", num="F9 1"):
+            return {"departure_airport": {"id": a, "time": at}, "arrival_airport": {"id": b, "time": bt},
+                    "airline": airline, "flight_number": num}
+
+        out1 = {"price_insights": {"lowest_price": 189, "price_level": "low", "typical_price_range": [230, 340],
+                                   "price_history": [[1, 200], [2, 190]]},
+                "best_flights": [{"price": 189, "total_duration": 324, "departure_token": "DEP",
+                                  "flights": [leg("SLC", "2027-01-30 06:00", "DEN", "2027-01-30 07:10"),
+                                              leg("DEN", "2027-01-30 08:30", "DFW", "2027-01-30 11:24")],
+                                  "layovers": [{"duration": 80, "id": "DEN"}]}],
+                "other_flights": [{"price": 250, "total_duration": 160, "departure_token": "DEP2",
+                                   "flights": [leg("PVU", "2027-01-30 09:00", "DFW", "2027-01-30 12:40", "Allegiant")]}]}
+        out2 = {"other_flights": [{"price": 189, "total_duration": 170, "booking_token": "BOOK",
+                                   "flights": [leg("DFW", "2027-02-08 13:00", "SLC", "2027-02-08 14:50")]}]}
+        out3 = {"baggage_prices": {"together": ["1 carry-on: 79"]},
+                "booking_options": [{"together": {"book_with": "Frontier", "price": 189, "option_title": "Basic",
+                                                  "baggage_prices": ["1 carry-on: 79"]}}]}
+
+        def fake(params):
+            calls.append(params)
+            return out3 if "booking_token" in params else out2 if "departure_token" in params else out1
+
+        m.fetch_flights = fake
+        sys.argv = ["deal_watcher.py", "--deal-check", "DFW", "2027-01-30", "2027-02-08"]
+        rc, out = self.quiet(m.main)
+        self.assertEqual(rc, 0, m.ERRORS)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual((calls[0]["departure_id"], calls[0]["arrival_id"], calls[0]["bags"]), ("SLC,PVU", "DFW", 1))
+        self.assertEqual(calls[1]["departure_token"], "DEP")
+        self.assertEqual(calls[2]["booking_token"], "BOOK")
+        self.assertIn("level 'low', typical $230-$340, 2 days of history", out)
+        self.assertIn("$189 2027-01-30: SLC 06:00 -> DEN 07:10 (Frontier F9 1) | DEN 08:30 -> DFW 11:24", out)
+        self.assertIn("layover 1h 20m in DEN | total 5h 24m", out)
+        self.assertIn("PVU 09:00 -> DFW 12:40 (Allegiant F9 1) | nonstop", out)
+        self.assertIn("DFW 13:00 -> SLC 14:50", out)
+        self.assertIn("Frontier: $189 Basic | bags: ['1 carry-on: 79']", out)
+        self.assertFalse(os.path.exists("deals.db"))
+
+    def test_deal_check_rejects_bad_input(self):
+        m = load()
+        sys.argv = ["deal_watcher.py", "--deal-check", "dfw", "2027-01-30", "2027-02-08"]
+        with self.assertRaises(SystemExit):
+            self.quiet(m.main)
+
     def test_hub_check_rejects_bad_input(self):
         m = load()
         for bad in (["lih", "2027-01-07", "2027-01-13"], ["LIH", "01/07/2027", "2027-01-13"]):
@@ -946,7 +1019,7 @@ class TestWorkflowMenu(unittest.TestCase):
         return r.returncode, r.stdout.strip()
 
     def test_menu(self):
-        normal, test, bags, hub = self.mode["options"]
+        normal, test, bags, hub, deals, check = self.mode["options"]
         self.assertIn(self.mode["default"], self.mode["options"])
         self.assertEqual(self.sh(""), (0, "RUN"), "scheduled runs have no inputs")
         self.assertEqual(self.sh(normal), (0, "RUN"))
@@ -954,6 +1027,9 @@ class TestWorkflowMenu(unittest.TestCase):
         self.assertEqual(self.sh(bags, "LIH 2027-01-07 2027-01-13"), (0, "RUN --bags-test"))
         self.assertEqual(self.sh(hub, "LIH 2027-01-07 2027-01-13"), (0, "RUN --hub-check LIH 2027-01-07 2027-01-13"))
         self.assertEqual(self.sh(hub)[0], 1)
+        self.assertEqual(self.sh(deals), (0, "RUN --deals-test"))
+        self.assertEqual(self.sh(check, "DFW 2027-01-30 2027-02-08"), (0, "RUN --deal-check DFW 2027-01-30 2027-02-08"))
+        self.assertEqual(self.sh(check)[0], 1)
         rc, out = self.sh(normal, "LIH 2027-01-07 2027-01-13")
         self.assertEqual(rc, 0)
         self.assertTrue(out.endswith("RUN") and "Note:" in out)
