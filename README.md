@@ -108,7 +108,7 @@ If the token expires or is deleted, cron-job.org emails you and the dashboard's 
 `dashboard/index.html` is a page that shows:
 
 - **Watcher health:** the last run, credits left, how each search went, the deal feed and hub lookups, and any errors.
-- **Closest to a deal:** each destination's latest fare per person and for 4 people, its ceiling, and how far over or under it is. A green mark means it's under the ceiling; amber means it's within 15%.
+- **Closest to a deal:** each destination's latest fare per person and in total for the number of travelers you pick (1–9, default 4; each browser remembers its choice, and 9 is the most Google Flights and most airlines book at once), its ceiling, and how far over or under it is. A green mark means it's under the ceiling; amber means it's within 15%.
 - **Hub fares to Hawaii**, in their own table.
 - **Trends:** the cheapest fare per day for each region, and a chart for any one destination you pick.
 
