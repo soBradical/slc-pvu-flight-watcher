@@ -855,6 +855,17 @@ class TestManualCommands(InTempDir):
         self.assertIn("$120 over", out)
         self.assertNotIn("SECRETKEY123", out)
         self.assertFalse(os.path.exists("deals.db"))
+        self.assertIn("stops=2", urls[0])
+        self.assertIn("Response sections: ['deals', 'departure_informations']", out)
+
+        urls.clear()
+        sys.argv = ["deal_watcher.py", "--deals-test", "slc"]
+        rc, out = self.quiet(m.main)
+        self.assertEqual(rc, 0)
+        self.assertIn("departure_id=SLC&", urls[0])
+        self.assertNotIn("stops=", urls[0])
+        self.assertNotIn("travel_duration=", urls[0])
+        self.assertIn("from SLC (no other filters)", out)
 
     def test_deal_check(self):
         m = live_module([])
@@ -1028,6 +1039,7 @@ class TestWorkflowMenu(unittest.TestCase):
         self.assertEqual(self.sh(hub, "LIH 2027-01-07 2027-01-13"), (0, "RUN --hub-check LIH 2027-01-07 2027-01-13"))
         self.assertEqual(self.sh(hub)[0], 1)
         self.assertEqual(self.sh(deals), (0, "RUN --deals-test"))
+        self.assertEqual(self.sh(deals, "SLC"), (0, "RUN --deals-test SLC"))
         self.assertEqual(self.sh(check, "DFW 2027-01-30 2027-02-08"), (0, "RUN --deal-check DFW 2027-01-30 2027-02-08"))
         self.assertEqual(self.sh(check)[0], 1)
         rc, out = self.sh(normal, "LIH 2027-01-07 2027-01-13")
