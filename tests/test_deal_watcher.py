@@ -836,7 +836,7 @@ class TestManualCommands(InTempDir):
         urls = []
         deals = {"departure_informations": [{"airport_code": "SLC"}, {"airport_code": "PVU"}], "deals": [
             {"name": "Dallas", "country": "United States", "price": 150, "average_price": 300, "discount_percentage": 50,
-             "start_date": "2027-01-30", "end_date": "2027-02-06", "departure_airport_code": "PVU",
+             "outbound_date": "2027-01-30", "return_date": "2027-02-06", "departure_airport_code": "PVU",
              "arrival_airport_code": "DFW", "airline": "Allegiant", "stops": 0, "flight_duration": 165},
             {"name": "Paris", "country": "France", "price": 700, "start_date": "2027-03-01", "end_date": "2027-03-08",
              "departure_airport_code": "SLC", "arrival_airport_code": "CDG", "stops": 1, "flight_duration": 700},
@@ -850,6 +850,7 @@ class TestManualCommands(InTempDir):
         self.assertIn("departure_id=SLC%2CPVU", urls[0])
         self.assertIn("Departure information: SLC, PVU", out)
         self.assertIn("PVU -> DFW Dallas, United States: $150, usually $300 (50% off)", out)
+        self.assertIn("2027-01-30 to 2027-02-06", out)
         self.assertIn("ceiling $195: UNDER", out)
         self.assertIn("SLC -> CDG Paris, France: $700, no usual price given", out)
         self.assertIn("$120 over", out)
@@ -866,6 +867,16 @@ class TestManualCommands(InTempDir):
         self.assertNotIn("stops=", urls[0])
         self.assertNotIn("travel_duration=", urls[0])
         self.assertIn("from SLC (no other filters)", out)
+
+        urls.clear()
+        sys.argv = ["deal_watcher.py", "--deals-test", "SLC week 1stop"]
+        rc, out = self.quiet(m.main)
+        self.assertIn("travel_duration=1", urls[0])
+        self.assertIn("stops=2", urls[0])
+        self.assertIn("from SLC (one week, up to 1 stop)", out)
+        sys.argv = ["deal_watcher.py", "--deals-test", "SLC cheap"]
+        with self.assertRaises(SystemExit):
+            self.quiet(m.main)
 
     def test_deal_check(self):
         m = live_module([])
@@ -1039,7 +1050,7 @@ class TestWorkflowMenu(unittest.TestCase):
         self.assertEqual(self.sh(hub, "LIH 2027-01-07 2027-01-13"), (0, "RUN --hub-check LIH 2027-01-07 2027-01-13"))
         self.assertEqual(self.sh(hub)[0], 1)
         self.assertEqual(self.sh(deals), (0, "RUN --deals-test"))
-        self.assertEqual(self.sh(deals, "SLC"), (0, "RUN --deals-test SLC"))
+        self.assertEqual(self.sh(deals, "SLC week 1stop"), (0, "RUN --deals-test SLC week 1stop"))
         self.assertEqual(self.sh(check, "DFW 2027-01-30 2027-02-08"), (0, "RUN --deal-check DFW 2027-01-30 2027-02-08"))
         self.assertEqual(self.sh(check)[0], 1)
         rc, out = self.sh(normal, "LIH 2027-01-07 2027-01-13")
