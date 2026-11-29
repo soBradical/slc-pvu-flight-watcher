@@ -1143,18 +1143,19 @@ def run_hub_check(airport: str, start_date: str, end_date: str):
         report_errors()
 
 
-def fetch_deals(departure_id: str | None = None) -> dict:
+def fetch_deals(departure_id: str | None = None, week: bool = False, one_stop: bool = False) -> dict:
     """One SerpAPI Google Flights Deals search (uses 1 credit). Raises on errors.
 
-    With no departure_id: SLC/PVU, one-week trips, up to 1 stop. With one: only that
-    departure and no other filters, to see what Deals returns at its simplest.
+    With no departure_id: SLC/PVU, one-week trips, up to 1 stop. With one: only the
+    filters asked for (week = one-week trips, one_stop = up to 1 stop).
     """
     params = {"engine": "google_flights_deals", "departure_id": departure_id or DEPARTURE_AIRPORTS}
     if not departure_id:
-        params.update({
-            "travel_duration": 1,  # Deals numbers these differently from Explore: 1 = one week
-            "stops": MAX_STOPS,
-        })
+        week = one_stop = True
+    if week:
+        params["travel_duration"] = 1  # Deals numbers these differently from Explore: 1 = one week
+    if one_stop:
+        params["stops"] = MAX_STOPS
     query = urlencode({
         **params,
         "adults": ADULTS,
@@ -1170,11 +1171,11 @@ def fetch_deals(departure_id: str | None = None) -> dict:
     return data
 
 
-def run_deals_test(departure_id: str | None = None):
+def run_deals_test(departure_id: str | None = None, week: bool = False, one_stop: bool = False):
     """Manual test (1 SerpAPI credit): print what Google Flights Deals returns for SLC/PVU,
-    or for departure_id with no other filters. Sends no alerts, saves nothing."""
+    or for departure_id with only the filters asked for. Sends no alerts, saves nothing."""
     try:
-        data = fetch_deals(departure_id)
+        data = fetch_deals(departure_id, week, one_stop)
     except Exception as exc:
         record_error(f"Deals test failed: {exc}")
         report_errors()
@@ -1184,7 +1185,11 @@ def run_deals_test(departure_id: str | None = None):
     print("Departure information: " + (", ".join(
         f"{d.get('airport_code') or d.get('city') or '?'}" for d in infos) or "none"))
     deals = data.get("deals") or []
-    searched = f"{departure_id} (no other filters)" if departure_id else f"{DEPARTURE_AIRPORTS}, one week, up to 1 stop"
+    if departure_id:
+        filters = [f for f, on in (("one week", week), ("up to 1 stop", one_stop)) if on]
+        searched = f"{departure_id} ({', '.join(filters) if filters else 'no other filters'})"
+    else:
+        searched = f"{DEPARTURE_AIRPORTS}, one week, up to 1 stop"
     print(f"Deals test from {searched}: {len(deals)} deals.")
     # Field names and SerpAPI's status only (never values that could hold the key).
     print(f"Response sections: {sorted(k for k in data if k not in ('search_parameters',))}")
@@ -1204,7 +1209,7 @@ def run_deals_test(departure_id: str | None = None):
         stop_text = "nonstop" if stops == 0 else f"{stops} stop" if stops is not None else "stops ?"
         print(
             f"  {d.get('departure_airport_code', '?')} -> {d.get('arrival_airport_code', '?')} "
-            f"{city}, {country}: ${price}{usual} | {d.get('start_date')} to {d.get('end_date')} | "
+            f"{city}, {country}: ${price}{usual} | {d.get('outbound_date') or d.get('start_date')} to {d.get('return_date') or d.get('end_date')} | "
             f"{d.get('airline', '?')}, {stop_text}, {fmt_gap(d['flight_duration']) if isinstance(d.get('flight_duration'), int) else '?'}"
             f"{verdict}"
         )
@@ -1496,12 +1501,14 @@ def main() -> int:
         run_bags_test()
         return 1 if ERRORS else 0
     if args.deals_test is not None:
-        departure = args.deals_test.strip().upper() or None
-        if departure and not re.fullmatch(r"[A-Z]{3}(,[A-Z]{3})*", departure):
-            sys.exit("Use --deals-test or --deals-test AIRPORT, e.g. --deals-test SLC")
+        words = args.deals_test.upper().split()
+        departure = words[0] if words else None
+        extras = set(words[1:])
+        if (departure and not re.fullmatch(r"[A-Z]{3}(,[A-Z]{3})*", departure)) or extras - {"WEEK", "1STOP"}:
+            sys.exit('Use --deals-test, or --deals-test "AIRPORT [week] [1stop]", e.g. --deals-test "SLC week 1stop"')
         if not SERPAPI_KEY:
             sys.exit("SERPAPI_KEY is not set.")
-        run_deals_test(departure)
+        run_deals_test(departure, "WEEK" in extras, "1STOP" in extras)
         return 1 if ERRORS else 0
     for flag, value, fn, example in (
         ("--hub-check", args.hub_check, run_hub_check, "LIH 2027-01-07 2027-01-13"),
