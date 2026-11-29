@@ -1337,7 +1337,7 @@ def process_destinations(
 
         code_label = f" ({airport_code})" if airport_code else ""
         stop_label = "Nonstop" if stops == 0 else (f"{stops} stop" if stops else "1 stop or less")
-        if stops and isinstance(duration_mins, int):
+        if isinstance(duration_mins, int):
             stop_label += f", {fmt_gap(duration_mins)} flight out"
         drop_note = ""
         if row:
