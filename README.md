@@ -148,8 +148,9 @@ In **Actions > Check SLC and PVU Flight Deals > Run workflow**, pick one option 
 | Deals test | Prints what Google Flights Deals returns for SLC/PVU: each deal's departure airport, price, usual price and discount, and how it compares to your ceiling. Sends no alerts. | 1 |
 | Deal check | Also fill in the airport and dates box, for example `DFW 2027-01-30 2027-02-08`. Prints that exact trip in full: outbound and return flights with airports, times and layovers, Google's typical price range, and the booking options with bag prices. Sends no alerts. | up to 3 |
 | Duration test | Runs the everywhere search twice, without and with an 11-hour flight-time limit, and lists each destination's price, stops and travel time both ways, longest first. Shows what the travel time measures and whether a limit swaps a long-layover fare for a better one. Sends no alerts. | 2 |
+| Price research | Also fill in the box with airports and dates, for example `LAS,MCO,OGG 2027-02-09 2027-02-16` (add `SLC,PVU` at the end to search from both). For each airport, prints the cheapest round trip from SLC (up to 1 stop, no bags) and which airport it leaves from and Google's typical price range and recent price history for those dates, and adds a line to `history/price-research.csv`. Used to set the price ceilings. Sends no alerts. | 1 per airport (15 at most) |
 
-The airport and dates box is ignored unless **Hub check** or **Deal check** is chosen.
+The airport and dates box is ignored unless **Hub check**, **Deal check**, **Deals test** or **Price research** is chosen.
 
 ## Tests
 
