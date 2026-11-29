@@ -184,6 +184,8 @@ If anything goes wrong, you get a "Flight watcher error" push and the Actions ru
 
 If SerpAPI credits run out completely, the watcher skips the flight searches (they would only fail), keeps checking the deal feed, and sends one "out of SerpAPI credits" push a month. Searches start again on their own when your plan resets.
 
+When SerpAPI returns "Empty results" for a search, which usually clears by itself, the watcher only logs a warning, the run stays green, and the dashboard shows "No results". You get one error push if the same search is empty 3 runs in a row (`EMPTY_RESULTS_ALERT_RUNS`, about a day and a half). Other problems, such as a bad API key, running out of credits or SerpAPI being unreachable, still alert right away. GitHub also emails you about failed runs; you can turn that off under GitHub **Settings > Notifications > Actions**, since the error push covers it.
+
 A deal feed that is blocked or down only logs a warning. You get one error push after it has failed 6 runs in a row (about 3 days). If a feed stays blocked, remove it from `RSS_FEEDS`.
 
 ## Known limits
