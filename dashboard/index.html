@@ -497,8 +497,7 @@ function fmtDuration(mins) {
 function tripDetail(r) {
   // Google's travel time is for the flight OUT only, layovers included (checked against the
   // actual flights); the flight back isn't known unless the trip was deal-checked.
-  if (r.stops === "0") return `${r.airline} · nonstop`;
-  const stops = r.stops ? ` · ${r.stops} stop${r.stops === "1" ? "" : "s"}` : "";
+  const stops = r.stops === "0" ? " · nonstop" : r.stops ? ` · ${r.stops} stop${r.stops === "1" ? "" : "s"}` : "";
   const time = fmtDuration(r.flight_duration_min);
   return `${r.airline}${stops}${time ? ` · ${time} out` : ""}`;
 }
