@@ -20,7 +20,7 @@ Day settings take names like `"Tue"` or `"Mon,Wed,Fri"`, `"daily"`, or `""` to t
 
 For each fare it:
 
-- drops domestic flights longer than 11 hours,
+- only accepts fares whose flight out takes 11 hours or less, layovers included (`MAX_FLIGHT_HOURS`; 16 for Deals, `DEALS_MAX_FLIGHT_HOURS`). The search itself is limited, so Explore returns the cheapest sensible fare, not a $10-cheaper one with a 20-hour overnight layover,
 - compares the total to the price ceiling for that region,
 - sends an alert if it's under the ceiling and new (or at least $25 cheaper than the last alert for the same trip).
 
@@ -197,6 +197,7 @@ A deal feed that is blocked or down only logs a warning. You get one error push 
 - If the everywhere search can't price a carry-on (SerpAPI has returned "Empty results" for it), the watcher repeats it without one and adds estimated fees from `CARRY_ON_FEES_RT` and `UNITED_NA_CARRY_ON_RT`. It tries carry-on pricing again after `CARRY_ON_RETRY_DAYS` (7). Alerts say "est. bag fee", and the dashboard marks those prices with *. Current estimates (round trip, checked November 2026): Frontier $80, Breeze $90, Allegiant $90, United Basic Economy $45. Spirit stopped flying in 2026, and JetBlue includes a carry-on on all fares.
 - In `history/prices-*.csv`, rows saved before this change list the base fare plus a `bag_fee`; newer rows list the carry-on price with `bag_fee` 0. `total_price` is comparable in both.
 - Searches cover one-week trips only (6 to 8 days), up to one stop.
+- Travel times from the searches are for the **flight out** only, layovers included (checked against the actual flights). The flight back can be much longer; it's only known for trips the deal check has looked up.
 - Hub lookups don't check the return timing.
 - Fares for 4 people may not all be available at the single-seat price.
 
