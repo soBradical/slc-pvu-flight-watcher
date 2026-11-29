@@ -34,18 +34,21 @@ Edit these at the top of `deal_watcher.py`. They are round-trip dollars per pers
 
 | Setting | Default | Covers |
 |---|---|---|
-| `SHORT_HAUL_WEST_MAX` | $110 | Las Vegas, Phoenix, Denver, California, Pacific Northwest, etc. |
-| `MAINLAND_US_MAX` | $195 | Rest of the mainland US |
-| `FLORIDA_GULF_MAX` | $230 | Florida and Gulf Coast |
-| `ALASKA_TERRITORY_MAX` | $340 | Alaska, Puerto Rico, US Virgin Islands |
-| `HAWAII_MAX` | $360 | SLC/PVU to Hawaii |
-| `NEAR_INTL_MAX` | $340 | Mexico, Canada, Caribbean, Central America |
+| `SHORT_HAUL_WEST_MAX` | $135 | Las Vegas, Phoenix, Denver, California, Pacific Northwest, etc. |
+| `CENTRAL_US_MAX` | $195 | Rest of the mainland west of the Mississippi (Texas, Midwest, Plains) |
+| `EASTERN_US_MAX` | $270 | East of the Mississippi, except Florida and the Gulf (`EASTERN_US_CITIES`) |
+| `FLORIDA_GULF_MAX` | $290 | Florida and Gulf Coast |
+| `ALASKA_TERRITORY_MAX` | $430 | Alaska, Puerto Rico, US Virgin Islands |
+| `HAWAII_MAX` | $400 | SLC/PVU to Hawaii |
+| `MEXICO_BEACH_MAX` | $400 | Mexico's beach towns |
+| `CARIBBEAN_MAX` | $500 | Caribbean islands and Central America |
+| `NEAR_INTL_MAX` | $340 | Canada and the rest of Mexico (not watched while only warm beaches abroad alert) |
 | `EUROPE_SA_MAX` | $580 | Europe and South America |
 | `LONG_HAUL_PACIFIC_MAX` | $750 | Asia, Oceania, Middle East, Africa |
 | `HUB_HAWAII_TOTAL_MAX` | $300 | Hub fare plus the hop from SLC (see below) |
 | `RE_ALERT_DROP` | $25 | A known fare re-alerts only if it drops by this much |
 
-Ceilings are guesses meant to be reviewed. Once the watcher has collected a few weeks of data, compare `history/prices-*.csv` against them.
+The ceilings were set on Nov 29, 2026 from Google's typical price range for each group's main routes (the Price research run, saved in `history/price-research.csv`) plus the carry-on fee, so a fare under its ceiling is about the cheapest 20% for that route. Review them against `history/prices-*.csv` once a few weeks of data exist.
 
 ## Deal check
 
