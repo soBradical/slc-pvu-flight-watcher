@@ -104,16 +104,6 @@ RSS_FEEDS = [
     ("The Flight Deal", "https://www.theflightdeal.com/feed/"),
 ]
 RSS_ORIGIN_PATTERN = re.compile(r"\b(SLC|Salt Lake|PVU|Provo)\b", re.IGNORECASE)
-# Feeds the Feed test tries from GitHub's servers (0 credits), to find ones worth adding to RSS_FEEDS.
-FEED_CANDIDATES = [
-    ("Thrifty Traveler", "https://thriftytraveler.com/feed/"),
-    ("Fare Deal Alert", "https://faredealalert.com/feed/"),
-    ("Airfarewatchdog", "https://www.airfarewatchdog.com/blog/feed/"),
-    ("Clark Howard travel", "https://clark.com/travel/feed/"),
-    ("Fly4free", "https://www.fly4free.com/feed/"),
-    ("Travelzoo", "https://www.travelzoo.com/feed/"),
-    ("The Flight Deal (FeedBurner)", "https://feeds.feedburner.com/TheFlightDeal"),
-]
 
 FLORIDA_GULF_CITIES = {
     "Orlando", "Sanford", "Tampa", "St. Petersburg", "Clearwater",
@@ -1475,58 +1465,6 @@ def process_destinations(
         conn.commit()
 
 
-ATOM = "{http://www.w3.org/2005/Atom}"
-CONTENT_ENCODED = "{http://purl.org/rss/1.0/modules/content/}encoded"
-
-
-def feed_items(root) -> list[dict]:
-    """Title, link, date, short text and full text of each RSS <item> or Atom <entry>."""
-    items = []
-    for item in root.findall(".//item"):
-        items.append({
-            "title": (item.findtext("title") or "").strip(),
-            "link": (item.findtext("link") or "").strip(),
-            "date": (item.findtext("pubDate") or "").strip(),
-            "text": (item.findtext("description") or "").strip(),
-            "full": (item.findtext(CONTENT_ENCODED) or "").strip(),
-        })
-    for entry in root.findall(f".//{ATOM}entry"):
-        link = entry.find(f"{ATOM}link")
-        items.append({
-            "title": (entry.findtext(f"{ATOM}title") or "").strip(),
-            "link": (link.get("href", "") if link is not None else "").strip(),
-            "date": (entry.findtext(f"{ATOM}updated") or entry.findtext(f"{ATOM}published") or "").strip(),
-            "text": (entry.findtext(f"{ATOM}summary") or "").strip(),
-            "full": (entry.findtext(f"{ATOM}content") or "").strip(),
-        })
-    return items
-
-
-def run_feed_test(feeds: list[tuple[str, str]] | None = None):
-    """Manual test (0 SerpAPI credits): which deal feeds GitHub's servers can read, and how
-    many of their posts mention SLC or Provo. Sends no alerts; deals.db is untouched."""
-    for name, url in feeds if feeds is not None else RSS_FEEDS + FEED_CANDIDATES:
-        try:
-            req = Request(url, headers={"User-Agent": "Mozilla/5.0"})
-            with urlopen(req, timeout=15) as resp:
-                root = ET.fromstring(resp.read())
-        except Exception as exc:
-            print(f"{name}: FAILED ({redact(str(exc))[:120]}) - {url}")
-            continue
-        items = feed_items(root)
-        # The watcher looks at the title and short text; posts that name SLC only in the
-        # full text would need the watcher to read that too.
-        short = [i for i in items if RSS_ORIGIN_PATTERN.search(f"{i['title']} {i['text']}")]
-        full_only = [i for i in items if i not in short and RSS_ORIGIN_PATTERN.search(i["full"])]
-        newest = items[0]["date"] if items else "-"
-        print(f"{name}: OK, {len(items)} posts (newest {newest}); mention SLC/PVU in the title or "
-              f"summary: {len(short)}; only in the full text: {len(full_only)} - {url}")
-        for i in short[:5]:
-            print(f"    title/summary: {i['title'][:100]}")
-        for i in full_only[:5]:
-            print(f"    full text: {i['title'][:100]}")
-
-
 def run_bags_test():
     """Spend 2 SerpAPI credits to see what the `bags` option does to Explore prices.
 
@@ -2114,10 +2052,6 @@ def main() -> int:
              "FROM defaults to SLC)",
     )
     parser.add_argument(
-        "--feed-test", action="store_true",
-        help="try the deal feeds and candidate feeds from here and count posts that mention SLC/PVU (0 credits)",
-    )
-    parser.add_argument(
         "--bags-test", action="store_true",
         help="compare Explore prices with and without 1 carry-on bag (uses 2 SerpAPI credits)",
     )
@@ -2146,9 +2080,6 @@ def main() -> int:
             print(f"Test push FAILED: {redact(str(exc))}")
             return 1
         print("Test push sent.")
-        return 0
-    if args.feed_test:
-        run_feed_test()
         return 0
     if args.bags_test:
         if not SERPAPI_KEY:
