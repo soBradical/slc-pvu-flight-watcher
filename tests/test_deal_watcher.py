@@ -55,7 +55,10 @@ def load(stub_network=True):
 
     # Pin everything you might tune, so tests check behavior, not today's numbers.
     m.SHORT_HAUL_WEST_MAX = 110
-    m.MAINLAND_US_MAX = 195
+    m.CENTRAL_US_MAX = 195
+    m.EASTERN_US_MAX = 270
+    m.MEXICO_BEACH_MAX = 400
+    m.CARIBBEAN_MAX = 500
     m.FLORIDA_GULF_MAX = 230
     m.ALASKA_TERRITORY_MAX = 340
     m.HAWAII_MAX = 360
@@ -168,17 +171,45 @@ class TestCeilingsAndFees(unittest.TestCase):
 
     def test_regions(self):
         cases = [
-            ("Melbourne", "Australia", 750), ("Panama City", "Panama", 340),
+            ("Melbourne", "Australia", 750), ("Panama City", "Panama", 500),
             ("Panama City", "United States", 230), ("Melbourne", "United States", 230),
             ("Honolulu", "United States", 360), ("San Juan", "Puerto Rico", 340),
             ("Anchorage", "United States", 340), ("Las Vegas", "United States", 110),
-            ("Boston", "United States", 195), ("Paris", "France", 580),
-            ("Cancun", "Mexico", 340), ("Tokyo", "Japan", 750),
+            ("Boston", "United States", 270), ("Paris", "France", 580),
+            ("Cancun", "Mexico", 400), ("Tokyo", "Japan", 750),
+            ("Dallas", "United States", 195), ("Jackson", "United States", 195),
+            ("Atlanta", "United States", 270), ("Chicago", "United States", 270),
+            ("Washington, D.C.", "United States", 270), ("Monterrey", "Mexico", 340),
+            ("Toronto", "Canada", 340), ("Nassau", "Bahamas", 500),
             ("Hana", "United States", 360), ("Ho'olehua", "United States", 360), ("Lanai", "United States", 360),
         ]
         for city, country, want in cases:
             with self.subTest(city=city, country=country):
                 self.assertEqual(self.m.get_threshold(city, country), want)
+
+    def test_region_names(self):
+        region = self.m.get_region
+        self.assertEqual(region("Dallas", "United States"), "Central US")
+        self.assertEqual(region("New York", "United States"), "Eastern US")
+        self.assertEqual(region("Cancún", "Mexico"), "Mexico beaches")
+        self.assertEqual(region("Monterrey", "Mexico"), "Near international")
+        self.assertEqual(region("Montego Bay", "Jamaica"), "Caribbean & Central America")
+        self.assertEqual(region("San Juan", "Puerto Rico"), "Alaska & territories")
+        self.assertEqual(set(self.m.region_ceilings()), {
+            "Hub to Hawaii", "Hawaii", "Alaska & territories", "Florida & Gulf", "West", "Central US",
+            "Eastern US", "Mexico beaches", "Caribbean & Central America", "Near international",
+            "Europe & South America", "Long haul"})
+
+    def test_shipped_ceilings(self):
+        """The ceilings approved on Nov 29, 2026 (load() pins test values, so read the file as shipped)."""
+        spec = importlib.util.spec_from_file_location("deal_watcher_as_shipped", SCRIPT)
+        shipped = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(shipped)
+        self.assertEqual(shipped.region_ceilings(), {
+            "Hub to Hawaii": 300, "Hawaii": 400, "Alaska & territories": 430, "Florida & Gulf": 290,
+            "West": 135, "Central US": 195, "Eastern US": 270, "Mexico beaches": 400,
+            "Caribbean & Central America": 500, "Near international": 340,
+            "Europe & South America": 580, "Long haul": 750})
 
     def test_hub_ceiling(self):
         self.assertEqual(self.m.get_threshold("Kahului", "United States", is_hub_scan=True), 300)
@@ -494,7 +525,7 @@ class TestDealsSearch(InTempDir):
 
     def test_exceptional_bargain_over_ceiling(self):
         m = self.env([deal("Poznan", 649, "Poland", 2290, 72, airline="Delta", code="POZ"),
-                      deal("Akron", 207, avg=438, pct=53, code="CAK")])
+                      deal("Akron", 287, avg=438, pct=34, code="CAK")])
         self.quiet(m.run)
         titles = [t for t, _ in self.pushes]
         self.assertEqual(len(titles), 1, titles)
@@ -678,10 +709,10 @@ class TestWarmBeachesOnly(InTempDir):
         m.WARM_BEACHES_ONLY_ABROAD = False
         self.assertTrue(m.is_watched("Poznan", "Poland"))
 
-    def test_caribbean_gets_the_near_international_ceiling(self):
+    def test_caribbean_gets_its_own_ceiling(self):
         m = load()
         for country in ("Barbados", "Saint Lucia", "Curaçao", "Bermuda", "Honduras"):
-            self.assertEqual(m.get_threshold("X", country), 340, country)
+            self.assertEqual(m.get_threshold("X", country), 500, country)
         self.assertEqual(m.get_region("Saint Croix", "U.S. Virgin Islands"), "Alaska & territories")
 
     def test_only_beaches_alert_abroad_but_everything_is_logged(self):
@@ -703,7 +734,7 @@ class TestWarmBeachesOnly(InTempDir):
         with open("status.json") as fh:
             regions = json.load(fh)["regions"]
         self.assertEqual(regions["direct|Poznan|Poland"], "Not watched")
-        self.assertEqual(regions["direct|Montego Bay|Jamaica"], "Near international")
+        self.assertEqual(regions["direct|Montego Bay|Jamaica"], "Caribbean & Central America")
 
 
 # ---------------------------------------------------------------------------
@@ -1432,7 +1463,7 @@ class TestStatusFile(InTempDir):
         self.assertEqual(st["plan"], {"searches_per_month": None, "renews": None})
         self.assertEqual(len(st["history_files"]), 1)
         self.assertTrue(st["history_files"][0].startswith("history/prices-"))
-        self.assertEqual(st["regions"]["direct|Boston|United States"], "Mainland US")
+        self.assertEqual(st["regions"]["direct|Boston|United States"], "Eastern US")
         self.assertEqual(st["regions"]["direct|Las Vegas|United States"], "West")
         self.assertEqual(st["regions"]["direct|Honolulu|United States"], "Hawaii")
         self.assertEqual(st["regions"]["hub|Honolulu|United States"], "Hub to Hawaii")
