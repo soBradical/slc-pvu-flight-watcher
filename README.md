@@ -10,7 +10,13 @@ Each run makes up to three SerpAPI "Google Travel Explore" searches for one-week
 
 1. **General:** the cheapest fares from SLC and PVU to everywhere.
 2. **Hawaii:** the cheapest fares from SLC to Hawaii.
-3. **Positioning hubs:** the cheapest fares from LAX, SEA, SFO and PHX to Hawaii (see [Hub deals](#hub-deals)). This one runs only on the first run of each day.
+3. **Positioning hubs:** the cheapest fares from LAX, SEA, SFO and PHX to Hawaii (see [Hub deals](#hub-deals)). This one runs once a week, on Tuesday's first run (`HUB_SCAN_DAYS`).
+
+On Monday, Wednesday and Friday (`DEALS_SCAN_DAYS`, first run of the day) it also runs a **Google Flights Deals** search from SLC (one-week trips, up to one stop). Explore's everywhere search only returns the US, Canada and Mexico; Deals adds the Caribbean and farther, with Google's usual price and discount for each fare. Deals searches from SLC only, because it returns nothing for SLC and PVU together. A Deals fare 65% or more below Google's usual price (`EXCEPTIONAL_DISCOUNT_PCT`) alerts even when it's over its ceiling; the alert is tagged, for example `[72% OFF]`.
+
+Day settings take names like `"Tue"` or `"Mon,Wed,Fri"`, `"daily"`, or `""` to turn a search off. There's no reliable best day to search: airlines often launch sales early in the week, which is why the hub scan runs on Tuesday.
+
+**Abroad, only warm beaches alert** (`WARM_BEACHES_ONLY_ABROAD`): the Caribbean, Central America, the South Pacific and Mexico's beach towns (the lists are at the top of `deal_watcher.py`). Everything in the US and its territories still alerts. Other places abroad (Canada, Europe, inland Mexico, Asia) are still logged but never alert or use deal-check credits; on the dashboard they're under "Not watched" in the Region filter.
 
 For each fare it:
 
@@ -41,6 +47,17 @@ Edit these at the top of `deal_watcher.py`. They are round-trip dollars per pers
 
 Ceilings are guesses meant to be reviewed. Once the watcher has collected a few weeks of data, compare `history/prices-*.csv` against them.
 
+## Deal check
+
+Before an SLC/PVU alert goes out, the watcher looks up that exact trip with a carry-on: the outbound flights, the return flights and, for airlines that charge for a carry-on (Frontier, Allegiant, Breeze, United), the booking options. That's 2 credits, or 3 with booking options. It prefers flights with no layover over 3 hours (`DEAL_CHECK_MAX_LAYOVER_MIN`) and none overnight. The alert then shows:
+
+- the checked price with a carry-on in the title and the family-of-4 line, with the search price for comparison ("up from $X" if it has risen above the ceiling),
+- whether it leaves from SLC or PVU,
+- times, layovers and total time out and back,
+- the fares on offer and their bag rules, for example "Basic Fare $130 (bags not listed); Economy Bundle $210 (1 free carry-on)".
+
+Limits: 30 credits per billing period (`DEAL_CHECK_BUDGET`, about 10–15 deals) and never when it would leave fewer than 20 credits. Fares are handled best first, so the budget goes to the best deals. If a check can't run or fails, the alert goes out as before. The dashboard shows the latest checks under each trip.
+
 ## Hub deals
 
 Flights to Hawaii are often cheaper from a West Coast airport. A "hub deal" means: fly SLC/PVU to the hub on the same day, then take a separate ticket from the hub to Hawaii.
@@ -54,7 +71,7 @@ The alert then shows the real total, flight times and connection length. If the 
 
 The watcher does not check the return timing. The alert reminds you to book the flight home so it leaves at least 2 hours after you land. Because these are separate tickets, an airline will not rebook you if the first flight is late.
 
-The hub scan itself runs once a day (`HUB_SCANS_PER_DAY`; set it to 0 to turn hub deals off). Lookup limits: 36 credits per billing period (`HUB_CHECK_BUDGET_MONTHLY`) and no lookups when SerpAPI credits left would drop below 20 (`HUB_CHECK_CREDIT_RESERVE`). Each fare is only looked up once unless it gets $25 cheaper.
+The hub scan itself runs once a week (`HUB_SCAN_DAYS`, Tuesday; set it to `""` to turn hub deals off). Lookup limits: 36 credits per billing period (`HUB_CHECK_BUDGET_MONTHLY`) and no lookups when SerpAPI credits left would drop below 20 (`HUB_CHECK_CREDIT_RESERVE`). Each fare is only looked up once unless it gets $25 cheaper.
 
 ## Setup
 
@@ -95,12 +112,14 @@ Until the first run that writes `status.json`, the health section says "No statu
 
 | Item | Credits |
 |---|---|
-| Morning run (general, Hawaii, hubs) | 3 |
-| Evening run (general, Hawaii) | 2 |
-| Per month | about 150 |
+| Each run: everywhere + Hawaii | 2 (4 a day) |
+| Hub scan (Tuesdays) | 1 a week |
+| Deals (Mon, Wed, Fri) | 3 a week |
+| Per month, scheduled searches | about 137 |
+| Deal checks (2–3 per alert, capped) | up to 30 a month, usually less |
 | Hub lookups (capped, rare) | up to 36 a month |
 
-That leaves a cushion under the 250 free searches a month. Checking your credit balance and the account details is free. You get a push when fewer than 20 credits are left (once per billing period). The watcher reads your plan's reset date from SerpAPI, so the low-credit warning and the hub-lookup budget reset when your credits do; if SerpAPI gives no date, they reset on the 1st of the month.
+That leaves a cushion under the 250 free searches a month. Checking your credit balance and the account details is free. You get a push when fewer than 20 credits are left (once per billing period). The watcher reads your plan's reset date from SerpAPI, so the low-credit warning and the hub-lookup and deal-check budgets reset when your credits do; if SerpAPI gives no date, they reset on the 1st of the month.
 
 ## Manual runs
 
