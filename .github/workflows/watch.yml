@@ -12,12 +12,10 @@ on:
           - "Test notification (0 credits)"
           - "Bags test (2 credits)"
           - "Hub check (2 credits)"
-          - "Deals test (1 credit)"
           - "Deal check (3 credits)"
-          - "Duration test (2 credits)"
           - "Price research (1 credit per airport)"
       hub_check:
-        description: 'Hub check / Deal check: airport and dates, e.g. "DFW 2027-01-30 2027-02-08". Deals test: optional airport and filters, e.g. "SLC week 1stop". Price research: airports and dates, e.g. "LAS,MCO,OGG 2027-02-09 2027-02-16"'
+        description: 'Hub check / Deal check: airport and dates, e.g. "DFW 2027-01-30 2027-02-08". Price research: airports and dates, e.g. "LAS,MCO,OGG 2027-02-09 2027-02-16"'
         type: string
         default: ""
   # No GitHub schedule: GitHub's scheduled runs were often hours late or skipped.
@@ -64,11 +62,6 @@ jobs:
               fi
               # Unquoted on purpose: "AIRPORT START END" becomes three arguments (validated by the script).
               python deal_watcher.py --hub-check $HUB_CHECK ;;
-            "Deals test"*)
-              # Optional box: an airport, then "week" and/or "1stop" filters, e.g. "SLC week 1stop".
-              python deal_watcher.py --deals-test "$HUB_CHECK" ;;
-            "Duration test"*)
-              python deal_watcher.py --duration-test ;;
             "Price research"*)
               if [ -z "$HUB_CHECK" ]; then
                 echo "Price research needs airports and dates, e.g. LAS,MCO,OGG 2027-02-09 2027-02-16"
@@ -85,7 +78,7 @@ jobs:
               python deal_watcher.py --deal-check $HUB_CHECK ;;
             *)
               if [ -n "$HUB_CHECK" ]; then
-                echo "Note: the airport and dates box is only used for Hub check, Deal check, Deals test and Price research; running a normal scan."
+                echo "Note: the airport and dates box is only used for Hub check, Deal check and Price research; running a normal scan."
               fi
               python deal_watcher.py ;;
           esac
