@@ -1299,6 +1299,31 @@ class TestManualCommands(InTempDir):
         with self.assertRaises(SystemExit):
             self.quiet(m.main)
 
+    def test_duration_test(self):
+        calls, pushes = [], []
+        m = live_module(pushes)
+
+        def fake(dur, departure_id=None, arrival_area_id=None, bags=0, max_duration=None):
+            calls.append(max_duration)
+            if max_duration:
+                return [dest("Dallas", 133, "Frontier", code="DFW", start="2027-01-30", end="2027-02-08", minutes=324),
+                        dest("Boston", 250, code="BOS", minutes=420)]
+            return [dest("Dallas", 124, "Frontier", code="DFW", start="2027-01-28", end="2027-02-03", minutes=1589),
+                    dest("Houston", 134, "Frontier", code="IAH", minutes=1124),
+                    dest("Boston", 250, code="BOS", minutes=420)]
+
+        m.fetch_explore_deals = fake
+        sys.argv = ["deal_watcher.py", "--duration-test"]
+        rc, out = self.quiet(m.main)
+        self.assertEqual((rc, calls, pushes), (0, [None, 660], []))
+        self.assertIn("3 destinations with no limit, 2 with a 11-hour limit", out)
+        self.assertIn("Dallas: $124 Frontier, 1 stop, 26h 29m, 2027-01-28 to 2027-02-03", out)
+        self.assertIn("with limit: $133 Frontier, 1 stop, 5h 24m, 2027-01-30 to 2027-02-08", out)
+        self.assertIn("Houston: $134 Frontier, 1 stop, 18h 44m", out)
+        self.assertIn("with limit: not returned", out)
+        self.assertLess(out.index("Dallas"), out.index("Houston"), "longest first")
+        self.assertFalse(os.path.exists("deals.db"))
+
     def test_hub_check_rejects_bad_input(self):
         m = load()
         for bad in (["lih", "2027-01-07", "2027-01-13"], ["LIH", "01/07/2027", "2027-01-13"]):
@@ -1414,7 +1439,7 @@ class TestWorkflowMenu(unittest.TestCase):
         return r.returncode, r.stdout.strip()
 
     def test_menu(self):
-        normal, test, bags, hub, deals, check = self.mode["options"]
+        normal, test, bags, hub, deals, check, duration = self.mode["options"]
         self.assertIn(self.mode["default"], self.mode["options"])
         self.assertEqual(self.sh(""), (0, "RUN"), "scheduled runs have no inputs")
         self.assertEqual(self.sh(normal), (0, "RUN"))
@@ -1426,6 +1451,7 @@ class TestWorkflowMenu(unittest.TestCase):
         self.assertEqual(self.sh(deals, "SLC week 1stop"), (0, "RUN --deals-test SLC week 1stop"))
         self.assertEqual(self.sh(check, "DFW 2027-01-30 2027-02-08"), (0, "RUN --deal-check DFW 2027-01-30 2027-02-08"))
         self.assertEqual(self.sh(check)[0], 1)
+        self.assertEqual(self.sh(duration), (0, "RUN --duration-test"))
         rc, out = self.sh(normal, "LIH 2027-01-07 2027-01-13")
         self.assertEqual(rc, 0)
         self.assertTrue(out.endswith("RUN") and "Note:" in out)
