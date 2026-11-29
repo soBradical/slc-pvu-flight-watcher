@@ -73,6 +73,7 @@ def load(stub_network=True):
     m.DEALS_SCAN_DAYS = ""  # Deals tests turn this on explicitly
     m.EXCEPTIONAL_DISCOUNT_PCT = 65
     m.WARM_BEACHES_ONLY_ABROAD = False  # the warm-beach tests turn this on explicitly
+    m.EMPTY_RESULTS_ALERT_RUNS = 3
     m.HUB_CHECK_BUDGET_MONTHLY = 36
     m.HUB_CHECK_CREDIT_RESERVE = 20
     m.HUB_CONNECT_BUFFER_MIN = 180
@@ -695,6 +696,88 @@ class TestWarmBeachesOnly(InTempDir):
             regions = json.load(fh)["regions"]
         self.assertEqual(regions["direct|Poznan|Poland"], "Not watched")
         self.assertEqual(regions["direct|Montego Bay|Jamaica"], "Near international")
+
+
+# ---------------------------------------------------------------------------
+class TestEmptyResults(InTempDir):
+    """SerpAPI's "Empty results" is a warning until it repeats EMPTY_RESULTS_ALERT_RUNS runs in a row."""
+
+    def env(self):
+        self.pushes = []
+        m = live_module(self.pushes)
+        m.SEARCH_BAGS = 0  # one everywhere search per run keeps the counting simple
+        self.state = {"empty": True}
+
+        def fake(dur, departure_id=None, arrival_area_id=None, bags=0):
+            if self.state["empty"]:
+                raise RuntimeError(f'Empty results for departure_id: "{departure_id}".')
+            return []
+
+        m.fetch_explore_deals = fake
+        self.m = m
+        return m
+
+    def run_once(self):
+        self.m.ERRORS.clear()
+        _, out = self.quiet(self.m.run)
+        with open("status.json") as fh:
+            return out, json.load(fh)
+
+    def test_warns_twice_then_errors_once(self):
+        m = self.env()
+        out, st = self.run_once()
+        self.assertEqual(m.ERRORS, [])
+        self.assertIn("returned no results", out)
+        self.assertEqual(st["searches"]["general"], {"status": "empty", "runs_in_a_row": 1})
+        self.assertEqual(st["searches"]["SLC-Hawaii"]["status"], "empty")
+        self.run_once()
+        self.assertEqual(m.ERRORS, [])
+        self.assertFalse(any(t == "Flight watcher error" for t, _ in self.pushes))
+        self.run_once()
+        self.assertTrue(any("'general' has returned no results 3 runs in a row" in e for e in m.ERRORS))
+        self.assertEqual([t for t, _ in self.pushes].count("Flight watcher error"), 1)
+        self.run_once()
+        self.assertEqual(m.ERRORS, [], "only one error per streak")
+
+    def test_a_good_search_resets_the_count(self):
+        m = self.env()
+        self.run_once()
+        self.run_once()
+        self.state["empty"] = False
+        _, st = self.run_once()
+        self.assertEqual(st["searches"]["general"]["status"], "ok")
+        self.assertEqual(self.keys("empty|"), [])
+        self.state["empty"] = True
+        self.run_once()
+        self.run_once()
+        self.assertEqual(m.ERRORS, [])
+
+    def test_other_errors_still_alert_right_away(self):
+        m = self.env()
+        m.fetch_explore_deals = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("Invalid API key"))
+        self.run_once()
+        self.assertTrue(any("Invalid API key" in e for e in m.ERRORS))
+
+    def test_empty_hub_scan_is_retried(self):
+        self.env()
+        self.run_once()
+        self.assertEqual(self.keys("hub-scan|"), [])
+
+    def test_empty_deals_is_a_warning(self):
+        m = self.env()
+        self.state["empty"] = False
+        m.DEALS_SCAN_DAYS = "daily"
+        m.fetch_deals = lambda *a, **k: (_ for _ in ()).throw(RuntimeError('Empty results for departure_id: "SLC".'))
+        _, st = self.run_once()
+        self.assertEqual(m.ERRORS, [])
+        self.assertEqual(st["searches"]["Deals"], {"status": "empty", "runs_in_a_row": 1})
+        self.assertEqual(self.keys("deals-scan|"), [])
+
+    def test_manual_tests_still_report_it(self):
+        m = self.env()
+        sys.argv = ["deal_watcher.py", "--bags-test"]
+        rc, _ = self.quiet(m.main)
+        self.assertEqual(rc, 1)
 
 # ---------------------------------------------------------------------------
 class TestErrorsAndCredits(InTempDir):
