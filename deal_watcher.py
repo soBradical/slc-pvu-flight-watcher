@@ -1,5 +1,4 @@
 import argparse
-import base64
 import csv
 import glob
 import hashlib
@@ -10,7 +9,7 @@ import sqlite3
 import sys
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 SERPAPI_KEY = os.environ.get("SERPAPI_KEY", "")
@@ -25,6 +24,8 @@ ERRORS: list[str] = []
 CREDITS_LEFT: int | None = None
 # False when running from a fixture: no live lookups are made.
 ALLOW_LOOKUPS = True
+# From the free Account API: the plan's monthly allowance, usage and next reset date.
+PLAN: dict = {}
 # What happened this run, saved to status.json for the dashboard.
 STATUS: dict = {"searches": {}, "feeds": {}}
 
@@ -222,6 +223,7 @@ def fetch_explore_deals(
         "adults": ADULTS,
         "stops": MAX_STOPS,
         "travel_duration": travel_duration,
+        "travel_mode": 1,  # flights only; by default Explore also lists places reached by other ways of travel
         "currency": "USD",
         "gl": "us",
         "hl": "en",
@@ -338,8 +340,19 @@ def report_errors(conn: sqlite3.Connection | None = None):
         print(f"Could not send error push: {redact(str(exc))}")
 
 
+def billing_cycle() -> str:
+    """Names the current SerpAPI billing period, for once-per-period counters.
+
+    Uses the plan's next renewal date when the Account API gives one, so budgets
+    reset when your credits do; otherwise the calendar month.
+    """
+    renews = PLAN.get("renews")
+    return f"until-{renews}" if renews else f"{datetime.now(timezone.utc):%Y-%m}"
+
+
 def check_quota(conn: sqlite3.Connection):
-    """Warn once a month when SerpAPI credits run low. The Account API is free."""
+    """Read credits left, the monthly allowance and the reset date (the Account API is
+    free), and warn once per billing period when credits run low."""
     global CREDITS_LEFT
     if not SERPAPI_KEY:
         return
@@ -349,24 +362,35 @@ def check_quota(conn: sqlite3.Connection):
         )
         with urlopen(req, timeout=15) as resp:
             # Never print this response: it contains the API key and account email.
-            left = json.loads(resp.read().decode("utf-8")).get("total_searches_left")
+            account = json.loads(resp.read().decode("utf-8"))
     except Exception as exc:
         print(f"Quota check skipped: {redact(str(exc))}")
         return
+    left = account.get("total_searches_left")
     if not isinstance(left, int):
         return
-    print(f"SerpAPI credits left: {left}")
+    # Keep only the few numbers the watcher needs; nothing identifying.
+    renewal = re.match(r"\d{4}-\d{2}-\d{2}", str(account.get("plan_renewal_date") or ""))
+    PLAN.clear()
+    PLAN.update({
+        "per_month": account.get("searches_per_month") if isinstance(account.get("searches_per_month"), int) else None,
+        "used": account.get("this_month_usage") if isinstance(account.get("this_month_usage"), int) else None,
+        "renews": renewal.group(0) if renewal else None,
+    })
+    renew_note = f", resets {PLAN['renews']}" if PLAN["renews"] else ""
+    print(f"SerpAPI credits left: {left}{renew_note}")
     CREDITS_LEFT = left
     if left >= LOW_QUOTA_WARN:
         return
 
-    warn_key = f"quota-warning|{datetime.now(timezone.utc):%Y-%m}"
+    warn_key = f"quota-warning|{billing_cycle()}"
     if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (warn_key,)).fetchone():
         return
     try:
         send_push(
             "Flight watcher: SerpAPI credits low",
-            f"Only {left} SerpAPI credits left this month. "
+            f"Only {left} SerpAPI credits left"
+            f"{' until ' + PLAN['renews'] if PLAN.get('renews') else ' this month'}. "
             f"Each day uses about {(5 if HUB_SCANS_PER_DAY else 4) * len(TRIP_DURATIONS)}.",
             "https://serpapi.com/dashboard",
             priority="default",
@@ -391,13 +415,14 @@ def out_of_credits(conn: sqlite3.Connection) -> bool:
     if CREDITS_LEFT is None or CREDITS_LEFT > 0:
         return False
     print("SerpAPI credits used up: skipping flight searches this run.")
-    key = f"quota-empty|{datetime.now(timezone.utc):%Y-%m}"
+    key = f"quota-empty|{billing_cycle()}"
     if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (key,)).fetchone():
         return True
     try:
         send_push(
             "Flight watcher: out of SerpAPI credits",
-            "No credits left, so flight searches are paused until your SerpAPI plan resets. "
+            "No credits left, so flight searches are paused until your SerpAPI plan resets"
+            f"{' on ' + PLAN['renews'] if PLAN.get('renews') else ''}. "
             "The deal feed is still checked.",
             "https://serpapi.com/dashboard",
             priority="default",
@@ -575,28 +600,15 @@ HISTORY_COLUMNS = [
     "end_date", "airline", "stops", "flight_duration_min", "base_price", "bag_fee",
     "total_price", "ceiling", "departure_airport",
 ]
-# A Google Flights "tfs" link value is a base64 protobuf. Each flight leg holds its
-# departure airport as field 13 (byte "j"), a small message whose field 2 is the code.
-_TFS_FROM = re.compile(rb"j[\x05-\x0f](?:\x08[\x00-\x7f])?\x12\x03([A-Z]{3})")
-
-
 def departure_airport(dest: dict, allowed: list[str]) -> str:
-    """Which of the searched airports this fare leaves from, or "" if it can't be told.
+    """Which airport this fare leaves from, or "" when the search doesn't say.
 
-    Explore results don't say, but their Google Flights link usually does. Only a
-    single, searched airport counts, so an unexpected link never guesses wrong.
+    Travel Explore results don't name the departure airport, and their links
+    point to the whole search, so a multi-airport search (SLC,PVU) can't tell.
+    It is known only for searches from a single airport (marked "_departure").
     """
-    if dest.get("_departure"):
-        return dest["_departure"]
-    try:
-        tfs = parse_qs(urlparse(dest.get("link") or "").query).get("tfs", [""])[0]
-        if not tfs:
-            return ""
-        raw = base64.urlsafe_b64decode(tfs + "=" * (-len(tfs) % 4))
-    except Exception:
-        return ""
-    found = {code.decode() for code in _TFS_FROM.findall(raw)} & set(allowed)
-    return found.pop() if len(found) == 1 else ""
+    code = dest.get("_departure", "")
+    return code if code in allowed else ""
 
 
 def upgrade_history_file(path: str):
@@ -725,7 +737,7 @@ def remember_price(conn: sqlite3.Connection, key: str, price: int):
 
 
 def hub_budget_key() -> str:
-    return f"hub-credits|{datetime.now(timezone.utc):%Y-%m}"
+    return f"hub-credits|{billing_cycle()}"
 
 
 def hub_credits_used(conn: sqlite3.Connection) -> int:
@@ -1152,6 +1164,7 @@ def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
         "schema": 1,
         "last_run": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "credits_left": CREDITS_LEFT,
+        "plan": {"searches_per_month": PLAN.get("per_month"), "renews": PLAN.get("renews")},
         "out_of_credits": out_of_credits_now,
         "searches": STATUS["searches"],
         "feeds": STATUS["feeds"],
@@ -1220,9 +1233,6 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
             "bags": SEARCH_BAGS if fixture is None else int(bags_included),
             "general_bags": int(general_bags),
         }
-        if general_batch:
-            known = sum(1 for d in general_batch if departure_airport(d, DEPARTURE_AIRPORTS.split(",")))
-            print(f"Departure airport (SLC or PVU) found for {known} of {len(general_batch)} everywhere fares.")
         print(
             f"Explore scan (duration={dur}) returned "
             f"{len(general_batch)} general + {len(hawaii_batch)} SLC-Hawaii + "
