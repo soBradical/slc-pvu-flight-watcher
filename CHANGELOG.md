@@ -17,6 +17,13 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
   "SLC", since that search only leaves from Salt Lake. A new `departure_airport` column
   in the price history records it.
 
+### Added (evening)
+- **Deals test** and **Deal check** in the Run workflow menu, to try two SerpAPI searches
+  before building them into the watcher. Deals test (1 credit) shows Google Flights
+  Deals for SLC/PVU with departure airports and usual prices. Deal check (up to 3
+  credits) shows one trip in full: both directions, layovers, Google's typical price
+  range and bag prices. Neither sends alerts or changes `deals.db`.
+
 ### Changed (evening)
 - **Flights only:** the everywhere, Hawaii and hub searches now ask for flights only
   (`travel_mode=1`); by default they can include places reached by other ways of travel.
