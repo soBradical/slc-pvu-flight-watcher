@@ -222,7 +222,7 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
 
   <section aria-labelledby="h-direct">
     <h2 id="h-direct">Closest to a deal from SLC/PVU</h2>
-    <p class="sub">Latest fare for each destination, per person, round trip, carry-on included. Travel times are for the flight out, layovers included. Click a column heading, or use Sort by, to change the order.</p>
+    <p class="sub">Latest fare for each destination, per person, round trip, carry-on included. Times like “5h 24m out” are the flight out only, layovers included; the flight back is shown only for trips the watcher has checked. Searches skip fares whose flight out takes more than 11 hours. Click a column heading, or use Sort by, to change the order.</p>
     <div class="filters">
       <span class="filter"><label for="region">Region</label>
       <select id="region"><option value="">All regions</option></select></span>
@@ -493,11 +493,12 @@ function fmtDuration(mins) {
   return `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
 }
 function tripDetail(r) {
-  // Total time for the flight out, layovers included; shown only when it isn't nonstop.
+  // Google's travel time is for the flight OUT only, layovers included (checked against the
+  // actual flights); the flight back isn't known unless the trip was deal-checked.
   if (r.stops === "0") return `${r.airline} · nonstop`;
   const stops = r.stops ? ` · ${r.stops} stop${r.stops === "1" ? "" : "s"}` : "";
   const time = fmtDuration(r.flight_duration_min);
-  return `${r.airline}${stops}${time ? ` · ${time} total` : ""}`;
+  return `${r.airline}${stops}${time ? ` · ${time} out` : ""}`;
 }
 // Deal checks (status.json) are keyed "SLC/PVU|City|start|end", like the watcher's deal keys.
 function checkFor(r, status) {
