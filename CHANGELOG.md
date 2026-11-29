@@ -141,27 +141,48 @@ date if it isn't there yet), for example under Changed:
 ## 2026-11-27
 
 ### Added
-- **Offline tests** (`tests/test_deal_watcher.py`) and a **Tests** workflow that runs them
-  whenever the code or a workflow changes. Uses no credits.
+- **The watcher** (`deal_watcher.py`, Python with no extra packages) and a GitHub Actions
+  workflow (`watch.yml`) that runs it on a schedule. It searches SerpAPI's Google Travel
+  Explore from SLC and PVU and sends an ntfy push, with a Google Flights link, for each
+  fare under its price ceiling. `deals.db` remembers what has been alerted, so a fare
+  re-alerts only after dropping $25 more (`RE_ALERT_DROP`). The SerpAPI key and ntfy topic
+  are GitHub secrets.
+- **Regional price ceilings**, replacing the first three (US $140, near international
+  $320, everywhere else $550): West $110, rest of the mainland $195, Florida & Gulf $230,
+  Alaska & territories $340, Hawaii $360, Mexico/Canada/Caribbean $340, Europe & South
+  America $580, long haul $750, with city and country lists to sort destinations.
+- **Searches:** one-week trips with up to 1 stop (`TRIP_DURATIONS`, `MAX_STOPS`), plus SLC
+  to Hawaii and the hubs LAX, SEA, SFO and PHX to Hawaii.
+- **Verified hub deals.** When a hub fare to Hawaii could beat `HUB_HAWAII_TOTAL_MAX`
+  ($300, including the trip to the hub), the watcher spends 2 credits to find the real
+  same-day SLC/PVU hop that lands 3+ hours early. Capped at 36 credits a month and never
+  below 20 credits left. This replaced a $215 ceiling on the hub fare alone.
+- **No US fares over 11 hours** (`MAX_DOMESTIC_HOURS`), to skip overnight layovers. Fares
+  over the limit were dropped after the search (since Nov 29 the limit is part of the
+  search).
 - **Carry-on pricing.** Searches ask SerpAPI for prices with one carry-on included, so
   bag fees are already in the fare and the cheapest carry-on-friendly airline shows up.
-  The bags test found the cheapest airline changed for 15 of 47 destinations.
-- **Verified hub deals.** When a hub (LAX, SEA, SFO, PHX) fare to Hawaii could beat
-  `HUB_HAWAII_TOTAL_MAX` ($300), the watcher spends 2 credits to find the real same-day
-  SLC/PVU hop that lands 3+ hours early. Capped at 36 credits a month and never below 20
-  credits left.
+  The bags test found the cheapest airline changed for 15 of 47 destinations. Fee
+  estimates (`CARRY_ON_FEES_RT`) cover fares the search can't price.
+- **Free deal feeds** (0 credits): The Flight Deal and Secret Flying, alerting on posts
+  that mention SLC, Salt Lake, PVU or Provo.
 - **Manual runs menu**: Normal scan, Test notification, Bags test and Hub check.
 - **Price history** (`history/prices-YYYY-MM.csv`): every fare seen, with its ceiling.
 - **Family of 4 estimate** in alerts.
 - **Error and credit warnings**: one "Flight watcher error" push per problem per day, a
   low-credit push under 20 credits, and searches pause cleanly at 0 credits with one push
   a month.
+- **Offline tests** (`tests/test_deal_watcher.py`) and a **Tests** workflow that runs them
+  whenever the code or a workflow changes. Uses no credits.
 - **Dry run and saved-run replay** (`--dry-run`, `--fixture`, `--save-fixture`) for
   testing without credits or pushes.
 - **README.**
 
 ### Changed
-- Hub scan runs once a day (first run of the Utah day), not every run.
+- **Schedule**, to save credits: every 3 hours, then every 2, then every 4, and finally
+  twice a day at about 7:17 AM and 7:17 PM Mountain time.
+- Hub scan runs once a day (first run of the Utah day), not every run: about 150 credits
+  a month instead of 180.
 - Minimum SLC/PVU hop used for hub deals raised from $90 to $170. Real hops cost about
   $190–$260 round trip, so the old value spent credits on fares that couldn't win.
 - A blocked deal feed only warns, and sends one error after 6 failed runs in a row.
@@ -172,7 +193,7 @@ date if it isn't there yet), for example under Changed:
 
 ### Removed
 - Secret Flying feed (it blocks GitHub's servers).
-- School-break tags on alerts (not needed).
+- School-break tags on alerts, added earlier in the day (not needed).
 
 ### Fixed
 - Melbourne, Australia and Panama City, Panama no longer get US ceilings.
