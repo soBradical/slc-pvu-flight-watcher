@@ -89,7 +89,7 @@ The hub scan itself runs once a week (`HUB_SCAN_DAYS`, Tuesday; set it to `""` t
 
 ### Schedule (cron-job.org)
 
-GitHub's own scheduled runs were often hours late or skipped, so the workflow has no GitHub schedule. Instead, [cron-job.org](https://cron-job.org) (free) starts a **Normal scan** at **7:17 AM and 7:17 PM Mountain time** (it follows daylight saving time) through GitHub's API:
+GitHub's own scheduled runs were often hours late or skipped, so the workflow has no GitHub schedule. Instead, [cron-job.org](https://cron-job.org) (free) starts a **Normal scan** at **9:17 AM and 7:17 PM Mountain time** (it follows daylight saving time) through GitHub's API. Airlines publish US fare changes on weekdays at about 8 AM, 11 AM, 2 PM and 6 PM Mountain time (3 PM on weekends), so each run comes after a batch; nothing new is published overnight.
 
 1. **GitHub token:** Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token. Repository access: **Only select repositories**, this one. Permissions: **Actions: Read and write** (Metadata read-only is added automatically). The token can only start and view this repository's workflow runs.
 2. **cron-job.org job:** Create cronjob > **Import from cURL**, and paste this with your token in place of `YOUR_TOKEN` (change the repository path if yours differs):
@@ -98,7 +98,7 @@ GitHub's own scheduled runs were often hours late or skipped, so the workflow ha
    curl -X POST "https://api.github.com/repos/soBradical/slc-pvu-flight-watcher/actions/workflows/watch.yml/dispatches" -H "Authorization: Bearer YOUR_TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" -H "Content-Type: application/json" -d '{"ref":"main"}'
    ```
 
-   Schedule: **Custom**, `17 7,19 * * *`, time zone America/Denver. Notifications: on when execution fails.
+   Schedule: **Custom**, `17 9,19 * * *`, time zone America/Denver. Notifications: on when execution fails.
 3. **Test run:** cron-job.org should show **204**, and a run "Manually run by …" appears in Actions.
 
 If the token expires or is deleted, cron-job.org emails you and the dashboard's "Last run" turns amber, then red. Make a new token and paste it into the job's Authorization header.
