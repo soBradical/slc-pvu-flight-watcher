@@ -7,6 +7,10 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
 ## 2026-11-29
 
 ### Added
+- **Price research** in the Run workflow menu (1 credit per airport, 15 at most): the
+  cheapest round trip from SLC and Google's typical price range and recent price history
+  for each airport on the dates given, saved to `history/price-research.csv`. For
+  reviewing the price ceilings against real fares.
 - **Runs started by cron-job.org** at 7:17 AM and 7:17 PM Mountain time. GitHub's own
   schedule skipped both morning runs (Nov 28 and 29) and ran evening ones up to 8 hours
   late, so it's removed from `watch.yml`. A fine-grained token that can only run this
