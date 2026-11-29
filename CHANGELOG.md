@@ -4,6 +4,16 @@ What changed and why, newest first. Commits made in the GitHub web editor only s
 "Update <file>", so this file is the record. Add a line when you change a setting
 yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
 
+## 2026-11-29
+
+### Changed
+- **"Empty results" is a warning at first.** SerpAPI returned no results for both Explore
+  searches on the 3:28 AM run (the same searches worked the evening before). That's
+  usually a passing hiccup, so it now only logs a warning and keeps the run green; one
+  error push comes after 3 empty runs in a row for the same search
+  (`EMPTY_RESULTS_ALERT_RUNS`). Other errors still alert right away. An empty hub or
+  Deals search is retried on the next run that day.
+
 ## 2026-11-28
 
 ### Added
