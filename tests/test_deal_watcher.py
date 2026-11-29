@@ -1311,6 +1311,57 @@ class TestManualCommands(InTempDir):
         with self.assertRaises(SystemExit):
             self.quiet(m.main)
 
+    def test_price_research(self):
+        m = live_module([])
+        calls = []
+        legs = [{"airline": "Alaska", "departure_airport": {"id": "SLC"}}, {"airline": "Alaska"}]
+
+        def fake(params):
+            calls.append(params)
+            if params["arrival_id"] == "BAD":
+                raise RuntimeError("Google Flights hasn't returned any results for this query.")
+            if params["arrival_id"] == "OGG":
+                return {"price_insights": {"lowest_price": 397, "price_level": "low",
+                                           "typical_price_range": [450, 620],
+                                           "price_history": [[1, 520], [2, 430], [3, 470]]},
+                        "best_flights": [{"price": 410, "flights": legs}],
+                        "other_flights": [{"price": 397, "flights": legs}]}
+            return {"best_flights": [{"price": 38, "flights": [{"airline": "Allegiant", "departure_airport": {"id": "PVU"}}]}]}
+
+        m.fetch_flights = fake
+        sys.argv = ["deal_watcher.py", "--price-research", "ogg,las,OGG,BAD", "2027-02-09", "2027-02-16"]
+        rc, out = self.quiet(m.main)
+        self.assertEqual(rc, 1, "the failed airport is reported")
+        self.assertEqual([c["arrival_id"] for c in calls], ["OGG", "LAS", "BAD"], "duplicates searched once")
+        self.assertEqual(calls[0]["departure_id"], "SLC")
+        self.assertNotIn("bags", calls[0])
+        self.assertIn("SLC-OGG 2027-02-09 to 2027-02-16: cheapest $397 Alaska from SLC (1 stop); Google typical "
+                      "$450-$620, level 'low', last 3 days $430-$520 (median $470)", out)
+        self.assertIn("SLC-LAS 2027-02-09 to 2027-02-16: cheapest $38 Allegiant from PVU (nonstop); "
+                      "no price insights in this response", out)
+        with open(m.PRICE_RESEARCH_PATH) as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertEqual([(r["airport"], r["cheapest_from"], r["typical_low"], r["history_median"]) for r in rows],
+                         [("OGG", "SLC", "450", "470"), ("LAS", "PVU", "", "")])
+        self.assertFalse(os.path.exists("deals.db"))
+
+        sys.argv = ["deal_watcher.py", "--price-research", "LAS", "2027-02-09", "2027-02-16", "SLC,PVU"]
+        calls.clear()
+        m.ERRORS.clear()
+        rc, _ = self.quiet(m.main)
+        self.assertEqual((rc, calls[0]["departure_id"]), (0, "SLC,PVU"))
+        with open(m.PRICE_RESEARCH_PATH) as fh:
+            self.assertEqual(len(list(csv.DictReader(fh))), 3, "appends")
+
+    def test_price_research_rejects_bad_input(self):
+        m = load()
+        for argv in (["LAS", "2027-02-09"], ["LAS", "Feb", "2027-02-16"],
+                     ["LAS", "2027-02-09", "2027-02-16", "Salt Lake"],
+                     [",".join(f"A{c}A" for c in "BCDEFGHIJKLMNOPQ"), "2027-02-09", "2027-02-16"]):
+            sys.argv = ["deal_watcher.py", "--price-research", *argv]
+            with self.assertRaises(SystemExit):
+                self.quiet(m.main)
+
     def test_duration_test(self):
         calls, pushes = [], []
         m = live_module(pushes)
@@ -1451,7 +1502,7 @@ class TestWorkflowMenu(unittest.TestCase):
         return r.returncode, r.stdout.strip()
 
     def test_menu(self):
-        normal, test, bags, hub, deals, check, duration = self.mode["options"]
+        normal, test, bags, hub, deals, check, duration, research = self.mode["options"]
         self.assertIn(self.mode["default"], self.mode["options"])
         self.assertEqual(self.sh(""), (0, "RUN"), "scheduled runs have no inputs")
         self.assertEqual(self.sh(normal), (0, "RUN"))
@@ -1464,6 +1515,9 @@ class TestWorkflowMenu(unittest.TestCase):
         self.assertEqual(self.sh(check, "DFW 2027-01-30 2027-02-08"), (0, "RUN --deal-check DFW 2027-01-30 2027-02-08"))
         self.assertEqual(self.sh(check)[0], 1)
         self.assertEqual(self.sh(duration), (0, "RUN --duration-test"))
+        self.assertEqual(self.sh(research, "LAS,OGG 2027-02-09 2027-02-16"),
+                         (0, "RUN --price-research LAS,OGG 2027-02-09 2027-02-16"))
+        self.assertEqual(self.sh(research)[0], 1)
         rc, out = self.sh(normal, "LIH 2027-01-07 2027-01-13")
         self.assertEqual(rc, 0)
         self.assertTrue(out.endswith("RUN") and "Note:" in out)
