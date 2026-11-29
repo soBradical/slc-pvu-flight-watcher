@@ -74,6 +74,8 @@ DEALS_DEPARTURE = "SLC"       # Deals finds nothing when given two airports, so 
 DEAL_CHECK_BUDGET = 30        # SerpAPI credits per billing period for checking alerted fares (3 per deal)
 DEAL_CHECK_MAX_LAYOVER_MIN = 180  # A deal check prefers flights with no layover longer than this (or overnight)
 EXCEPTIONAL_DISCOUNT_PCT = 65 # A Deals fare this far below Google's usual price alerts even over its ceiling
+EMPTY_RESULTS_ALERT_RUNS = 3  # SerpAPI "Empty results" is usually a passing hiccup: only a warning until a
+                              # search has come back empty this many runs in a row (about 1.5 days)
 RSS_FAIL_ALERT_RUNS = 6       # A feed that fails this many runs in a row (~3 days) triggers one error push
 
 # === 3. ROUND-TRIP OVERHEAD CARRY-ON FEE SURCHARGES (USD) ===
@@ -548,9 +550,13 @@ def fetch_deal_destinations(conn: sqlite3.Connection) -> list[dict]:
     try:
         data = fetch_deals(DEALS_DEPARTURE, week=True, one_stop=True)
     except Exception as exc:
-        record_error(f"SerpAPI 'Deals' call failed: {exc}")
-        STATUS["searches"]["Deals"] = {"status": "failed"}
+        if is_empty_results(exc):
+            note_empty_results(conn, "Deals", exc)
+        else:
+            record_error(f"SerpAPI 'Deals' call failed: {exc}")
+            STATUS["searches"]["Deals"] = {"status": "failed"}
         return []
+    clear_empty_results(conn, "Deals")
     deals = data.get("deals") or []
     STATUS["searches"]["Deals"] = {"status": "ok", "results": len(deals)}
     if not DRY_RUN:
@@ -579,13 +585,48 @@ def counted_fetch(*args, **kwargs) -> list[dict]:
     return fetch_explore_deals(*args, **kwargs)
 
 
-def safe_fetch(label: str, *args, **kwargs) -> list[dict]:
+def is_empty_results(exc: Exception) -> bool:
+    return "empty results" in str(exc).lower()
+
+
+def note_empty_results(conn: sqlite3.Connection | None, label: str, exc: Exception):
+    """SerpAPI found nothing. Usually it clears by itself, so this is only a warning;
+    one error is raised once the same search has been empty EMPTY_RESULTS_ALERT_RUNS
+    runs in a row."""
+    if conn is None:  # manual tests: just report it
+        record_error(f"SerpAPI '{label}' call failed: {exc}")
+        STATUS["searches"][label] = {"status": "failed"}
+        return
+    key = f"empty|{label}"
+    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (key,)).fetchone()
+    count = (row[0] if row else 0) + 1
+    if not DRY_RUN:
+        remember_price(conn, key, count)
+    print(f"Warning: SerpAPI '{label}' returned no results ({redact(str(exc))}); {count} run(s) in a row.")
+    STATUS["searches"][label] = {"status": "empty", "runs_in_a_row": count}
+    if count == EMPTY_RESULTS_ALERT_RUNS:
+        record_error(f"SerpAPI '{label}' has returned no results {count} runs in a row ({exc}).")
+
+
+def clear_empty_results(conn: sqlite3.Connection | None, label: str):
+    if conn is not None:
+        conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (f"empty|{label}",))
+        conn.commit()
+
+
+def safe_fetch(label: str, *args, conn: sqlite3.Connection | None = None, **kwargs) -> list[dict]:
+    """One Explore search; errors are recorded and [] returned. With conn, "Empty
+    results" counts toward EMPTY_RESULTS_ALERT_RUNS instead of being an error."""
     try:
         results = counted_fetch(*args, **kwargs)
     except Exception as exc:
+        if is_empty_results(exc):
+            note_empty_results(conn, label, exc)
+            return []
         record_error(f"SerpAPI '{label}' call failed: {exc}")
         STATUS["searches"][label] = {"status": "failed"}
         return []
+    clear_empty_results(conn, label)
     STATUS["searches"][label] = {"status": "ok", "results": len(results)}
     return results
 
@@ -615,7 +656,7 @@ def fetch_general(conn: sqlite3.Connection, dur: int) -> tuple[list[dict], bool]
         try:
             results = counted_fetch(dur, bags=SEARCH_BAGS)
         except Exception as exc:
-            if "empty results" not in str(exc).lower():
+            if not is_empty_results(exc):
                 record_error(f"SerpAPI 'general' call failed: {exc}")
                 STATUS["searches"]["general"] = {"status": "failed"}
                 return [], True
@@ -629,9 +670,10 @@ def fetch_general(conn: sqlite3.Connection, dur: int) -> tuple[list[dict], bool]
         else:
             conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (CARRY_ON_PAUSE_KEY,))
             conn.commit()
+            clear_empty_results(conn, "general")
             STATUS["searches"]["general"] = {"status": "ok", "results": len(results)}
             return results, True
-    results = safe_fetch("general", dur)
+    results = safe_fetch("general", dur, conn=conn)
     if STATUS["searches"].get("general", {}).get("status") == "ok":
         STATUS["searches"]["general"]["carry_on"] = "estimated"
     return results, False
@@ -1714,18 +1756,17 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
             bags_included = bool(SEARCH_BAGS)
             general_batch, general_bags = fetch_general(conn, dur)
             hawaii_batch = safe_fetch(
-                "SLC-Hawaii", dur, departure_id="SLC", arrival_area_id="/m/03gh4", bags=SEARCH_BAGS
+                "SLC-Hawaii", dur, departure_id="SLC", arrival_area_id="/m/03gh4", bags=SEARCH_BAGS, conn=conn
             )
             for d in hawaii_batch:
                 d["_departure"] = "SLC"  # this search only leaves from SLC
             hub_hawaii_batch = []
             if hub_scan_due(conn):
-                errors_before = len(ERRORS)
                 hub_hawaii_batch = safe_fetch(
                     "Hub-Hawaii", dur, departure_id=POSITIONING_HUBS, arrival_area_id="/m/03gh4",
-                    bags=SEARCH_BAGS,
+                    bags=SEARCH_BAGS, conn=conn,
                 )
-                if len(ERRORS) == errors_before and not DRY_RUN:
+                if STATUS["searches"].get("Hub-Hawaii", {}).get("status") == "ok" and not DRY_RUN:
                     # Done for today. A failed scan isn't marked, so the next run retries it.
                     remember_price(conn, hub_scan_key(), 0)
             elif scan_day_today(HUB_SCAN_DAYS):
