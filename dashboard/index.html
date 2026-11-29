@@ -234,6 +234,7 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
         <option value="x4">×4</option>
         <option value="ceiling">Ceiling</option>
         <option value="trip">Trip dates</option>
+        <option value="discount">Discount vs usual price</option>
       </select>
       </span>
       <button id="sort-dir" type="button" aria-label="Reverse the sort order">↑ Closest first</button>
@@ -280,7 +281,9 @@ const FRESH_HOURS = 72;          // fares older than this (vs the newest data) d
 const DIRECT_ROWS = 25;          // rows shown before "Show all"
 const UTAH = "America/Denver";
 const REGION_ORDER = ["Hawaii", "West", "Mainland US", "Florida & Gulf", "Alaska & territories",
-                      "Near international", "Europe & South America", "Long haul", "Hub to Hawaii"];
+                      "Near international", "Europe & South America", "Long haul", "Hub to Hawaii", "Not watched"];
+// "Not watched": places abroad that aren't warm beaches. Logged, never alerted, hidden unless picked.
+const NOT_WATCHED = "Not watched";
 
 // ---------- small helpers (all text goes in with textContent) ----------
 function el(tag, attrs, ...kids) {
@@ -429,16 +432,16 @@ function renderHealth(status) {
     meter,
     el("div", { class: "detail" }, badge(credKind, status.out_of_credits ? "Searches paused" :
       { good: "Plenty", warning: "Getting low", critical: "Low", neutral: "Not checked" }[credKind]),
-      ` · of ${perMonth} a month${renews ? ` · resets ${fmtDay(renews)}` : ""} · about ${Math.round(Math.max(left ?? 0, 0) / 5)} days at 5 a day`)));
+      ` · of ${perMonth} a month${renews ? ` · resets ${fmtDay(renews)}` : ""} · about ${Math.round(Math.max(left ?? 0, 0) / 6)} days at 6 a day`)));
 
   const searches = el("ul", { class: "checks" });
-  const names = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Hub-Hawaii": "Hubs to Hawaii" };
+  const names = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Hub-Hawaii": "Hubs to Hawaii", "Deals": "Deals from SLC" };
   const s = status.searches || {};
   if (status.out_of_credits) searches.append(el("li", {}, "All searches", badge("critical", "Paused")));
   for (const [k, label] of Object.entries(names)) {
     if (!(k in s) && status.out_of_credits) continue;
     const v = s[k] || { status: "missing" };
-    const b = v.status === "ok" ? badge(v.carry_on === "estimated" ? "warning" : "good", `OK · ${v.results}${v.carry_on === "estimated" ? " · fees est.*" : ""}`) : v.status === "skipped" ? badge("neutral", "Ran earlier today")
+    const b = v.status === "ok" ? badge(v.carry_on === "estimated" ? "warning" : "good", `OK · ${v.results}${v.carry_on === "estimated" ? " · fees est.*" : ""}`) : v.status === "skipped" ? badge("neutral", "Ran earlier today") : v.status === "off-day" ? badge("neutral", "Not a scan day")
             : v.status === "failed" ? badge("critical", "Failed") : badge("neutral", "Not run");
     searches.append(el("li", {}, label, b));
   }
@@ -458,7 +461,8 @@ function renderHealth(status) {
   const used = status.hub_lookups_used ?? 0, budget = status.hub_lookup_budget ?? 36;
   box.append(el("div", { class: "card tile" },
     el("div", { class: "label", text: "Deal feed and hub lookups" }), feeds,
-    el("div", { class: "detail", text: `Hub lookups this month: ${used} of ${budget} credits` })));
+    el("div", { class: "detail", text: `Hub lookups this period: ${used} of ${budget} credits` }),
+    el("div", { class: "detail", text: `Deal checks this period: ${status.deal_checks_used ?? 0} of ${status.deal_check_budget ?? 30} credits` })));
 
   const errBox = document.getElementById("errors");
   errBox.replaceChildren();
@@ -495,8 +499,40 @@ function tripDetail(r) {
   const time = fmtDuration(r.flight_duration_min);
   return `${r.airline}${stops}${time ? ` · ${time} total` : ""}`;
 }
-function statusCell(r) {
+// Deal checks (status.json) are keyed "SLC/PVU|City|start|end", like the watcher's deal keys.
+function checkFor(r, status) {
+  if (r.scan === "hub") return null;
+  return status?.deal_checks?.[`SLC/PVU|${r.city}|${r.start_date}|${r.end_date}`] || null;
+}
+function clock(text) {
+  const m = /(\d{2}):(\d{2})$/.exec(String(text || ""));
+  if (!m) return "?";
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? "AM" : "PM"}`;
+}
+function legText(t) {
+  if (!t) return "";
+  const stops = t.layovers?.length
+    ? `${t.layovers.length} stop (${t.layovers.map(([a, d]) => `${fmtDuration(d)} in ${a}`).join(", ")})`
+    : "nonstop";
+  const total = fmtDuration(t.total_min);
+  return `${t.from} ${clock(t.depart)} → ${t.to} ${clock(t.arrive)} · ${stops}${total ? ` · ${total}` : ""}`;
+}
+function checkLines(c) {
+  if (!c || !c.out) return [];
+  const lines = [el("div", { class: "small", text: `Checked ${c.price != null ? money(c.price) : ""} with a carry-on (${fmtDay(c.checked_at.slice(0, 10))}):` }),
+                 el("div", { class: "small", text: `Out: ${legText(c.out)}` })];
+  if (c.back) lines.push(el("div", { class: "small", text: `Back: ${legText(c.back)}` }));
+  if (c.bags_note) lines.push(el("div", { class: "small", text: `Bags: ${c.bags_note}` }));
+  const fares = (c.fares || []).filter(f => f.price != null);
+  if (fares.length) lines.push(el("div", { class: "small",
+    text: "Fares: " + fares.map(f => `${f.title || f.seller} ${money(f.price)}${f.bags?.length ? ` (${f.bags.join(", ")})` : ""}`).join("; ") }));
+  return lines;
+}
+function statusCell(r, status) {
   const gap = r.total - r.ceil;
+  const bargain = status?.exceptional_discount_pct ?? 65;
+  if (gap > 0 && Number(r.discount_pct) >= bargain) return badge("good", `Bargain · ${r.discount_pct}% off`);
   if (gap === 0) return badge("good", "Deal · at the ceiling");
   if (gap < 0) return badge("good", `Deal · ${money(-gap)} under`);
   if (gap <= r.ceil * CLOSE_PCT) return badge("warning", `Close · ${money(gap)} over`);
@@ -510,6 +546,7 @@ const SORTS = {
   ceiling: r => r.ceil,
   status: r => r.total / r.ceil,
   trip: r => r.start_date,
+  discount: r => -(Number(r.discount_pct) || 0),  // biggest discount first
 };
 function sortList(list, sort) {
   if (!sort) return list;
@@ -542,20 +579,24 @@ function renderTable(boxId, list, family, status, limit, sort) {
   const shown = limit ? list.slice(0, limit) : list;
   for (const r of shown) {
     const gap = r.total - r.ceil;
-    const tr = el("tr", { class: gap <= 0 ? "deal" : gap <= r.ceil * CLOSE_PCT ? "close" : null });
-    const from = r.departure_airport || (r.scan === "hub" ? "LAX/SEA/SFO/PHX" : "SLC/PVU");
+    const isBargain = gap > 0 && Number(r.discount_pct) >= (status?.exceptional_discount_pct ?? 65);
+    const tr = el("tr", { class: gap <= 0 || isBargain ? "deal" : gap <= r.ceil * CLOSE_PCT ? "close" : null });
+    const check = checkFor(r, status);
+    const from = check?.out?.from || r.departure_airport || (r.scan === "hub" ? "LAX/SEA/SFO/PHX" : "SLC/PVU");
     const route = r.airport ? `${from} - ${r.airport}` : from;
     const place = [route, r.country !== "United States" ? r.country : null, regionOf(r, status)].filter(Boolean).join(" · ");
     tr.append(
       el("td", { "data-k": "dest" }, el("div", { class: "city", text: r.city }), el("div", { class: "small", text: place })),
       el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city", text: priceText(r) }),
         r.bag ? el("div", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null,
-        r.scan === "hub" ? el("div", { class: "small", text: `incl. est. ${money(r.total - r.base - r.bag)} hop` }) : null),
+        r.scan === "hub" ? el("div", { class: "small", text: `incl. est. ${money(r.total - r.base - r.bag)} hop` }) : null,
+        Number(r.usual_price) > 0 ? el("div", { class: "small", text: `usually ${money(Number(r.usual_price))} · ${r.discount_pct}% off` }) : null),
       el("td", { class: "r num", "data-k": "x4", text: money(r.total * family) }),
       el("td", { class: "r num", "data-k": "ceiling", text: money(r.ceil) }),
-      el("td", { "data-k": "status" }, statusCell(r)),
+      el("td", { "data-k": "status" }, statusCell(r, status)),
       el("td", { "data-k": "trip" }, el("div", { text: fmtTrip(r.start_date, r.end_date) }),
-        el("div", { class: "small", text: tripDetail(r) })),
+        el("div", { class: "small", text: tripDetail(r) }),
+        ...checkLines(checkFor(r, status))),
       el("td", { "data-k": "link" }, el("a", { href: flightsLink(r), target: "_blank", rel: "noopener noreferrer", text: "Search" })));
     body.append(tr);
   }
@@ -710,10 +751,11 @@ function render({ status, rows }) {
   dirBtn.onclick = () => { sort.dir = -sort.dir; drawDirect(); };
   const drawDirect = () => {
     const pick = sel.value;
-    const list = pick ? direct.filter(r => regionOf(r, status) === pick) : direct;
+    const list = pick ? direct.filter(r => regionOf(r, status) === pick)
+                      : direct.filter(r => regionOf(r, status) !== NOT_WATCHED);
     keySel.value = sort.key;
     const words = { dest: ["A to Z", "Z to A"], trip: ["Soonest first", "Latest first"],
-                    status: ["Closest first", "Farthest first"] }[sort.key] || ["Low to high", "High to low"];
+                    status: ["Closest first", "Farthest first"], discount: ["Biggest first", "Smallest first"] }[sort.key] || ["Low to high", "High to low"];
     dirBtn.textContent = sort.dir > 0 ? `↑ ${words[0]}` : `↓ ${words[1]}`;
     renderTable("direct", list, family, status, pick || sort.showAll ? 0 : DIRECT_ROWS, sort);
   };
@@ -731,7 +773,7 @@ function render({ status, rows }) {
     byRegion.get(g).push(r);
   }
   const tableRows = [];
-  for (const g of [...byRegion.keys()].sort((a, b) => REGION_ORDER.indexOf(a) - REGION_ORDER.indexOf(b))) {
+  for (const g of [...byRegion.keys()].filter(g => g !== NOT_WATCHED).sort((a, b) => REGION_ORDER.indexOf(a) - REGION_ORDER.indexOf(b))) {
     const pts = dailyCheapest(byRegion.get(g));
     const ceiling = status?.ceilings?.[g] ?? pts[pts.length - 1].ceil;
     const days = pts.length;
