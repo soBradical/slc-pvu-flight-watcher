@@ -6,6 +6,11 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
 
 ## 2026-11-29
 
+### Added
+- **Duration test** in the Run workflow menu (2 credits): the everywhere search without
+  and with an 11-hour flight-time limit, to find out what Explore's travel time measures
+  (Dallas showed 26h 29m, Houston 18h 44m) and whether a limit brings back a better fare.
+
 ### Changed
 - **"Empty results" is a warning at first.** SerpAPI returned no results for both Explore
   searches on the 3:28 AM run (the same searches worked the evening before). That's
