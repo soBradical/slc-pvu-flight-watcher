@@ -392,14 +392,16 @@ function regionOf(r, status) {
 
 // ---------- health ----------
 function nextRun() {
-  // The schedule is 14:17 and 02:17 UTC.
-  const now = new Date(), c = [];
-  for (const dayOff of [0, 1]) for (const h of [2, 14]) {
-    const t = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + dayOff, h, 17));
-    if (t > now) c.push(t);
+  // cron-job.org starts a scan at 7:17 AM and 7:17 PM Utah time (it follows daylight time).
+  const fmt = new Intl.DateTimeFormat("en-US", { timeZone: UTAH, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const t = new Date();
+  t.setSeconds(0, 0);
+  for (let i = 1; i <= 2 * 24 * 60; i++) {
+    const c = new Date(t.getTime() + i * 60000);
+    const hm = fmt.format(c);
+    if (hm === "07:17" || hm === "19:17") return c;
   }
-  c.sort((a, b) => a - b);
-  return c[0];
+  return null;
 }
 function renderHealth(status) {
   const box = document.getElementById("health");
@@ -418,7 +420,7 @@ function renderHealth(status) {
     el("div", { class: "label", text: "Last run" }),
     el("div", { class: "value", text: ago(status.last_run) }),
     el("div", { class: "detail" }, badge(runKind, runText), " · ", utahTime(status.last_run)),
-    el("div", { class: "detail", text: `Next scheduled: ${utahTime(nextRun().toISOString())} (GitHub can run late)` })));
+    el("div", { class: "detail", text: `Next scheduled: ${nextRun() ? utahTime(nextRun().toISOString()) : "?"}` })));
 
   const left = status.credits_left;
   const credKind = left == null ? "neutral" : left <= 0 || status.out_of_credits ? "critical" : left < 20 ? "critical" : left < 50 ? "warning" : "good";
