@@ -441,7 +441,7 @@ function renderHealth(status) {
   for (const [k, label] of Object.entries(names)) {
     if (!(k in s) && status.out_of_credits) continue;
     const v = s[k] || { status: "missing" };
-    const b = v.status === "ok" ? badge(v.carry_on === "estimated" ? "warning" : "good", `OK · ${v.results}${v.carry_on === "estimated" ? " · fees est.*" : ""}`) : v.status === "skipped" ? badge("neutral", "Ran earlier today") : v.status === "off-day" ? badge("neutral", "Not a scan day")
+    const b = v.status === "ok" ? badge(v.carry_on === "estimated" ? "warning" : "good", `OK · ${v.results}${v.carry_on === "estimated" ? " · fees est.*" : ""}`) : v.status === "skipped" ? badge("neutral", "Ran earlier today") : v.status === "off-day" ? badge("neutral", "Not a scan day") : v.status === "empty" ? badge(v.runs_in_a_row >= 3 ? "critical" : "warning", `No results · ${v.runs_in_a_row} run${v.runs_in_a_row === 1 ? "" : "s"}`)
             : v.status === "failed" ? badge("critical", "Failed") : badge("neutral", "Not run");
     searches.append(el("li", {}, label, b));
   }
