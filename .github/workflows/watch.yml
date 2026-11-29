@@ -14,6 +14,7 @@ on:
           - "Hub check (2 credits)"
           - "Deals test (1 credit)"
           - "Deal check (3 credits)"
+          - "Duration test (2 credits)"
       hub_check:
         description: 'Hub check / Deal check: airport and dates, e.g. "DFW 2027-01-30 2027-02-08". Deals test: optional airport and filters, e.g. "SLC week 1stop"'
         type: string
@@ -66,6 +67,8 @@ jobs:
             "Deals test"*)
               # Optional box: an airport, then "week" and/or "1stop" filters, e.g. "SLC week 1stop".
               python deal_watcher.py --deals-test "$HUB_CHECK" ;;
+            "Duration test"*)
+              python deal_watcher.py --duration-test ;;
             "Deal check"*)
               if [ -z "$HUB_CHECK" ]; then
                 echo "Deal check needs an airport and dates, e.g. DFW 2027-01-30 2027-02-08"
