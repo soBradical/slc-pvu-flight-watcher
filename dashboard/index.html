@@ -420,14 +420,16 @@ function renderHealth(status) {
   const left = status.credits_left;
   const credKind = left == null ? "neutral" : left <= 0 || status.out_of_credits ? "critical" : left < 20 ? "critical" : left < 50 ? "warning" : "good";
   const meter = el("div", { class: "meter", "aria-hidden": "true" }, el("span"));
-  meter.firstChild.style.width = `${Math.max(0, Math.min(100, ((left ?? 0) / 250) * 100))}%`;
+  const perMonth = status.plan?.searches_per_month || 250;  // 250 = the free plan, if the account didn't say
+  const renews = status.plan?.renews;
+  meter.firstChild.style.width = `${Math.max(0, Math.min(100, ((left ?? 0) / perMonth) * 100))}%`;
   box.append(el("div", { class: "card tile" },
     el("div", { class: "label", text: "SerpAPI credits left" }),
     el("div", { class: "value", text: left == null ? "Unknown" : String(left) }),
     meter,
     el("div", { class: "detail" }, badge(credKind, status.out_of_credits ? "Searches paused" :
       { good: "Plenty", warning: "Getting low", critical: "Low", neutral: "Not checked" }[credKind]),
-      ` · of 250 a month · about ${Math.round(Math.max(left ?? 0, 0) / 5)} days at 5 a day`)));
+      ` · of ${perMonth} a month${renews ? ` · resets ${fmtDay(renews)}` : ""} · about ${Math.round(Math.max(left ?? 0, 0) / 5)} days at 5 a day`)));
 
   const searches = el("ul", { class: "checks" });
   const names = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Hub-Hawaii": "Hubs to Hawaii" };
