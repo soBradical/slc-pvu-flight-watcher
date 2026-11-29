@@ -1143,13 +1143,20 @@ def run_hub_check(airport: str, start_date: str, end_date: str):
         report_errors()
 
 
-def fetch_deals() -> dict:
-    """One SerpAPI Google Flights Deals search from SLC/PVU (uses 1 credit). Raises on errors."""
+def fetch_deals(departure_id: str | None = None) -> dict:
+    """One SerpAPI Google Flights Deals search (uses 1 credit). Raises on errors.
+
+    With no departure_id: SLC/PVU, one-week trips, up to 1 stop. With one: only that
+    departure and no other filters, to see what Deals returns at its simplest.
+    """
+    params = {"engine": "google_flights_deals", "departure_id": departure_id or DEPARTURE_AIRPORTS}
+    if not departure_id:
+        params.update({
+            "travel_duration": 1,  # Deals numbers these differently from Explore: 1 = one week
+            "stops": MAX_STOPS,
+        })
     query = urlencode({
-        "engine": "google_flights_deals",
-        "departure_id": DEPARTURE_AIRPORTS,
-        "travel_duration": 1,  # Deals numbers these differently from Explore: 1 = one week
-        "stops": MAX_STOPS,
+        **params,
         "adults": ADULTS,
         "currency": "USD",
         "gl": "us",
@@ -1163,11 +1170,11 @@ def fetch_deals() -> dict:
     return data
 
 
-def run_deals_test():
-    """Manual test (1 SerpAPI credit): print what Google Flights Deals returns for SLC/PVU.
-    Sends no alerts, saves nothing."""
+def run_deals_test(departure_id: str | None = None):
+    """Manual test (1 SerpAPI credit): print what Google Flights Deals returns for SLC/PVU,
+    or for departure_id with no other filters. Sends no alerts, saves nothing."""
     try:
-        data = fetch_deals()
+        data = fetch_deals(departure_id)
     except Exception as exc:
         record_error(f"Deals test failed: {exc}")
         report_errors()
@@ -1177,7 +1184,11 @@ def run_deals_test():
     print("Departure information: " + (", ".join(
         f"{d.get('airport_code') or d.get('city') or '?'}" for d in infos) or "none"))
     deals = data.get("deals") or []
-    print(f"Deals test: {len(deals)} deals.")
+    searched = f"{departure_id} (no other filters)" if departure_id else f"{DEPARTURE_AIRPORTS}, one week, up to 1 stop"
+    print(f"Deals test from {searched}: {len(deals)} deals.")
+    # Field names and SerpAPI's status only (never values that could hold the key).
+    print(f"Response sections: {sorted(k for k in data if k not in ('search_parameters',))}")
+    print(f"SerpAPI status: {(data.get('search_metadata') or {}).get('status', '?')}")
     if deals:
         print(f"Fields in a deal: {sorted(deals[0])}")
     for d in deals:
@@ -1440,8 +1451,9 @@ def main() -> int:
              "(uses 2 SerpAPI credits; sends no alerts)",
     )
     parser.add_argument(
-        "--deals-test", action="store_true",
-        help="print what Google Flights Deals returns for SLC/PVU (uses 1 SerpAPI credit)",
+        "--deals-test", nargs="?", const="", metavar="AIRPORT",
+        help="print what Google Flights Deals returns for SLC/PVU, or for AIRPORT with no "
+             "other filters (uses 1 SerpAPI credit)",
     )
     parser.add_argument(
         "--deal-check", nargs=3, metavar=("AIRPORT", "START", "END"),
@@ -1483,10 +1495,13 @@ def main() -> int:
             sys.exit("SERPAPI_KEY is not set.")
         run_bags_test()
         return 1 if ERRORS else 0
-    if args.deals_test:
+    if args.deals_test is not None:
+        departure = args.deals_test.strip().upper() or None
+        if departure and not re.fullmatch(r"[A-Z]{3}(,[A-Z]{3})*", departure):
+            sys.exit("Use --deals-test or --deals-test AIRPORT, e.g. --deals-test SLC")
         if not SERPAPI_KEY:
             sys.exit("SERPAPI_KEY is not set.")
-        run_deals_test()
+        run_deals_test(departure)
         return 1 if ERRORS else 0
     for flag, value, fn, example in (
         ("--hub-check", args.hub_check, run_hub_check, "LIH 2027-01-07 2027-01-13"),
