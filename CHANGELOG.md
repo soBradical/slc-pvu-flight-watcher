@@ -6,6 +6,15 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
 
 ## 2026-11-29
 
+### Changed (afternoon)
+- **Bags test ends the carry-on pause** when its carry-on search works. The Nov 29 afternoon
+  test returned 54 destinations with a carry-on (it had failed since Nov 28), so the scan
+  no longer needs to wait until Dec 5 for its own retry. Real carry-on prices matter: the
+  cheapest airline changed for 16 of 51 destinations, e.g. Detroit $257 on American
+  instead of about $335 estimated for Frontier, and Dallas $199 instead of $213. Fees seen:
+  Frontier +$64 to +$85, Breeze +$90, Delta/American/Alaska/Southwest +$0, United +$120
+  (Ottawa, one fare; `UNITED_NA_CARRY_ON_RT` is $45, review at the recheck).
+
 ### Added (afternoon)
 - **Travelers on the dashboard** (1–9, default 4): the total column shows the per-person
   fare times the number chosen ("×2"). Each browser remembers its choice. Alerts still use
