@@ -1143,6 +1143,152 @@ def run_hub_check(airport: str, start_date: str, end_date: str):
         report_errors()
 
 
+def fetch_deals() -> dict:
+    """One SerpAPI Google Flights Deals search from SLC/PVU (uses 1 credit). Raises on errors."""
+    query = urlencode({
+        "engine": "google_flights_deals",
+        "departure_id": DEPARTURE_AIRPORTS,
+        "travel_duration": 1,  # Deals numbers these differently from Explore: 1 = one week
+        "stops": MAX_STOPS,
+        "adults": ADULTS,
+        "currency": "USD",
+        "gl": "us",
+        "hl": "en",
+        "api_key": SERPAPI_KEY,
+    })
+    with urlopen(Request(f"https://serpapi.com/search?{query}"), timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if "error" in data:
+        raise RuntimeError(data["error"])
+    return data
+
+
+def run_deals_test():
+    """Manual test (1 SerpAPI credit): print what Google Flights Deals returns for SLC/PVU.
+    Sends no alerts, saves nothing."""
+    try:
+        data = fetch_deals()
+    except Exception as exc:
+        record_error(f"Deals test failed: {exc}")
+        report_errors()
+        return
+    info = data.get("departure_informations")
+    infos = info if isinstance(info, list) else [info] if info else []
+    print("Departure information: " + (", ".join(
+        f"{d.get('airport_code') or d.get('city') or '?'}" for d in infos) or "none"))
+    deals = data.get("deals") or []
+    print(f"Deals test: {len(deals)} deals.")
+    if deals:
+        print(f"Fields in a deal: {sorted(deals[0])}")
+    for d in deals:
+        price = d.get("price")
+        avg, pct = d.get("average_price"), d.get("discount_percentage")
+        usual = f", usually ${avg} ({pct}% off)" if avg else ", no usual price given"
+        city, country = d.get("name", "?"), d.get("country", "")
+        ceiling = get_threshold(city, country) if city != "?" else None
+        verdict = ""
+        if isinstance(price, (int, float)) and ceiling:
+            verdict = f" | ceiling ${ceiling}: {'UNDER' if price <= ceiling else f'${price - ceiling} over'} (before any bag fee)"
+        stops = d.get("stops")
+        stop_text = "nonstop" if stops == 0 else f"{stops} stop" if stops is not None else "stops ?"
+        print(
+            f"  {d.get('departure_airport_code', '?')} -> {d.get('arrival_airport_code', '?')} "
+            f"{city}, {country}: ${price}{usual} | {d.get('start_date')} to {d.get('end_date')} | "
+            f"{d.get('airline', '?')}, {stop_text}, {fmt_gap(d['flight_duration']) if isinstance(d.get('flight_duration'), int) else '?'}"
+            f"{verdict}"
+        )
+    report_errors()
+
+
+def describe_option(option: dict) -> str:
+    """One Google Flights itinerary on a line: price, legs with airports and times, layovers."""
+    legs = option.get("flights") or []
+    parts = []
+    for leg in legs:
+        dep, arr = leg.get("departure_airport") or {}, leg.get("arrival_airport") or {}
+        parts.append(
+            f"{dep.get('id', '?')} {str(dep.get('time', ''))[11:]} -> {arr.get('id', '?')} "
+            f"{str(arr.get('time', ''))[11:]} ({leg.get('airline', '?')} {leg.get('flight_number', '')})".rstrip()
+        )
+    layovers = ", ".join(
+        f"{fmt_gap(l['duration'])} in {l.get('id', '?')}{' overnight' if l.get('overnight') else ''}"
+        for l in option.get("layovers") or [] if isinstance(l.get("duration"), int)
+    )
+    total = option.get("total_duration")
+    first_day = str(((legs[0] if legs else {}).get("departure_airport") or {}).get("time", ""))[:10]
+    return (
+        f"${option.get('price', '?')} {first_day}: " + " | ".join(parts)
+        + (f" | layover {layovers}" if layovers else " | nonstop")
+        + (f" | total {fmt_gap(total)}" if isinstance(total, int) else "")
+        + (f" | {'; '.join(option['extensions'])}" if option.get("extensions") else "")
+    )
+
+
+def run_deal_check(airport: str, start_date: str, end_date: str):
+    """Manual test (up to 3 SerpAPI credits): look up one fare in full. Sends no alerts, saves nothing.
+
+    1. The round trip SLC/PVU -> AIRPORT on these dates with a carry-on: outbound
+       options, departure airport, times, layovers, Google's typical price range.
+    2. The return flights for the cheapest outbound option.
+    3. Booking options for that pair, including baggage prices.
+    """
+    base = {
+        "departure_id": DEPARTURE_AIRPORTS,
+        "arrival_id": airport,
+        "outbound_date": start_date,
+        "return_date": end_date,
+        "type": 1,
+        "stops": MAX_STOPS,
+        "bags": SEARCH_BAGS,
+    }
+    try:
+        data = fetch_flights(base)
+        insights = data.get("price_insights") or {}
+        if insights:
+            low, high = (insights.get("typical_price_range") or [None, None])[:2]
+            print(
+                f"Price insights: lowest ${insights.get('lowest_price')}, level "
+                f"'{insights.get('price_level')}', typical ${low}-${high}, "
+                f"{len(insights.get('price_history') or [])} days of history"
+            )
+        else:
+            print("Price insights: none in this response")
+        outbound = sorted(flight_options(data), key=lambda o: o.get("price") or 10**9)
+        print(f"Outbound options with a carry-on ({len(outbound)}), cheapest first:")
+        for option in outbound[:6]:
+            print("  " + describe_option(option))
+        pick = next((o for o in outbound if o.get("departure_token")), None)
+        if pick is None:
+            print("No departure_token on the outbound options; can't look up returns.")
+            return
+        returns_data = fetch_flights({**base, "departure_token": pick["departure_token"]})
+        returns = sorted(flight_options(returns_data), key=lambda o: o.get("price") or 10**9)
+        print(f"Return options for the cheapest outbound ({len(returns)}), cheapest first:")
+        for option in returns[:6]:
+            print("  " + describe_option(option))
+        ret = next((o for o in returns if o.get("booking_token")), None)
+        if ret is None:
+            print("No booking_token on the return options; skipping booking options.")
+            return
+        booking = fetch_flights({**base, "booking_token": ret["booking_token"]})
+        top_bags = booking.get("baggage_prices")
+        if top_bags:
+            print(f"Baggage (whole trip): {top_bags}")
+        options = booking.get("booking_options") or []
+        print(f"Booking options ({len(options)}):")
+        for opt in options[:8]:
+            together = opt.get("together") or {}
+            print(
+                f"  {together.get('book_with', '?')}: ${together.get('price', '?')} "
+                f"{together.get('option_title', '')} | bags: {together.get('baggage_prices') or 'not listed'}"
+                f"{' | separate tickets' if opt.get('separate_tickets') else ''}"
+            )
+    except Exception as exc:
+        record_error(f"Deal check failed: {exc}")
+    finally:
+        report_errors()
+
+
 STATUS_PATH = "status.json"
 
 
@@ -1294,6 +1440,15 @@ def main() -> int:
              "(uses 2 SerpAPI credits; sends no alerts)",
     )
     parser.add_argument(
+        "--deals-test", action="store_true",
+        help="print what Google Flights Deals returns for SLC/PVU (uses 1 SerpAPI credit)",
+    )
+    parser.add_argument(
+        "--deal-check", nargs=3, metavar=("AIRPORT", "START", "END"),
+        help="look up one fare in full, e.g. --deal-check DFW 2027-01-30 2027-02-08 "
+             "(uses up to 3 SerpAPI credits; sends no alerts)",
+    )
+    parser.add_argument(
         "--bags-test", action="store_true",
         help="compare Explore prices with and without 1 carry-on bag (uses 2 SerpAPI credits)",
     )
@@ -1328,15 +1483,25 @@ def main() -> int:
             sys.exit("SERPAPI_KEY is not set.")
         run_bags_test()
         return 1 if ERRORS else 0
-    if args.hub_check:
-        airport, start_date, end_date = args.hub_check
+    if args.deals_test:
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        run_deals_test()
+        return 1 if ERRORS else 0
+    for flag, value, fn, example in (
+        ("--hub-check", args.hub_check, run_hub_check, "LIH 2027-01-07 2027-01-13"),
+        ("--deal-check", args.deal_check, run_deal_check, "DFW 2027-01-30 2027-02-08"),
+    ):
+        if not value:
+            continue
+        airport, start_date, end_date = value
         if not (re.fullmatch(r"[A-Z]{3}", airport)
                 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", start_date)
                 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", end_date)):
-            sys.exit("Use --hub-check AIRPORT START END, e.g. --hub-check LIH 2027-01-07 2027-01-13")
+            sys.exit(f"Use {flag} AIRPORT START END, e.g. {flag} {example}")
         if not SERPAPI_KEY:
             sys.exit("SERPAPI_KEY is not set.")
-        run_hub_check(airport, start_date, end_date)
+        fn(airport, start_date, end_date)
         return 1 if ERRORS else 0
     fixture = None
     if args.fixture:
