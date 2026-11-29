@@ -19,15 +19,14 @@ on:
         description: 'Hub check / Deal check: airport and dates, e.g. "DFW 2027-01-30 2027-02-08". Deals test: optional airport and filters, e.g. "SLC week 1stop"'
         type: string
         default: ""
-  schedule:
-    # Cron times are always UTC: 14:17 and 02:17 UTC = 7:17 AM and 7:17 PM MST (8:17 during daylight time).
-    # Credits: 3 + 2 a day (the hub scan runs once a day) = about 150 a month of the 250 free.
-    - cron: '17 14,2 * * *'
+  # No GitHub schedule: GitHub's scheduled runs were often hours late or skipped.
+  # cron-job.org starts this workflow (Normal scan) at 7:17 AM and 7:17 PM America/Denver
+  # through GitHub's API, using a token that can only run this repo's workflows.
 
 permissions:
   contents: write
 
-# Never let a manual run overlap a scheduled one (they would race on deals.db).
+# Never let two runs overlap (they would race on deals.db).
 concurrency:
   group: flight-watcher
   cancel-in-progress: false
