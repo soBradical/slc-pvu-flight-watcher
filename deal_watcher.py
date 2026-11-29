@@ -43,11 +43,14 @@ DEALS_MAX_FLIGHT_HOURS = 16   # The same for the Deals search, which covers the 
 MAX_DOMESTIC_HOURS = MAX_FLIGHT_HOURS  # Backstop: never alert on a longer US flight
 
 # === 2. REGIONAL ROUND-TRIP PRICE CEILINGS (USD, CARRY-ON INCLUDED) ===
-SHORT_HAUL_WEST_MAX = 110     # Vegas, Phoenix, Denver, LA, Seattle, etc.
-MAINLAND_US_MAX = 195         # Rest of Mainland US (East Coast, Midwest, Texas)
-FLORIDA_GULF_MAX = 230        # Florida & Gulf Coast beach airports
-ALASKA_TERRITORY_MAX = 340    # Alaska, Puerto Rico, USVI
-HAWAII_MAX = 360              # Direct SLC/PVU -> Hawaii ceiling
+# Set Nov 29, 2026 from Google's typical price range (Price research, Mar 2-9, 2027) plus the
+# carry-on fee: about the cheapest 20% of fares. See CHANGELOG.md for the evidence.
+SHORT_HAUL_WEST_MAX = 135     # Vegas, Phoenix, Denver, California, Seattle, etc.
+CENTRAL_US_MAX = 195          # Rest of the mainland west of the Mississippi (Texas, Midwest, Plains)
+EASTERN_US_MAX = 270          # East of the Mississippi, except Florida & Gulf (Atlanta, Chicago, New York...)
+FLORIDA_GULF_MAX = 290        # Florida & Gulf Coast beach airports
+ALASKA_TERRITORY_MAX = 430    # Alaska, Puerto Rico, USVI
+HAWAII_MAX = 400              # Direct SLC/PVU -> Hawaii ceiling
 HUB_HAWAII_TOTAL_MAX = 300    # Hub deal ceiling: hub fare + POSITIONING_ESTIMATE_RT (kept below the
                               # direct HAWAII_MAX because a hub trip is more hassle)
 SEARCH_BAGS = 1               # Carry-on bags priced into every search (SerpAPI `bags`). Prices then already
@@ -62,7 +65,9 @@ HUB_CHECK_BUDGET_MONTHLY = 36 # SerpAPI credits per month for looking up real hu
 HUB_CHECK_CREDIT_RESERVE = 20 # Skip hub lookups if they would leave fewer than this many credits
 HUB_CONNECT_BUFFER_MIN = 180  # The SLC/PVU flight must land at least this long before the Hawaii flight leaves
 HUB_PRICE_MATCH_TOLERANCE = 2 # Dollars: how closely a flight search must match the Explore fare to count as the same fare
-NEAR_INTL_MAX = 340           # Mexico, Canada, Caribbean, Central America
+MEXICO_BEACH_MAX = 400        # Mexico's beach towns (Cancún, Los Cabos, Puerto Vallarta...)
+CARIBBEAN_MAX = 500           # Caribbean islands and Central America
+NEAR_INTL_MAX = 340           # Canada and the rest of Mexico (not watched with WARM_BEACHES_ONLY_ABROAD)
 EUROPE_SA_MAX = 580           # Europe & South America
 LONG_HAUL_PACIFIC_MAX = 750   # Asia, Australia, New Zealand, Middle East, Africa
 RE_ALERT_DROP = 25            # Re-alert only if an already-seen fare drops $25+
@@ -119,6 +124,20 @@ ALASKA_TERRITORY_CITIES = {
     "Anchorage", "Fairbanks", "Juneau", "Ketchikan", "Sitka",
     "San Juan", "Aguadilla", "Ponce", "Charlotte Amalie", "Christiansted",
     "Saint Croix", "St. Croix", "Saint Thomas", "St. Thomas", "Saint John", "St. John"
+}
+
+# East of the Mississippi (Florida & Gulf cities have their own list). Ambiguous names
+# like Jackson (usually Jackson Hole from Utah) or Columbia are left to Central US.
+EASTERN_US_CITIES = {
+    "Atlanta", "Savannah", "Augusta", "Columbus", "Macon", "Birmingham", "Huntsville", "Montgomery",
+    "Nashville", "Memphis", "Knoxville", "Chattanooga", "Tri-Cities", "Louisville", "Lexington",
+    "Charlotte", "Raleigh", "Asheville", "Greensboro", "Wilmington", "Charleston", "Greenville",
+    "Myrtle Beach", "Hilton Head", "Richmond", "Norfolk", "Roanoke", "Washington, D.C.", "Washington",
+    "Baltimore", "Philadelphia", "Pittsburgh", "Harrisburg", "Allentown", "New York", "Newark",
+    "Albany", "Buffalo", "Rochester", "Syracuse", "Ithaca", "Boston", "Providence", "Hartford",
+    "Burlington", "Manchester", "Bangor", "Chicago", "Milwaukee", "Madison",
+    "Green Bay", "Detroit", "Grand Rapids", "Lansing", "Traverse City", "Indianapolis", "Cincinnati",
+    "Cleveland", "Dayton", "Akron", "Toledo", "Fort Wayne", "South Bend", "Atlantic City",
 }
 
 HAWAII_CITIES = {
@@ -210,8 +229,14 @@ def get_region(city: str, country: str, is_hub_scan: bool = False) -> str:
         return "Florida & Gulf"
     if in_us and city in SHORT_HAUL_WEST_CITIES:
         return "West"
+    if in_us and city in EASTERN_US_CITIES:
+        return "Eastern US"
     if in_us:
-        return "Mainland US"
+        return "Central US"
+    if country == "Mexico" and city in MEXICO_BEACH_CITIES:
+        return "Mexico beaches"
+    if country in CARIBBEAN_CENTRAL_AMERICA:
+        return "Caribbean & Central America"
     if country in NEAR_INTL_COUNTRIES:
         return "Near international"
     if country in EUROPE_SA_COUNTRIES:
@@ -237,7 +262,10 @@ def region_ceilings() -> dict[str, int]:
         "Alaska & territories": ALASKA_TERRITORY_MAX,
         "Florida & Gulf": FLORIDA_GULF_MAX,
         "West": SHORT_HAUL_WEST_MAX,
-        "Mainland US": MAINLAND_US_MAX,
+        "Central US": CENTRAL_US_MAX,
+        "Eastern US": EASTERN_US_MAX,
+        "Mexico beaches": MEXICO_BEACH_MAX,
+        "Caribbean & Central America": CARIBBEAN_MAX,
         "Near international": NEAR_INTL_MAX,
         "Europe & South America": EUROPE_SA_MAX,
         "Long haul": LONG_HAUL_PACIFIC_MAX,
