@@ -36,7 +36,11 @@ ADULTS = 1                    # Searches and ceilings are per person
 FAMILY_SIZE = 4               # Only used for the "family of N" estimate line in alerts
 MAX_STOPS = 2                 # 1 = nonstop only, 2 = up to 1 stop, 0 = any stops
 TRIP_DURATIONS = [2]          # 2 = 1 week (6-8 days)
-MAX_DOMESTIC_HOURS = 11       # Blocks overnight/excessive layovers on US/Hawaii flights
+MAX_FLIGHT_HOURS = 11         # Longest flight out (layovers included) the searches accept. Explore then returns the
+                              # cheapest fare within it, not a 26-hour overnight layover that is $10 cheaper.
+                              # It limits the flight out only; deal checks pick a sensible flight back.
+DEALS_MAX_FLIGHT_HOURS = 16   # The same for the Deals search, which covers the Caribbean and the South Pacific
+MAX_DOMESTIC_HOURS = MAX_FLIGHT_HOURS  # Backstop: never alert on a longer US flight
 
 # === 2. REGIONAL ROUND-TRIP PRICE CEILINGS (USD, CARRY-ON INCLUDED) ===
 SHORT_HAUL_WEST_MAX = 110     # Vegas, Phoenix, Denver, LA, Seattle, etc.
@@ -267,6 +271,10 @@ def fetch_explore_deals(
     bags: int = 0,
     max_duration: int | None = None,
 ) -> list[dict]:
+    """One Travel Explore search (1 credit). max_duration is in minutes for the flight
+    out; None uses MAX_FLIGHT_HOURS, 0 means no limit."""
+    if max_duration is None:
+        max_duration = MAX_FLIGHT_HOURS * 60
     params = {
         "engine": "google_travel_explore",
         "departure_id": departure_id,
@@ -551,7 +559,7 @@ def fetch_deal_destinations(conn: sqlite3.Connection) -> list[dict]:
     if CREDITS_LEFT is not None:
         CREDITS_LEFT -= 1
     try:
-        data = fetch_deals(DEALS_DEPARTURE, week=True, one_stop=True)
+        data = fetch_deals(DEALS_DEPARTURE, week=True, one_stop=True, max_hours=DEALS_MAX_FLIGHT_HOURS)
     except Exception as exc:
         if is_empty_results(exc):
             note_empty_results(conn, "Deals", exc)
@@ -1329,6 +1337,8 @@ def process_destinations(
 
         code_label = f" ({airport_code})" if airport_code else ""
         stop_label = "Nonstop" if stops == 0 else (f"{stops} stop" if stops else "1 stop or less")
+        if stops and isinstance(duration_mins, int):
+            stop_label += f", {fmt_gap(duration_mins)} flight out"
         drop_note = ""
         if row:
             drop_note = f" (fare down from ${row[0]})" if is_hub_scan else f" (down from ${row[0]})"
@@ -1474,12 +1484,13 @@ def run_bags_test():
     report_errors()
 
 
-def run_duration_test(limit_hours: int = MAX_DOMESTIC_HOURS):
+def run_duration_test(limit_hours: int | None = None):
     """Manual test (2 SerpAPI credits): the everywhere search without and with Explore's
     max_duration, to see what flight_duration measures and whether the limit swaps a
     long-layover fare for a better one. Sends no alerts, saves nothing."""
+    limit_hours = limit_hours or MAX_FLIGHT_HOURS
     dur = TRIP_DURATIONS[0]
-    plain = safe_fetch("no time limit", dur)
+    plain = safe_fetch("no time limit", dur, max_duration=0)
     limited = safe_fetch(f"max {limit_hours}h", dur, max_duration=limit_hours * 60)
 
     def by_city(batch):
@@ -1548,7 +1559,8 @@ def run_hub_check(airport: str, start_date: str, end_date: str):
         report_errors()
 
 
-def fetch_deals(departure_id: str | None = None, week: bool = False, one_stop: bool = False) -> dict:
+def fetch_deals(departure_id: str | None = None, week: bool = False, one_stop: bool = False,
+                max_hours: int | None = None) -> dict:
     """One SerpAPI Google Flights Deals search (uses 1 credit). Raises on errors.
 
     With no departure_id: SLC/PVU, one-week trips, up to 1 stop. With one: only the
@@ -1561,6 +1573,8 @@ def fetch_deals(departure_id: str | None = None, week: bool = False, one_stop: b
         params["travel_duration"] = 1  # Deals numbers these differently from Explore: 1 = one week
     if one_stop:
         params["stops"] = MAX_STOPS
+    if max_hours:
+        params["max_duration"] = max_hours * 60
     query = urlencode({
         **params,
         "adults": ADULTS,
