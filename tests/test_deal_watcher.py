@@ -27,7 +27,7 @@ import unittest
 import urllib.error
 import warnings
 from contextlib import redirect_stdout
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(REPO, "deal_watcher.py")
@@ -1231,6 +1231,26 @@ class TestManualCommands(InTempDir):
         self.assertEqual((rc, calls, pushes), (0, [0, 1], []))
         self.assertIn("Dallas: Frontier $124 -> Frontier $219 (+95)", out)
         self.assertIn("changed for 1 of 2", out)
+        self.assertFalse(os.path.exists("deals.db"), "no database, nothing to clear")
+
+    def test_bags_test_ends_the_carry_on_pause(self):
+        m = live_module([])
+        conn = m.init_db()
+        until = (datetime.now(m.UTAH_TIME).date() + timedelta(days=5))
+        m.remember_price(conn, m.CARRY_ON_PAUSE_KEY, until.toordinal())
+        conn.close()
+        results = {0: [dest("Las Vegas", 38, "Frontier")], 1: []}
+        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: results[bags]
+        sys.argv = ["deal_watcher.py", "--bags-test"]
+        self.quiet(m.main)
+        conn = m.init_db()
+        self.assertEqual(m.carry_on_paused_until(conn), until.isoformat(), "carry-on search empty: pause stays")
+        conn.close()
+        results[1] = [dest("Las Vegas", 102, "Frontier")]
+        _, out = self.quiet(m.main)
+        self.assertIn(f"the fee-estimate pause (until {until.isoformat()}) is over", out)
+        conn = m.init_db()
+        self.assertIsNone(m.carry_on_paused_until(conn))
 
     def test_hub_check(self):
         calls = []
