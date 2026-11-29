@@ -163,7 +163,7 @@ tr.close td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
   td[data-k="ceiling"] { grid-area: ceiling; }
   td[data-k="link"] { grid-area: link; }
   td[data-k="status"], td[data-k="trip"], td[data-k="x4"], td[data-k="ceiling"] { font-size: 13px; }
-  td[data-k="x4"]::before { content: "×4 "; color: var(--ink-2); }
+  td[data-k="x4"]::before { content: attr(data-mult) " "; color: var(--ink-2); }
   td[data-k="ceiling"]::before { content: "Ceiling "; color: var(--ink-2); }
   td[data-k="link"] { text-align: right; }
   tr.deal, tr.close { box-shadow: inset 3px 0 0 var(--good); }
@@ -224,6 +224,12 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
     <h2 id="h-direct">Closest to a deal from SLC/PVU</h2>
     <p class="sub">Latest fare for each destination, per person, round trip, carry-on included. Times like “5h 24m out” are the flight out of the cheapest fare, layovers included. The flight back isn’t known until a trip is checked (shown under the trip when it has been) and can have a long layover, so check it before booking. Google Flights may open on a slightly pricier option it ranks “best”. Click a column heading, or use Sort by, to change the order.</p>
     <div class="filters">
+      <span class="filter"><label for="travelers">Travelers</label>
+      <select id="travelers">
+        <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+        <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+        <option value="7">7</option><option value="8">8</option><option value="9">9</option>
+      </select></span>
       <span class="filter"><label for="region">Region</label>
       <select id="region"><option value="">All regions</option></select></span>
       <span class="filter"><label for="sort-key">Sort by</label>
@@ -231,7 +237,7 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
         <option value="status">Status (closest to a deal)</option>
         <option value="dest">Destination</option>
         <option value="fare">Per person</option>
-        <option value="x4">×4</option>
+        <option value="x4" id="sort-total">Total for 4</option>
         <option value="ceiling">Ceiling</option>
         <option value="trip">Trip dates</option>
         <option value="discount">Discount vs usual price</option>
@@ -593,7 +599,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
         r.bag ? el("div", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null,
         r.scan === "hub" ? el("div", { class: "small", text: `incl. est. ${money(r.total - r.base - r.bag)} hop` }) : null,
         Number(r.usual_price) > 0 ? el("div", { class: "small", text: `usually ${money(Number(r.usual_price))} · ${r.discount_pct}% off` }) : null),
-      el("td", { class: "r num", "data-k": "x4", text: money(r.total * family) }),
+      el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family}`, text: money(r.total * family) }),
       el("td", { class: "r num", "data-k": "ceiling", text: money(r.ceil) }),
       el("td", { "data-k": "status" }, statusCell(r, status)),
       el("td", { "data-k": "trip" }, el("div", { text: fmtTrip(r.start_date, r.end_date) }),
@@ -725,8 +731,19 @@ function dataTable(details, headers, rows) {
 }
 
 // ---------- page ----------
+// Travelers: 1-9 (Google Flights and most airlines book at most 9 people at once).
+// Starts at 4 and remembers this browser's choice.
+const travelersSel = document.getElementById("travelers");
+function initTravelers(fallback) {
+  let saved = null;
+  try { saved = localStorage.getItem("travelers"); } catch (e) {}
+  const n = Number(saved || fallback || 4);
+  travelersSel.value = String(n >= 1 && n <= 9 ? Math.round(n) : 4);
+}
 function render({ status, rows }) {
-  const family = status?.family_size || 4;
+  if (!travelersSel.dataset.ready) { initTravelers(status?.family_size); travelersSel.dataset.ready = "1"; }
+  const family = Number(travelersSel.value) || 4;
+  document.getElementById("sort-total").textContent = `Total for ${family}`;
   const newest = rows.reduce((a, r) => (r.observed_at > a ? r.observed_at : a), "");
   document.getElementById("updated").textContent = status
     ? `Last run ${utahTime(status.last_run)} (Utah time)`
@@ -764,6 +781,10 @@ function render({ status, rows }) {
   sel.onchange = drawDirect;
   drawDirect();
   renderTable("hub", latestPerDestination(rows, "hub"), family, status, 0);
+  travelersSel.onchange = () => {
+    try { localStorage.setItem("travelers", travelersSel.value); } catch (e) {}
+    render({ status, rows });
+  };
 
   // Small multiples: one panel per region.
   const multi = document.getElementById("multiples");
