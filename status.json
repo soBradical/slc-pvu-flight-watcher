@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-11-29T01:27:04+00:00",
- "credits_left": 226,
+ "last_run": "2026-11-29T02:16:23+00:00",
+ "credits_left": 218,
  "plan": {
   "searches_per_month": 250,
   "renews": "2026-12-27"
@@ -18,7 +18,10 @@
    "results": 11
   },
   "Hub-Hawaii": {
-   "status": "skipped"
+   "status": "off-day"
+  },
+  "Deals": {
+   "status": "off-day"
   }
  },
  "feeds": {
@@ -29,6 +32,10 @@
  "errors": [],
  "carry_on_estimated_until": "2026-12-05",
  "hub_lookups_used": 0,
+ "deal_checks_used": 0,
+ "deal_check_budget": 30,
+ "exceptional_discount_pct": 65,
+ "deal_checks": {},
  "hub_lookup_budget": 36,
  "family_size": 4,
  "ceilings": {
@@ -62,22 +69,22 @@
   "direct|Miami|United States": "Florida & Gulf",
   "direct|Orlando|United States": "Florida & Gulf",
   "direct|Philadelphia|United States": "Mainland US",
-  "direct|Toronto|Canada": "Near international",
+  "direct|Toronto|Canada": "Not watched",
   "direct|Austin|United States": "Mainland US",
   "direct|Nashville|United States": "Mainland US",
-  "direct|Montreal|Canada": "Near international",
+  "direct|Montreal|Canada": "Not watched",
   "direct|Houston|United States": "Mainland US",
   "direct|Charleston|United States": "Mainland US",
   "direct|Dallas|United States": "Mainland US",
   "direct|San Antonio|United States": "Mainland US",
   "direct|Phoenix|United States": "West",
-  "direct|Québec City|Canada": "Near international",
+  "direct|Québec City|Canada": "Not watched",
   "direct|Tampa|United States": "Florida & Gulf",
   "direct|Savannah|United States": "Mainland US",
   "direct|Fort Lauderdale|United States": "Florida & Gulf",
   "direct|Asheville|United States": "Mainland US",
   "direct|St. Louis|United States": "Mainland US",
-  "direct|Ottawa|Canada": "Near international",
+  "direct|Ottawa|Canada": "Not watched",
   "direct|Key West|United States": "Florida & Gulf",
   "direct|Santa Barbara|United States": "Mainland US",
   "direct|Baltimore|United States": "Mainland US",
@@ -86,14 +93,14 @@
   "direct|Minneapolis|United States": "Mainland US",
   "direct|Santa Fe|United States": "Mainland US",
   "direct|Charlotte|United States": "Mainland US",
-  "direct|Victoria|Canada": "Near international",
+  "direct|Victoria|Canada": "Not watched",
   "direct|Albuquerque|United States": "West",
   "direct|Destin|United States": "Florida & Gulf",
   "direct|El Paso|United States": "Mainland US",
   "direct|Des Moines|United States": "Mainland US",
   "direct|Bozeman|United States": "Mainland US",
   "direct|Mazatlán|Mexico": "Near international",
-  "direct|Monterrey|Mexico": "Near international",
+  "direct|Monterrey|Mexico": "Not watched",
   "direct|San José del Cabo|Mexico": "Near international",
   "direct|Loreto|Mexico": "Near international",
   "direct|Bismarck|United States": "Mainland US",
