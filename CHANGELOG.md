@@ -18,6 +18,19 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
   in the price history records it.
 
 ### Added (evening)
+- **Daily Deals search** (1 credit, first run of each day). Travel Explore's everywhere
+  search turned out to return only the US, Canada and Mexico, so the Europe, Caribbean
+  and long-haul ceilings never applied. Google Flights Deals from SLC (one week, up to 1
+  stop) covers those and gives Google's usual price and discount. A fare 65%+ below
+  usual (`EXCEPTIONAL_DISCOUNT_PCT`) alerts even over its ceiling. Price history gains
+  `source`, `usual_price` and `discount_pct` columns.
+- **Deal check on alerts** (about 3 credits per alert, 30 per billing period): the exact
+  trip with a carry-on, out and back, with SLC or PVU, times, layovers and the fares'
+  bag rules. Shown in the alert and on the dashboard. The Dallas test showed why: the
+  $189 alert's fare had risen to $210, and a PVU nonstop on American was $239.
+- **Dashboard:** usual price and discount under each Deals fare, a "Bargain" badge for
+  65%+ off, a "Discount" sort, deal-check details under each checked trip, and the
+  Deals search and deal-check budget in the health section.
 - **Deals test** and **Deal check** in the Run workflow menu, to try two SerpAPI searches
   before building them into the watcher. Deals test (1 credit) shows Google Flights
   Deals for SLC/PVU with departure airports and usual prices. Deal check (up to 3
@@ -31,6 +44,18 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
   (e.g. `SLC week 1stop`) to find out which filter emptied the first search.
 
 ### Changed (evening)
+- **Fewer searches:** the hub scan runs on Tuesdays only (`HUB_SCAN_DAYS`) and Deals on
+  Monday, Wednesday and Friday (`DEALS_SCAN_DAYS`), about 137 credits a month for the
+  scheduled searches instead of about 180.
+- **Abroad, only warm beaches alert** (`WARM_BEACHES_ONLY_ABROAD`): the Caribbean,
+  Central America, the South Pacific and Mexico's beach towns. The US and its territories
+  are unchanged. Everything else abroad is logged as "Not watched".
+- Caribbean and Central American countries now get the $340 near-international ceiling
+  (some fell through to $750), and Deals' "Saint Croix" and "Saint Thomas" count as US
+  territories.
+- **Deal checks:** best deals are checked first; the booking-options search is skipped
+  for airlines that always include a carry-on (2 credits instead of 3); the checked price
+  with a carry-on now leads the alert.
 - **Flights only:** the everywhere, Hawaii and hub searches now ask for flights only
   (`travel_mode=1`); by default they can include places reached by other ways of travel.
 - **Departure airport for the everywhere search** is shown as "SLC/PVU". The first
