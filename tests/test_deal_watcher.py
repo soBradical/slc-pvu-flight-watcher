@@ -317,6 +317,9 @@ class TestCarryOnPricing(InTempDir):
         m.fetch_explore_deals(2)
         self.assertIn("bags=1", urls[0])
         self.assertNotIn("bags", urls[1])
+        self.assertIn("max_duration=660", urls[0], "11-hour limit on the flight out by default")
+        m.fetch_explore_deals(2, max_duration=0)
+        self.assertNotIn("max_duration", urls[2])
 
 
 
@@ -458,13 +461,14 @@ def deal(name, price, country="United States", avg=None, pct=None, airline="Amer
 
 class TestDealsSearch(InTempDir):
     def env(self, deals, fail=False):
-        self.pushes, self.deal_calls = [], []
+        self.pushes, self.deal_calls, self.max_hours = [], [], []
         m = live_module(self.pushes)
         m.DEALS_SCAN_DAYS = "daily"
         m.fetch_explore_deals = lambda *a, **k: []
 
-        def fake_deals(departure_id=None, week=False, one_stop=False):
+        def fake_deals(departure_id=None, week=False, one_stop=False, max_hours=None):
             self.deal_calls.append((departure_id, week, one_stop))
+            self.max_hours.append(max_hours)
             if fail:
                 raise RuntimeError("Deals down")
             return {"deals": deals}
@@ -478,10 +482,12 @@ class TestDealsSearch(InTempDir):
                       deal("Warsaw", 596, "Poland", 1411, 58, airline="Delta", code="WAW")])
         self.quiet(m.run)
         self.assertEqual(self.deal_calls, [("SLC", True, True)])
+        self.assertEqual(self.max_hours, [16])
         self.assertEqual(len(self.pushes), 1, [t for t, _ in self.pushes])
         title, body = self.pushes[0]
         self.assertIn("$299 RT/person: SLC -> Saint Croix (STX)", title)
         self.assertIn("Google's usual price: $785 (62% below)", body)
+        self.assertIn("Carrier: American (1 stop, 6h 40m flight out)", body)
         self.assertNotIn("% OFF]", title)
 
     def test_exceptional_bargain_over_ceiling(self):
@@ -1247,6 +1253,10 @@ class TestManualCommands(InTempDir):
         self.assertIn("travel_duration=1", urls[0])
         self.assertIn("stops=2", urls[0])
         self.assertIn("from SLC (one week, up to 1 stop)", out)
+        self.assertNotIn("max_duration", urls[0])
+        urls.clear()
+        m.fetch_deals("SLC", week=True, one_stop=True, max_hours=16)
+        self.assertIn("max_duration=960", urls[0])
         sys.argv = ["deal_watcher.py", "--deals-test", "SLC cheap"]
         with self.assertRaises(SystemExit):
             self.quiet(m.main)
@@ -1315,7 +1325,7 @@ class TestManualCommands(InTempDir):
         m.fetch_explore_deals = fake
         sys.argv = ["deal_watcher.py", "--duration-test"]
         rc, out = self.quiet(m.main)
-        self.assertEqual((rc, calls, pushes), (0, [None, 660], []))
+        self.assertEqual((rc, calls, pushes), (0, [0, 660], []))
         self.assertIn("3 destinations with no limit, 2 with a 11-hour limit", out)
         self.assertIn("Dallas: $124 Frontier, 1 stop, 26h 29m, 2027-01-28 to 2027-02-03", out)
         self.assertIn("with limit: $133 Frontier, 1 stop, 5h 24m, 2027-01-30 to 2027-02-08", out)
