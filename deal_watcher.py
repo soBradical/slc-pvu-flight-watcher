@@ -1512,43 +1512,6 @@ def run_bags_test():
     report_errors()
 
 
-def run_duration_test(limit_hours: int | None = None):
-    """Manual test (2 SerpAPI credits): the everywhere search without and with Explore's
-    max_duration, to see what flight_duration measures and whether the limit swaps a
-    long-layover fare for a better one. Sends no alerts, saves nothing."""
-    limit_hours = limit_hours or MAX_FLIGHT_HOURS
-    dur = TRIP_DURATIONS[0]
-    plain = safe_fetch("no time limit", dur, max_duration=0)
-    limited = safe_fetch(f"max {limit_hours}h", dur, max_duration=limit_hours * 60)
-
-    def by_city(batch):
-        return {d.get("name"): d for d in batch if d.get("name")}
-
-    a, b = by_city(plain), by_city(limited)
-    print(f"Duration test: {len(a)} destinations with no limit, {len(b)} with a {limit_hours}-hour limit.")
-
-    def show(d):
-        mins = d.get("flight_duration")
-        stops = d.get("number_of_stops")
-        time = fmt_gap(mins) if isinstance(mins, int) else "?"
-        return (f"${d.get('flight_price')} {d.get('airline', '?')}, "
-                f"{'nonstop' if stops == 0 else f'{stops} stop'}, {time}, "
-                f"{d.get('start_date')} to {d.get('end_date')}")
-
-    for city in sorted(a, key=lambda c: -(a[c].get("flight_duration") or 0)):
-        x = a[city]
-        if city in b:
-            y = b[city]
-            same = (x.get("flight_price"), x.get("start_date"), x.get("flight_duration")) == (
-                y.get("flight_price"), y.get("start_date"), y.get("flight_duration"))
-            print(f"  {city}: {show(x)}" + ("" if same else f"\n    with limit: {show(y)}"))
-        else:
-            print(f"  {city}: {show(x)}\n    with limit: not returned")
-    for city in sorted(set(b) - set(a)):
-        print(f"  {city}: only with the limit: {show(b[city])}")
-    report_errors()
-
-
 def run_hub_check(airport: str, start_date: str, end_date: str):
     """Manual test (2 SerpAPI credits): look up a hub deal by hand. Sends no alerts, saves nothing.
 
@@ -1616,51 +1579,6 @@ def fetch_deals(departure_id: str | None = None, week: bool = False, one_stop: b
     if "error" in data:
         raise RuntimeError(data["error"])
     return data
-
-
-def run_deals_test(departure_id: str | None = None, week: bool = False, one_stop: bool = False):
-    """Manual test (1 SerpAPI credit): print what Google Flights Deals returns for SLC/PVU,
-    or for departure_id with only the filters asked for. Sends no alerts, saves nothing."""
-    try:
-        data = fetch_deals(departure_id, week, one_stop)
-    except Exception as exc:
-        record_error(f"Deals test failed: {exc}")
-        report_errors()
-        return
-    info = data.get("departure_informations")
-    infos = info if isinstance(info, list) else [info] if info else []
-    print("Departure information: " + (", ".join(
-        f"{d.get('airport_code') or d.get('city') or '?'}" for d in infos) or "none"))
-    deals = data.get("deals") or []
-    if departure_id:
-        filters = [f for f, on in (("one week", week), ("up to 1 stop", one_stop)) if on]
-        searched = f"{departure_id} ({', '.join(filters) if filters else 'no other filters'})"
-    else:
-        searched = f"{DEPARTURE_AIRPORTS}, one week, up to 1 stop"
-    print(f"Deals test from {searched}: {len(deals)} deals.")
-    # Field names and SerpAPI's status only (never values that could hold the key).
-    print(f"Response sections: {sorted(k for k in data if k not in ('search_parameters',))}")
-    print(f"SerpAPI status: {(data.get('search_metadata') or {}).get('status', '?')}")
-    if deals:
-        print(f"Fields in a deal: {sorted(deals[0])}")
-    for d in deals:
-        price = d.get("price")
-        avg, pct = d.get("average_price"), d.get("discount_percentage")
-        usual = f", usually ${avg} ({pct}% off)" if avg else ", no usual price given"
-        city, country = d.get("name", "?"), d.get("country", "")
-        ceiling = get_threshold(city, country) if city != "?" else None
-        verdict = ""
-        if isinstance(price, (int, float)) and ceiling:
-            verdict = f" | ceiling ${ceiling}: {'UNDER' if price <= ceiling else f'${price - ceiling} over'} (before any bag fee)"
-        stops = d.get("stops")
-        stop_text = "nonstop" if stops == 0 else f"{stops} stop" if stops is not None else "stops ?"
-        print(
-            f"  {d.get('departure_airport_code', '?')} -> {d.get('arrival_airport_code', '?')} "
-            f"{city}, {country}: ${price}{usual} | {d.get('outbound_date') or d.get('start_date')} to {d.get('return_date') or d.get('end_date')} | "
-            f"{d.get('airline', '?')}, {stop_text}, {fmt_gap(d['flight_duration']) if isinstance(d.get('flight_duration'), int) else '?'}"
-            f"{verdict}"
-        )
-    report_errors()
 
 
 def describe_option(option: dict) -> str:
@@ -2032,18 +1950,9 @@ def main() -> int:
              "(uses 2 SerpAPI credits; sends no alerts)",
     )
     parser.add_argument(
-        "--deals-test", nargs="?", const="", metavar="AIRPORT",
-        help="print what Google Flights Deals returns for SLC/PVU, or for AIRPORT with no "
-             "other filters (uses 1 SerpAPI credit)",
-    )
-    parser.add_argument(
         "--deal-check", nargs=3, metavar=("AIRPORT", "START", "END"),
         help="look up one fare in full, e.g. --deal-check DFW 2027-01-30 2027-02-08 "
              "(uses up to 3 SerpAPI credits; sends no alerts)",
-    )
-    parser.add_argument(
-        "--duration-test", action="store_true",
-        help="compare the everywhere search without and with an 11-hour flight limit (uses 2 SerpAPI credits)",
     )
     parser.add_argument(
         "--price-research", nargs="+", metavar="ARG",
@@ -2085,21 +1994,6 @@ def main() -> int:
         if not SERPAPI_KEY:
             sys.exit("SERPAPI_KEY is not set.")
         run_bags_test()
-        return 1 if ERRORS else 0
-    if args.duration_test:
-        if not SERPAPI_KEY:
-            sys.exit("SERPAPI_KEY is not set.")
-        run_duration_test()
-        return 1 if ERRORS else 0
-    if args.deals_test is not None:
-        words = args.deals_test.upper().split()
-        departure = words[0] if words else None
-        extras = set(words[1:])
-        if (departure and not re.fullmatch(r"[A-Z]{3}(,[A-Z]{3})*", departure)) or extras - {"WEEK", "1STOP"}:
-            sys.exit('Use --deals-test, or --deals-test "AIRPORT [week] [1stop]", e.g. --deals-test "SLC week 1stop"')
-        if not SERPAPI_KEY:
-            sys.exit("SERPAPI_KEY is not set.")
-        run_deals_test(departure, "WEEK" in extras, "1STOP" in extras)
         return 1 if ERRORS else 0
     if args.price_research is not None:
         words = [w.upper() for w in args.price_research]
