@@ -265,6 +265,7 @@ def fetch_explore_deals(
     departure_id: str = DEPARTURE_AIRPORTS,
     arrival_area_id: str | None = None,
     bags: int = 0,
+    max_duration: int | None = None,
 ) -> list[dict]:
     params = {
         "engine": "google_travel_explore",
@@ -282,6 +283,8 @@ def fetch_explore_deals(
         params["arrival_area_id"] = arrival_area_id
     if bags:
         params["bags"] = bags
+    if max_duration:
+        params["max_duration"] = max_duration  # minutes
 
     query = urlencode(params)
     req = Request(f"https://serpapi.com/search?{query}")
@@ -1471,6 +1474,42 @@ def run_bags_test():
     report_errors()
 
 
+def run_duration_test(limit_hours: int = MAX_DOMESTIC_HOURS):
+    """Manual test (2 SerpAPI credits): the everywhere search without and with Explore's
+    max_duration, to see what flight_duration measures and whether the limit swaps a
+    long-layover fare for a better one. Sends no alerts, saves nothing."""
+    dur = TRIP_DURATIONS[0]
+    plain = safe_fetch("no time limit", dur)
+    limited = safe_fetch(f"max {limit_hours}h", dur, max_duration=limit_hours * 60)
+
+    def by_city(batch):
+        return {d.get("name"): d for d in batch if d.get("name")}
+
+    a, b = by_city(plain), by_city(limited)
+    print(f"Duration test: {len(a)} destinations with no limit, {len(b)} with a {limit_hours}-hour limit.")
+
+    def show(d):
+        mins = d.get("flight_duration")
+        stops = d.get("number_of_stops")
+        time = fmt_gap(mins) if isinstance(mins, int) else "?"
+        return (f"${d.get('flight_price')} {d.get('airline', '?')}, "
+                f"{'nonstop' if stops == 0 else f'{stops} stop'}, {time}, "
+                f"{d.get('start_date')} to {d.get('end_date')}")
+
+    for city in sorted(a, key=lambda c: -(a[c].get("flight_duration") or 0)):
+        x = a[city]
+        if city in b:
+            y = b[city]
+            same = (x.get("flight_price"), x.get("start_date"), x.get("flight_duration")) == (
+                y.get("flight_price"), y.get("start_date"), y.get("flight_duration"))
+            print(f"  {city}: {show(x)}" + ("" if same else f"\n    with limit: {show(y)}"))
+        else:
+            print(f"  {city}: {show(x)}\n    with limit: not returned")
+    for city in sorted(set(b) - set(a)):
+        print(f"  {city}: only with the limit: {show(b[city])}")
+    report_errors()
+
+
 def run_hub_check(airport: str, start_date: str, end_date: str):
     """Manual test (2 SerpAPI credits): look up a hub deal by hand. Sends no alerts, saves nothing.
 
@@ -1868,6 +1907,10 @@ def main() -> int:
              "(uses up to 3 SerpAPI credits; sends no alerts)",
     )
     parser.add_argument(
+        "--duration-test", action="store_true",
+        help="compare the everywhere search without and with an 11-hour flight limit (uses 2 SerpAPI credits)",
+    )
+    parser.add_argument(
         "--bags-test", action="store_true",
         help="compare Explore prices with and without 1 carry-on bag (uses 2 SerpAPI credits)",
     )
@@ -1901,6 +1944,11 @@ def main() -> int:
         if not SERPAPI_KEY:
             sys.exit("SERPAPI_KEY is not set.")
         run_bags_test()
+        return 1 if ERRORS else 0
+    if args.duration_test:
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        run_duration_test()
         return 1 if ERRORS else 0
     if args.deals_test is not None:
         words = args.deals_test.upper().split()
