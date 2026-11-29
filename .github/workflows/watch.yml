@@ -21,7 +21,7 @@ on:
         type: string
         default: ""
   # No GitHub schedule: GitHub's scheduled runs were often hours late or skipped.
-  # cron-job.org starts this workflow (Normal scan) at 7:17 AM and 7:17 PM America/Denver
+  # cron-job.org starts this workflow (Normal scan) at 9:17 AM and 7:17 PM America/Denver
   # through GitHub's API, using a token that can only run this repo's workflows.
 
 permissions:
