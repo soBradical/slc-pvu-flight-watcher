@@ -212,6 +212,8 @@ class TestDryRun(InTempDir):
         self.assertTrue(all("RT/person" in a for a in alerts))
         self.assertIn("~$290 RT/person", out)  # hub fare $200 + $90 estimate
         self.assertIn("Family of 4: ~$152", out)  # Las Vegas $38 x 4
+        self.assertIn("Carrier: Southwest (Nonstop, 1h 30m flight out)", out)
+        self.assertIn("Carrier: Delta (1 stop, 7h 00m flight out)", out)
         self.assertFalse(os.path.exists("deals.db"))
         self.assertFalse(os.path.exists("history"))
 
