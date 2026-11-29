@@ -12,8 +12,10 @@ on:
           - "Test notification (0 credits)"
           - "Bags test (2 credits)"
           - "Hub check (2 credits)"
+          - "Deals test (1 credit)"
+          - "Deal check (3 credits)"
       hub_check:
-        description: 'Only for Hub check: airport and dates, e.g. "LIH 2027-01-07 2027-01-13"'
+        description: 'Only for Hub check or Deal check: airport and dates, e.g. "DFW 2027-01-30 2027-02-08"'
         type: string
         default: ""
   schedule:
@@ -61,9 +63,18 @@ jobs:
               fi
               # Unquoted on purpose: "AIRPORT START END" becomes three arguments (validated by the script).
               python deal_watcher.py --hub-check $HUB_CHECK ;;
+            "Deals test"*)
+              python deal_watcher.py --deals-test ;;
+            "Deal check"*)
+              if [ -z "$HUB_CHECK" ]; then
+                echo "Deal check needs an airport and dates, e.g. DFW 2027-01-30 2027-02-08"
+                exit 1
+              fi
+              # Unquoted on purpose: "AIRPORT START END" becomes three arguments (validated by the script).
+              python deal_watcher.py --deal-check $HUB_CHECK ;;
             *)
               if [ -n "$HUB_CHECK" ]; then
-                echo "Note: the hub check box is only used when 'Hub check' is chosen; running a normal scan."
+                echo "Note: the airport and dates box is only used for Hub check and Deal check; running a normal scan."
               fi
               python deal_watcher.py ;;
           esac
