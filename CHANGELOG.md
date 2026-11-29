@@ -6,6 +6,11 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
 
 ## 2026-11-29
 
+### Added (afternoon)
+- **Travelers on the dashboard** (1–9, default 4): the total column shows the per-person
+  fare times the number chosen ("×2"). Each browser remembers its choice. Alerts still use
+  `FAMILY_SIZE` (4).
+
 ### Removed (afternoon)
 - **Duration test and Deals test** from the Run workflow menu. They answered their questions
   (Explore's travel time is the flight out; Deals works from SLC only, one week, up to 1 stop)
