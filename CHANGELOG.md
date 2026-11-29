@@ -7,6 +7,11 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
 ## 2026-11-29
 
 ### Added
+- **Runs started by cron-job.org** at 7:17 AM and 7:17 PM Mountain time. GitHub's own
+  schedule skipped both morning runs (Nov 28 and 29) and ran evening ones up to 8 hours
+  late, so it's removed from `watch.yml`. A fine-grained token that can only run this
+  repository's workflows lets cron-job.org start the scan. The dashboard's "next
+  scheduled" time follows it, including daylight saving time.
 - **Duration test** in the Run workflow menu (2 credits): the everywhere search without
   and with an 11-hour flight-time limit, to find out what Explore's travel time measures
   (Dallas showed 26h 29m, Houston 18h 44m) and whether a limit brings back a better fare.
