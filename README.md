@@ -54,7 +54,7 @@ The alert then shows the real total, flight times and connection length. If the 
 
 The watcher does not check the return timing. The alert reminds you to book the flight home so it leaves at least 2 hours after you land. Because these are separate tickets, an airline will not rebook you if the first flight is late.
 
-The hub scan itself runs once a day (`HUB_SCANS_PER_DAY`; set it to 0 to turn hub deals off). Lookup limits: 36 credits per month (`HUB_CHECK_BUDGET_MONTHLY`) and no lookups when SerpAPI credits left would drop below 20 (`HUB_CHECK_CREDIT_RESERVE`). Each fare is only looked up once unless it gets $25 cheaper.
+The hub scan itself runs once a day (`HUB_SCANS_PER_DAY`; set it to 0 to turn hub deals off). Lookup limits: 36 credits per billing period (`HUB_CHECK_BUDGET_MONTHLY`) and no lookups when SerpAPI credits left would drop below 20 (`HUB_CHECK_CREDIT_RESERVE`). Each fare is only looked up once unless it gets $25 cheaper.
 
 ## Setup
 
@@ -100,7 +100,7 @@ Until the first run that writes `status.json`, the health section says "No statu
 | Per month | about 150 |
 | Hub lookups (capped, rare) | up to 36 a month |
 
-That leaves a cushion under the 250 free searches a month. Checking your credit balance and the account details is free. You get a push when fewer than 20 credits are left (once a month).
+That leaves a cushion under the 250 free searches a month. Checking your credit balance and the account details is free. You get a push when fewer than 20 credits are left (once per billing period). The watcher reads your plan's reset date from SerpAPI, so the low-credit warning and the hub-lookup budget reset when your credits do; if SerpAPI gives no date, they reset on the 1st of the month.
 
 ## Manual runs
 
