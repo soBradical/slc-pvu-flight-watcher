@@ -84,7 +84,21 @@ The hub scan itself runs once a week (`HUB_SCAN_DAYS`, Tuesday; set it to `""` t
    - `NTFY_TOPIC`: the topic name from step 3
 6. Go to the **Actions** tab, choose **Check SLC and PVU Flight Deals**, click **Run workflow**, and choose **Test notification** in the **What to run** list. Your phone should get "Flight watcher test" within seconds. This uses no credits.
 
-The workflow then runs on its own at 7:17 AM and 7:17 PM Mountain Standard Time (8:17 by the clock during daylight saving time). The schedule is written in UTC (`17 14,2 * * *`) because GitHub always reads it that way. GitHub can delay scheduled runs, sometimes by an hour or more, and occasionally skips one when it's busy. Scheduled runs only use the workflow file on the default branch (`main`).
+### Schedule (cron-job.org)
+
+GitHub's own scheduled runs were often hours late or skipped, so the workflow has no GitHub schedule. Instead, [cron-job.org](https://cron-job.org) (free) starts a **Normal scan** at **7:17 AM and 7:17 PM Mountain time** (it follows daylight saving time) through GitHub's API:
+
+1. **GitHub token:** Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token. Repository access: **Only select repositories**, this one. Permissions: **Actions: Read and write** (Metadata read-only is added automatically). The token can only start and view this repository's workflow runs.
+2. **cron-job.org job:** Create cronjob > **Import from cURL**, and paste this with your token in place of `YOUR_TOKEN` (change the repository path if yours differs):
+
+   ```
+   curl -X POST "https://api.github.com/repos/soBradical/slc-pvu-flight-watcher/actions/workflows/watch.yml/dispatches" -H "Authorization: Bearer YOUR_TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" -H "Content-Type: application/json" -d '{"ref":"main"}'
+   ```
+
+   Schedule: **Custom**, `17 7,19 * * *`, time zone America/Denver. Notifications: on when execution fails.
+3. **Test run:** cron-job.org should show **204**, and a run "Manually run by …" appears in Actions.
+
+If the token expires or is deleted, cron-job.org emails you and the dashboard's "Last run" turns amber, then red. Make a new token and paste it into the job's Authorization header.
 
 ## Dashboard
 
@@ -169,7 +183,7 @@ python deal_watcher.py --deal-check DFW 2027-01-30 2027-02-08  # up to 3 credits
 |---|---|
 | `deal_watcher.py` | The whole program: settings at the top, then the search, alert and lookup logic |
 | `CHANGELOG.md` | What changed and why, newest first. Add a line when you change a setting. |
-| `.github/workflows/watch.yml` | The twice-daily schedule and the manual-run options |
+| `.github/workflows/watch.yml` | The scan and the manual-run options (cron-job.org starts it twice a day) |
 | `.github/workflows/tests.yml` | Runs the tests when the code changes |
 | `tests/test_deal_watcher.py` | Offline tests |
 | `deals.db` | SQLite memory of past alerts, so you aren't alerted twice. Updated by the workflow after each run. |
@@ -204,7 +218,7 @@ A deal feed that is blocked or down only logs a warning. You get one error push 
 ## Troubleshooting
 
 - **No alerts:** Normal. Alerts only fire when a fare is under its ceiling. Open the latest `history/prices-*.csv` to see how close the best fares were.
-- **Scheduled run didn't happen:** GitHub sometimes delays or skips scheduled runs. Check that Actions is enabled (Settings > Actions) and that the workflow isn't shown as disabled in the Actions tab. GitHub turns off schedules in public repositories after 60 days with no commits, but the watcher's own commits keep it active.
+- **Scheduled run didn't happen:** open the job's history on cron-job.org. A 401 means the token expired or was deleted (make a new one); a 404 means the URL or the token's repository access is wrong. Also check that Actions is enabled (Settings > Actions).
 - **Red run in Actions:** Open the log. The error is also in your push notification.
 - **Test notification doesn't arrive:** Check that the `NTFY_TOPIC` secret exactly matches the topic your phone is subscribed to.
 - **Alerts repeat after a code change:** The format of the saved keys in `deals.db` changed. Delete `deals.db` for a clean start. The next run recreates it.
