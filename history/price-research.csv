@@ -1,0 +1,3 @@
+checked_at,departure,airport,start_date,end_date,cheapest,cheapest_from,cheapest_airline,cheapest_stops,lowest_price,price_level,typical_low,typical_high,history_days,history_min,history_median,history_max
+2026-11-29T18:58:53+00:00,"SLC,PVU",OGG,2027-03-02,2027-03-09,655,SLC,Alaska,1,655,typical,385,690,61,296,559,655
+2026-11-29T18:58:59+00:00,"SLC,PVU",LAS,2027-03-02,2027-03-09,38,SLC,Frontier,0,38,low,55,110,61,38,78,108
