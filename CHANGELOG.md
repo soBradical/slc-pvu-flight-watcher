@@ -7,11 +7,23 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
 ## 2026-11-28
 
 ### Added
-- **Departure airport and travel time on the dashboard.** Each SLC/PVU row shows the
-  route, e.g. "SLC - DFW · Mainland US", and flights that aren't nonstop show the total
-  time for the flight out, layovers included (e.g. "1 stop · 5h 24m total"). The
-  watcher now reads SLC or PVU from each fare's Google Flights link and saves it in a
-  new `departure_airport` column; older rows show "SLC/PVU". Alert titles use it too.
+- **Billing cycle from your SerpAPI account.** The low-credit warning, the
+  out-of-credits push and the 36-credit hub-lookup budget now reset when your SerpAPI
+  credits do (the plan's renewal date), not on the 1st of the month. The dashboard shows
+  your monthly allowance and reset date.
+- **Route and travel time on the dashboard.** Each row shows the route, e.g.
+  "SLC/PVU - DFW · Mainland US", and flights that aren't nonstop show the total time for
+  the flight out, layovers included (e.g. "1 stop · 5h 24m total"). Hawaii fares show
+  "SLC", since that search only leaves from Salt Lake. A new `departure_airport` column
+  in the price history records it.
+
+### Changed (evening)
+- **Flights only:** the everywhere, Hawaii and hub searches now ask for flights only
+  (`travel_mode=1`); by default they can include places reached by other ways of travel.
+- **Departure airport for the everywhere search** is shown as "SLC/PVU". The first
+  version tried to read SLC or PVU from each fare's link, but SerpAPI's documentation
+  shows those links cover the whole search, so it can't tell. A deal check that looks up
+  the exact flight is planned.
 - **Sorting on the dashboard's SLC/PVU table.** Click a column heading (Destination,
   Per person, ×4, Ceiling, Status, Trip) to sort; click it again to reverse. On a
   phone, where the headings are hidden, use the Sort by menu and its direction button.
@@ -44,7 +56,7 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
 ### Known issue
 - The everywhere search can't price a carry-on right now (see the fallback above), so
   its prices use fee estimates. Budget fares can again hide a cheaper fare on an
-  airline with a free carry-on until this clears.
+  airline with a free carry-on until this clears. Report it to SerpAPI support (support@serpapi.com).
 
 ## 2026-11-27
 
