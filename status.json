@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "last_run": "2026-11-29T02:16:23+00:00",
+ "last_run": "2026-11-29T10:28:22+00:00",
  "credits_left": 218,
  "plan": {
   "searches_per_month": 250,
@@ -9,13 +9,10 @@
  "out_of_credits": false,
  "searches": {
   "general": {
-   "status": "ok",
-   "results": 87,
-   "carry_on": "estimated"
+   "status": "failed"
   },
   "SLC-Hawaii": {
-   "status": "ok",
-   "results": 11
+   "status": "failed"
   },
   "Hub-Hawaii": {
    "status": "off-day"
@@ -29,7 +26,10 @@
    "status": "ok"
   }
  },
- "errors": [],
+ "errors": [
+  "SerpAPI 'general' call failed: Empty results for departure_id: \"SLC,PVU\".",
+  "SerpAPI 'SLC-Hawaii' call failed: Empty results for departure_id: \"SLC\" and arrival_area_id: \"/m/03gh4\"."
+ ],
  "carry_on_estimated_until": "2026-12-05",
  "hub_lookups_used": 0,
  "deal_checks_used": 0,
