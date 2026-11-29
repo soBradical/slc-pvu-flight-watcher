@@ -7,6 +7,12 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
 ## 2026-11-29
 
 ### Changed (afternoon)
+- **Morning run moved from 7:17 AM to 9:17 AM** Mountain time (cron-job.org `17 9,19 * * *`).
+  Airlines publish US fare changes on weekdays at about 8 AM, 11 AM, 2 PM and 6 PM Mountain
+  time and on weekends at 3 PM, so 7:17 AM saw almost the same fares as the night before.
+  9:17 AM comes after the first weekday batch, including Tuesday-morning sales, for the
+  Tuesday hub scan. 7:17 PM already follows the last weekday and the weekend batch. The
+  dashboard's "next scheduled" time follows.
 - **New price ceilings and groups**, set from Google's typical price range for one week
   (Mar 2–9, 2027, from SLC or PVU, Price research) plus the carry-on fee where the
   cheapest airline charges one: about the cheapest 20% of fares. Kayak's 12-month route
