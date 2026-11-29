@@ -26,6 +26,7 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
   flight out only; the flight back for those cheap fares was just as bad (16h 56m and
   18h 21m), which the deal check avoids by picking a sensible return.
 - The dashboard and alerts now say "5h 24m out" / "flight out" instead of "total".
+- Nonstop flights show their flight time too ("nonstop · 1h 37m out").
 - A Deal check on Dallas Jan 29–Feb 4 showed the 11-hour limit's extra $10 is entirely the
   shorter flight out (5h 24m instead of 26h 29m), so the limit can't be relied on to
   filter the flight back. The dashboard now says the flight back isn't known until a
