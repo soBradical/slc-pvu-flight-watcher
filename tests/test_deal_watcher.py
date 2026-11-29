@@ -393,40 +393,17 @@ class TestCarryOnFallback(InTempDir):
 
 
 # ---------------------------------------------------------------------------
-def tfs_link(*legs):
-    """A Google Flights link encoded the way Google does (field 13 = from, 14 = to)."""
-    import base64
-
-    def sub(field, payload):
-        return bytes([(field << 3) | 2, len(payload)]) + payload
-
-    def airport(code):
-        return b"\x08\x01\x12\x03" + code.encode()
-
-    body = b"\x08\x1c\x10\x02"
-    for date, frm, to in legs:
-        froms = b"".join(sub(13, airport(c)) for c in frm.split(","))
-        body += sub(3, sub(2, date.encode()) + froms + sub(14, airport(to)))
-    return "https://www.google.com/travel/flights?tfs=" + base64.urlsafe_b64encode(body).decode().rstrip("=") + "&hl=en"
-
-
 class TestDepartureAirport(InTempDir):
-    def test_reads_the_departure_airport_from_the_link(self):
+    def test_known_only_for_single_airport_searches(self):
         m = load()
-        allowed = ["SLC", "PVU"]
-        self.assertEqual(m.departure_airport({"link": tfs_link(("2027-01-30", "PVU", "DFW"), ("2027-02-08", "DFW", "PVU"))}, allowed), "PVU")
-        self.assertEqual(m.departure_airport({"link": tfs_link(("2027-01-30", "SLC", "DFW"))}, allowed), "SLC")
-        self.assertEqual(m.departure_airport({"link": tfs_link(("2027-01-30", "SLC,PVU", "DFW"))}, allowed), "", "both: can't tell")
-        self.assertEqual(m.departure_airport({"link": "https://www.google.com/travel/flights?q=x"}, allowed), "")
-        self.assertEqual(m.departure_airport({"link": "https://x/?tfs=%%%"}, allowed), "")
-        self.assertEqual(m.departure_airport({}, allowed), "")
-        self.assertEqual(m.departure_airport({"_departure": "SLC"}, allowed), "SLC")
+        self.assertEqual(m.departure_airport({"_departure": "SLC"}, ["SLC", "PVU"]), "SLC")
+        self.assertEqual(m.departure_airport({"link": "https://www.google.com/travel/explore?tfs=x"}, ["SLC", "PVU"]), "")
+        self.assertEqual(m.departure_airport({"_departure": "LAX"}, ["SLC", "PVU"]), "")
 
     def test_logged_and_used_in_alerts(self):
         pushes = []
         m = live_module(pushes)
         vegas = dest("Las Vegas", 90, "Allegiant", code="LAS")
-        vegas["link"] = tfs_link(("2027-03-01", "PVU", "LAS"), ("2027-03-08", "LAS", "PVU"))
         honolulu = dest("Honolulu", 300, code="HNL")
 
         def fake(dur, departure_id=None, arrival_area_id=None, bags=0):
@@ -436,14 +413,13 @@ class TestDepartureAirport(InTempDir):
 
         m.fetch_explore_deals = fake
         _, out = self.quiet(m.run)
-        self.assertIn("found for 1 of 1", out)
         titles = [t for t, _ in pushes]
-        self.assertTrue(any("PVU -> Las Vegas" in t for t in titles), titles)
+        self.assertTrue(any("SLC/PVU -> Las Vegas" in t for t in titles), titles)
         self.assertTrue(any("SLC -> Honolulu" in t for t in titles), titles)
         with open(glob.glob("history/prices-*.csv")[0], newline="") as fh:
             rows = list(csv.DictReader(fh))
         self.assertEqual({r["city"]: r["departure_airport"] for r in rows if r["scan"] == "direct"},
-                         {"Las Vegas": "PVU", "Honolulu": "SLC"})
+                         {"Las Vegas": "", "Honolulu": "SLC"})
 
     def test_old_history_files_get_the_new_column(self):
         m = load()
@@ -518,6 +494,33 @@ class TestErrorsAndCredits(InTempDir):
         self.assertEqual([t for t, _ in pushes].count("Flight watcher: SerpAPI credits low"), 1)
         self.assertNotIn("SECRETKEY123", out)
         self.assertNotIn("x@y.z", out)
+
+    def test_plan_details_set_the_billing_cycle(self):
+        pushes = []
+        dw = load(stub_network=False)
+        dw.DRY_RUN = False
+        dw.send_push = lambda title, body, url, **kw: pushes.append((title, body))
+        body = {"total_searches_left": 7, "searches_per_month": 250, "this_month_usage": 243,
+                "plan_renewal_date": "2026-12-14", "api_key": "SECRETKEY123", "account_email": "x@y.z"}
+        dw.urlopen = lambda req, timeout=0: FakeResp(json.dumps(body).encode())
+        conn = dw.init_db()
+        _, out = self.quiet(dw.check_quota, conn)
+        self.assertEqual(dw.PLAN, {"per_month": 250, "used": 243, "renews": "2026-12-14"})
+        self.assertEqual(dw.billing_cycle(), "until-2026-12-14")
+        self.assertEqual(dw.hub_budget_key(), "hub-credits|until-2026-12-14")
+        self.assertIn("resets 2026-12-14", out)
+        self.assertIn("until 2026-12-14", pushes[0][1])
+        self.assertNotIn("SECRETKEY123", out + pushes[0][1])
+        self.assertNotIn("x@y.z", out + pushes[0][1])
+        self.assertEqual(self.keys("quota-warning|"), ["quota-warning|until-2026-12-14"])
+
+    def test_without_a_renewal_date_the_calendar_month_is_used(self):
+        dw = load(stub_network=False)
+        body = {"total_searches_left": 100, "plan_renewal_date": None}
+        dw.urlopen = lambda req, timeout=0: FakeResp(json.dumps(body).encode())
+        self.quiet(dw.check_quota, dw.init_db())
+        self.assertIsNone(dw.PLAN["renews"])
+        self.assertEqual(dw.billing_cycle(), f"{datetime.now(timezone.utc):%Y-%m}")
 
     def test_out_of_credits_skips_searches_and_pushes_once(self):
         pushes, calls = [], []
@@ -870,6 +873,7 @@ class TestStatusFile(InTempDir):
         self.assertEqual(st["errors"], [])
         self.assertEqual(st["ceilings"]["West"], 110)
         self.assertEqual(st["family_size"], 4)
+        self.assertEqual(st["plan"], {"searches_per_month": None, "renews": None})
         self.assertEqual(len(st["history_files"]), 1)
         self.assertTrue(st["history_files"][0].startswith("history/prices-"))
         self.assertEqual(st["regions"]["direct|Boston|United States"], "Mainland US")
