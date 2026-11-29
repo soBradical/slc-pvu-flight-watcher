@@ -23,6 +23,9 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
   Deals for SLC/PVU with departure airports and usual prices. Deal check (up to 3
   credits) shows one trip in full: both directions, layovers, Google's typical price
   range and bag prices. Neither sends alerts or changes `deals.db`.
+- The first Deals test (SLC,PVU, one week, up to 1 stop) returned 0 deals. Deals test
+  now also takes an optional airport (e.g. `SLC`) to search from it with no other
+  filters, and prints the response's sections to show what came back.
 
 ### Changed (evening)
 - **Flights only:** the everywhere, Hawaii and hub searches now ask for flights only
