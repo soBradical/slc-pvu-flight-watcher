@@ -111,9 +111,11 @@ In **Actions > Check SLC and PVU Flight Deals > Run workflow**, pick one option 
 | Normal scan | The same scan as the schedule. Sends real alerts. | 3, or 2 if the hub scan already ran today |
 | Test notification | Sends one test push and stops | 0 |
 | Bags test | Shows how SerpAPI's `bags` option changes Explore prices and which airline becomes cheapest. Last run: Frontier +$64 to +$80, Breeze +$90, others +$0; the cheapest airline changed for 15 of 47 destinations. | 2 |
-| Hub check | Also fill in the hub box with an airport and dates, for example `LIH 2027-01-07 2027-01-13`. Prints the hubs and the cheapest workable hop. Sends no alerts. | 2 |
+| Hub check | Also fill in the airport and dates box, for example `LIH 2027-01-07 2027-01-13`. Prints the hubs and the cheapest workable hop. Sends no alerts. | 2 |
+| Deals test | Prints what Google Flights Deals returns for SLC/PVU: each deal's departure airport, price, usual price and discount, and how it compares to your ceiling. Sends no alerts. | 1 |
+| Deal check | Also fill in the airport and dates box, for example `DFW 2027-01-30 2027-02-08`. Prints that exact trip in full: outbound and return flights with airports, times and layovers, Google's typical price range, and the booking options with bag prices. Sends no alerts. | up to 3 |
 
-The hub box is ignored unless **Hub check** is chosen.
+The airport and dates box is ignored unless **Hub check** or **Deal check** is chosen.
 
 ## Tests
 
@@ -136,6 +138,8 @@ python deal_watcher.py --fixture f.json    # re-run from a saved file: no credit
 python deal_watcher.py --test-push         # send one test notification
 python deal_watcher.py --bags-test         # 2 credits
 python deal_watcher.py --hub-check LIH 2027-01-07 2027-01-13   # 2 credits
+python deal_watcher.py --deals-test        # 1 credit
+python deal_watcher.py --deal-check DFW 2027-01-30 2027-02-08  # up to 3 credits
 ```
 
 ## Files
