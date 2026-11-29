@@ -12,6 +12,19 @@ yourself, for example: `- Raised HAWAII_MAX from $360 to $400.`
   (Dallas showed 26h 29m, Houston 18h 44m) and whether a limit brings back a better fare.
 
 ### Changed
+- **Limit on the flight out: 11 hours** (`MAX_FLIGHT_HOURS`; 16 for Deals). The Duration
+  test and two deal checks showed that Explore's travel time is the flight out only,
+  layovers included, and that its cheapest fare often hides an overnight layover: Dallas
+  $123 with 21h 58m in Las Vegas (26h 29m) became $133 at 5h 24m; Houston $134 at 18h 44m
+  became $195 at 7h 26m; San Francisco $115 at 18h 15m became $255 at 4h 24m. The limit is
+  applied in the search, so Explore returns the cheapest fare that fits. It covers the
+  flight out only; the flight back for those cheap fares was just as bad (16h 56m and
+  18h 21m), which the deal check avoids by picking a sensible return.
+- The dashboard and alerts now say "5h 24m out" / "flight out" instead of "total".
+- A Deal check on Dallas Jan 29–Feb 4 showed the 11-hour limit's extra $10 is entirely the
+  shorter flight out (5h 24m instead of 26h 29m), so the limit can't be relied on to
+  filter the flight back. The dashboard now says the flight back isn't known until a
+  trip is checked, and that Google Flights may open on a slightly pricier "best" option.
 - **"Empty results" is a warning at first.** SerpAPI returned no results for both Explore
   searches on the 3:28 AM run (the same searches worked the evening before). That's
   usually a passing hiccup, so it now only logs a warning and keeps the run green; one
