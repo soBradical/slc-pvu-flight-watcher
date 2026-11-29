@@ -392,14 +392,14 @@ function regionOf(r, status) {
 
 // ---------- health ----------
 function nextRun() {
-  // cron-job.org starts a scan at 7:17 AM and 7:17 PM Utah time (it follows daylight time).
+  // cron-job.org starts a scan at 9:17 AM and 7:17 PM Utah time (it follows daylight time).
   const fmt = new Intl.DateTimeFormat("en-US", { timeZone: UTAH, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const t = new Date();
   t.setSeconds(0, 0);
   for (let i = 1; i <= 2 * 24 * 60; i++) {
     const c = new Date(t.getTime() + i * 60000);
     const hm = fmt.format(c);
-    if (hm === "07:17" || hm === "19:17") return c;
+    if (hm === "09:17" || hm === "19:17") return c;
   }
   return null;
 }
