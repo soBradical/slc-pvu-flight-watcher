@@ -8,6 +8,35 @@ Each day has at most one of each section, in this order: **Added**, **Changed**,
 date if it isn't there yet), for example under Changed:
 `- Raised HAWAII_MAX from $400 to $420.`
 
+## 2026-11-30
+
+### Changed
+- **One alert per destination.** Alerts were remembered by destination and dates, so
+  Pittsburgh alerted again at the same $249 when its dates moved from Jan 30 to Jan 23,
+  spending another deal check. Now a destination re-alerts only when its fare drops $25
+  below the last alert, whatever the dates. Alerts remembered the old way still count.
+- **Deal checks show the cheapest trip too.** For Kauai the search showed $399 and the
+  check reported $497, because the $399 trip has layovers of about 4 hours (3h 58m in LAX,
+  3h 55m in SEA) and the check picks trips without layovers over 3 hours. The alert and
+  dashboard now lead with the cheapest checked price and also show the shorter-layover
+  price. If even the cheapest checked price is more than $25 over the ceiling, no alert
+  is sent (it's checked again only after a $25 drop).
+- **Deals only adds what Explore missed.** Monday's first scheduled Deals search returned
+  30 US destinations, all also in the everywhere search and none with Google's usual
+  price. Deals can't price a carry-on, so its estimates replaced real prices on the
+  dashboard (Las Vegas showed $118 with an estimated bag instead of $102). The log and
+  `status.json` now show how many Deals results had a usual price and how many were new.
+- **Deal checks accept layovers up to 4 hours** (`DEAL_CHECK_MAX_LAYOVER_MIN` 180 → 240),
+  so trips like Kauai's $399 (3h 58m in LAX, 3h 55m in SEA) are looked up in full,
+  including the flight back. Longer layovers, like the 8 hours in Denver that cheap
+  Dallas fares hide, are still skipped.
+- **Western cities** like Santa Rosa, Monterey, Jackson, Twin Falls, Idaho Falls, Elko and
+  Grand Junction get the West ceiling ($135); they were getting Central US ($195).
+
+### Removed
+- **Utah destinations** (`UTAH_CITIES`: St. George, Cedar City, Moab and others) are
+  "Not watched", since you'd drive.
+
 ## 2026-11-29
 
 ### Added
