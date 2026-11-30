@@ -81,7 +81,7 @@ HUB_SCAN_DAYS = "Tue"         # LAX/SEA/SFO/PHX -> Hawaii scan (hub deals rarely
 DEALS_SCAN_DAYS = "Mon,Wed,Fri"  # Google Flights Deals search
 DEALS_DEPARTURE = "SLC"       # Deals finds nothing when given two airports, so it searches from SLC only
 DEAL_CHECK_BUDGET = 30        # SerpAPI credits per billing period for checking alerted fares (3 per deal)
-DEAL_CHECK_MAX_LAYOVER_MIN = 180  # A deal check prefers flights with no layover longer than this (or overnight)
+DEAL_CHECK_MAX_LAYOVER_MIN = 240  # A deal check prefers flights with no layover longer than this (or overnight)
 EXCEPTIONAL_DISCOUNT_PCT = 65 # A Deals fare this far below Google's usual price alerts even over its ceiling
 EMPTY_RESULTS_ALERT_RUNS = 3  # SerpAPI "Empty results" is usually a passing hiccup: only a warning until a
                               # search has come back empty this many runs in a row (about 1.5 days)
@@ -117,7 +117,22 @@ SHORT_HAUL_WEST_CITIES = {
     "Las Vegas", "Phoenix", "Denver", "Los Angeles", "San Diego",
     "Burbank", "Santa Ana", "Ontario", "Long Beach", "San Francisco",
     "Oakland", "San Jose", "Sacramento", "Seattle", "Portland",
-    "Boise", "Reno", "Spokane", "Palm Springs", "Tucson", "Albuquerque"
+    "Boise", "Reno", "Spokane", "Palm Springs", "Tucson", "Albuquerque",
+    # Smaller western airports (added Nov 30, 2026: they were getting the Central US ceiling)
+    "Santa Rosa", "Monterey", "Fresno", "Bakersfield", "Santa Barbara", "San Luis Obispo",
+    "Redding", "Arcata", "Mammoth Lakes", "Eugene", "Medford", "Redmond", "Bend", "Bellingham",
+    "Pasco", "Wenatchee", "Yakima", "Walla Walla", "Pullman", "Lewiston", "Idaho Falls",
+    "Twin Falls", "Pocatello", "Sun Valley", "Hailey", "Missoula", "Bozeman", "Kalispell",
+    "Helena", "Butte", "Great Falls", "Billings", "Jackson", "Cody", "Casper", "Sheridan",
+    "Rock Springs", "Laramie", "Cheyenne", "Elko", "Grand Junction", "Aspen", "Vail", "Eagle",
+    "Steamboat Springs", "Hayden", "Montrose", "Gunnison", "Durango", "Telluride",
+    "Colorado Springs", "Flagstaff", "Prescott", "Yuma", "Mesa", "Sedona", "Santa Fe",
+}
+
+# Utah destinations are close enough to drive, so they never alert ("Not watched").
+UTAH_CITIES = {
+    "Salt Lake City", "Provo", "Ogden", "Logan", "St. George", "Saint George", "Cedar City",
+    "Moab", "Vernal", "Canyonlands", "Kanab", "Bryce Canyon",
 }
 
 ALASKA_TERRITORY_CITIES = {
@@ -246,7 +261,10 @@ def get_region(city: str, country: str, is_hub_scan: bool = False) -> str:
 
 def is_watched(city: str, country: str) -> bool:
     """Whether this destination can alert. Everything in the US (and its territories)
-    can; abroad, only warm beaches when WARM_BEACHES_ONLY_ABROAD is on."""
+    can, except Utah (UTAH_CITIES: you'd drive); abroad, only warm beaches when
+    WARM_BEACHES_ONLY_ABROAD is on."""
+    if country in ("United States", "") and city in UTAH_CITIES:
+        return False
     if country == "United States" or country in US_TERRITORIES or not WARM_BEACHES_ONLY_ABROAD:
         return True
     if country == "Mexico":
@@ -1072,12 +1090,19 @@ def check_deal(conn: sqlite3.Connection, deal_key: str, airport_code: str, start
     result: dict = {"status": "partial", "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     try:
         spend_deal_credit(conn)
-        outbound = pick_option(flight_options(fetch_flights(base)), "departure_token")
+        options = flight_options(fetch_flights(base))
+        outbound = pick_option(options, "departure_token")
         if outbound is None:
             result["status"] = "no-flights"
             return result
         result["out"] = trip_summary(outbound)
         result["price"] = outbound["price"]
+        priced = [o for o in options if isinstance(o.get("price"), (int, float))]
+        cheapest = min(priced, key=lambda o: o["price"]) if priced else None
+        if cheapest is not None and cheapest["price"] < outbound["price"]:
+            # Google's round-trip price for its cheapest outbound, skipped because of a long
+            # or overnight layover (its return isn't looked up).
+            result["cheapest"] = {"price": cheapest["price"], "out": trip_summary(cheapest)}
         spend_deal_credit(conn)
         ret = pick_option(flight_options(fetch_flights({**base, "departure_token": outbound["departure_token"]})),
                           "booking_token")
@@ -1122,7 +1147,12 @@ def deal_check_lines(check: dict | None, ceiling: int, exceptional: bool) -> str
     """The alert lines for a deal check."""
     if not check or "out" not in check:
         return ""
-    lines = ["Out: " + describe_trip(check["out"])]
+    lines = []
+    cheap = check.get("cheapest")
+    if cheap and isinstance(check.get("price"), (int, float)):
+        lines.append(f"Cheapest: ${cheap['price']}, flight out {describe_trip(cheap['out'])}. "
+                     f"Without layovers over {DEAL_CHECK_MAX_LAYOVER_MIN / 60:g} hours: ${check['price']}:")
+    lines.append("Out: " + describe_trip(check["out"]))
     if check.get("back"):
         lines.append("Back: " + describe_trip(check["back"]))
     fares = [f for f in check.get("fares") or [] if f.get("price") is not None]
@@ -1316,12 +1346,16 @@ def process_destinations(
         if total_price > ceiling and not exceptional:
             continue
 
-        deal_key = f"{origin_label}|{city}|{start_date}|{end_date}"
-        check_key = f"hubcheck|{deal_key}"
+        # One alert per destination: a fare re-alerts only when it drops $25 below the last
+        # one, whatever its dates. Keys with dates (before Nov 30, 2026) still count.
+        deal_key = f"{origin_label}|{city}"
+        trip_key = f"{origin_label}|{city}|{start_date}|{end_date}"
+        check_key = f"hubcheck|{trip_key}"
         row = conn.execute(
-            "SELECT lowest_price FROM seen_deals WHERE deal_key = ?",
-            (deal_key,),
+            "SELECT MIN(lowest_price) FROM seen_deals WHERE deal_key = ? OR deal_key LIKE ?",
+            (deal_key, deal_key.replace("%", "") + "|%"),
         ).fetchone()
+        row = row if row is not None and row[0] is not None else None
         seen_prices = [row[0]] if row is not None else []
         if is_hub_scan:
             checked = conn.execute(
@@ -1354,10 +1388,19 @@ def process_destinations(
 
         check = None
         if not is_hub_scan:
-            check = check_deal(conn, deal_key, airport_code, start_date, end_date)
+            check = check_deal(conn, trip_key, airport_code, start_date, end_date)
         check_text = deal_check_lines(check, ceiling, exceptional)
-        rose = (check and isinstance(check.get("price"), (int, float)) and check["price"] > ceiling
-                and not exceptional)
+        checked_prices = [p for p in ((check or {}).get("price"), ((check or {}).get("cheapest") or {}).get("price"))
+                          if isinstance(p, (int, float))]
+        best_checked = min(checked_prices) if checked_prices else None
+        if best_checked is not None and best_checked > ceiling + RE_ALERT_DROP and not exceptional:
+            # The real trip costs well over the ceiling: no push. Remembered at the search
+            # price, so it's checked again only after a $25 drop.
+            print(f"  Alert skipped: {city} checked at ${best_checked}, over the ${ceiling} ceiling "
+                  f"(search showed ${effective_price}).")
+            remember_price(conn, deal_key, effective_price)
+            continue
+        rose = best_checked is not None and best_checked > ceiling and not exceptional
 
         flights_url = dest.get("link") or (
             "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD"
@@ -1410,7 +1453,7 @@ def process_destinations(
             price_label = f"${total_price}"
             total_line = f"Total: ${effective_price}{bag_label}"
             hub_note = ""
-        checked_price = check.get("price") if check and isinstance(check.get("price"), (int, float)) else None
+        checked_price = best_checked
         if checked_price is not None:
             # The check priced this exact trip with a carry-on, so it leads; the search price
             # (often with an estimated bag fee) is shown for comparison.
@@ -1820,6 +1863,7 @@ def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
         "hub_lookups_used": hub_credits_used(conn),
         "deal_checks_used": deal_credits_used(conn),
         "deal_check_budget": DEAL_CHECK_BUDGET,
+        "deal_check_max_layover_min": DEAL_CHECK_MAX_LAYOVER_MIN,
         "exceptional_discount_pct": EXCEPTIONAL_DISCOUNT_PCT,
         "deal_checks": recent_deal_checks(conn),
         "hub_lookup_budget": HUB_CHECK_BUDGET_MONTHLY,
@@ -1889,13 +1933,28 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
         elif DEALS_SCAN_DAYS:
             STATUS["searches"]["Deals"] = {"status": "off-day"}
         recorded[str(dur)] = {
-            "deals": deals_batch,
+            "deals": list(deals_batch),
             "general": general_batch,
             "hawaii": hawaii_batch,
             "hub_hawaii": hub_hawaii_batch,
             "bags": SEARCH_BAGS if fixture is None else int(bags_included),
             "general_bags": int(general_bags),
         }
+        if deals_batch:
+            covered = {d.get("name") for d in general_batch + hawaii_batch} | {
+                (d.get("destination_airport") or {}).get("code") for d in general_batch + hawaii_batch}
+            covered.discard(None)
+            covered.discard("")
+            with_usual = sum(1 for d in deals_batch if d.get("_usual"))
+            new = [d for d in deals_batch
+                   if d.get("name") not in covered and (d.get("destination_airport") or {}).get("code") not in covered]
+            abroad = sorted({d.get("country") for d in new if d.get("country") not in ("", "United States")})
+            print(f"Deals: {len(deals_batch)} results, {with_usual} with Google's usual price; "
+                  f"{len(new)} not in the Explore searches"
+                  + (f" (abroad: {', '.join(abroad)})" if abroad else "") + ".")
+            if "Deals" in STATUS["searches"]:
+                STATUS["searches"]["Deals"].update({"new": len(new), "with_usual": with_usual})
+            deals_batch = new
         print(
             f"Explore scan (duration={dur}) returned "
             f"{len(general_batch)} general + {len(hawaii_batch)} SLC-Hawaii + "
