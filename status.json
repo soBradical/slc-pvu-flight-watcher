@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-11-29T18:30:21+00:00",
- "credits_left": 205,
+ "last_run": "2026-11-30T02:18:26+00:00",
+ "credits_left": 172,
  "plan": {
   "searches_per_month": 250,
   "renews": "2026-12-27"
@@ -10,8 +10,7 @@
  "searches": {
   "general": {
    "status": "ok",
-   "results": 87,
-   "carry_on": "estimated"
+   "results": 87
   },
   "SLC-Hawaii": {
    "status": "ok",
@@ -30,21 +29,244 @@
   }
  },
  "errors": [],
- "carry_on_estimated_until": "2026-12-05",
+ "carry_on_estimated_until": null,
  "hub_lookups_used": 0,
- "deal_checks_used": 0,
+ "deal_checks_used": 14,
  "deal_check_budget": 30,
  "exceptional_discount_pct": 65,
- "deal_checks": {},
+ "deal_checks": {
+  "SLC/PVU|Phoenix|2027-01-23|2027-01-30": {
+   "status": "ok",
+   "checked_at": "2026-11-30T02:18:15+00:00",
+   "out": {
+    "from": "SLC",
+    "to": "PHX",
+    "depart": "2027-01-23 13:20",
+    "arrive": "2027-01-23 15:08",
+    "airline": "Frontier",
+    "layovers": [],
+    "total_min": 108
+   },
+   "price": 130,
+   "back": {
+    "from": "PHX",
+    "to": "SLC",
+    "depart": "2027-01-30 07:50",
+    "arrive": "2027-01-30 09:33",
+    "airline": "Frontier",
+    "layovers": [],
+    "total_min": 103
+   },
+   "fares": [
+    {
+     "seller": "Frontier",
+     "title": "Basic Fare",
+     "price": 66,
+     "bags": []
+    },
+    {
+     "seller": "Frontier",
+     "title": "Economy Bundle",
+     "price": 130,
+     "bags": [
+      "1 free carry-on"
+     ]
+    },
+    {
+     "seller": "FlightHub",
+     "title": "",
+     "price": 66,
+     "bags": []
+    }
+   ]
+  },
+  "SLC/PVU|Detroit|2027-01-30|2027-02-06": {
+   "status": "ok",
+   "checked_at": "2026-11-30T02:18:07+00:00",
+   "out": {
+    "from": "SLC",
+    "to": "DTW",
+    "depart": "2027-01-30 07:03",
+    "arrive": "2027-01-30 15:57",
+    "airline": "American",
+    "layovers": [
+     [
+      "DFW",
+      79
+     ]
+    ],
+    "total_min": 414
+   },
+   "price": 257,
+   "back": {
+    "from": "DTW",
+    "to": "SLC",
+    "depart": "2027-02-06 07:30",
+    "arrive": "2027-02-06 14:24",
+    "airline": "American",
+    "layovers": [
+     [
+      "PHX",
+      140
+     ]
+    ],
+    "total_min": 534
+   },
+   "fares": [],
+   "bags_note": "carry-on included on every fare"
+  },
+  "SLC/PVU|Atlanta|2027-01-23|2027-01-30": {
+   "status": "ok",
+   "checked_at": "2026-11-30T02:17:57+00:00",
+   "out": {
+    "from": "SLC",
+    "to": "ATL",
+    "depart": "2027-01-23 06:00",
+    "arrive": "2027-01-23 14:17",
+    "airline": "American",
+    "layovers": [
+     [
+      "DFW",
+      75
+     ]
+    ],
+    "total_min": 377
+   },
+   "price": 257,
+   "back": {
+    "from": "ATL",
+    "to": "SLC",
+    "depart": "2027-01-30 06:00",
+    "arrive": "2027-01-30 10:38",
+    "airline": "American",
+    "layovers": [
+     [
+      "DFW",
+      55
+     ]
+    ],
+    "total_min": 398
+   },
+   "fares": [],
+   "bags_note": "carry-on included on every fare"
+  },
+  "SLC/PVU|Pittsburgh|2027-01-30|2027-02-06": {
+   "status": "ok",
+   "checked_at": "2026-11-30T02:17:45+00:00",
+   "out": {
+    "from": "SLC",
+    "to": "PIT",
+    "depart": "2027-01-30 10:45",
+    "arrive": "2027-01-30 16:31",
+    "airline": "Delta",
+    "layovers": [],
+    "total_min": 226
+   },
+   "price": 249,
+   "back": {
+    "from": "PIT",
+    "to": "SLC",
+    "depart": "2027-02-06 17:21",
+    "arrive": "2027-02-06 19:56",
+    "airline": "Delta",
+    "layovers": [],
+    "total_min": 275
+   },
+   "fares": [],
+   "bags_note": "carry-on included on every fare"
+  },
+  "SLC/PVU|Philadelphia|2027-01-23|2027-01-30": {
+   "status": "ok",
+   "checked_at": "2026-11-30T02:17:36+00:00",
+   "out": {
+    "from": "SLC",
+    "to": "PHL",
+    "depart": "2027-01-23 11:25",
+    "arrive": "2027-01-23 17:40",
+    "airline": "Delta",
+    "layovers": [],
+    "total_min": 255
+   },
+   "price": 249,
+   "back": {
+    "from": "PHL",
+    "to": "SLC",
+    "depart": "2027-01-30 07:00",
+    "arrive": "2027-01-30 10:13",
+    "airline": "Delta",
+    "layovers": [],
+    "total_min": 313
+   },
+   "fares": [],
+   "bags_note": "carry-on included on every fare"
+  },
+  "SLC/PVU|Las Vegas|2027-01-30|2027-02-06": {
+   "status": "ok",
+   "checked_at": "2026-11-30T02:17:18+00:00",
+   "out": {
+    "from": "SLC",
+    "to": "LAS",
+    "depart": "2027-01-30 15:33",
+    "arrive": "2027-01-30 16:10",
+    "airline": "Frontier",
+    "layovers": [],
+    "total_min": 97
+   },
+   "price": 102,
+   "back": {
+    "from": "LAS",
+    "to": "SLC",
+    "depart": "2027-02-06 12:12",
+    "arrive": "2027-02-06 14:48",
+    "airline": "Frontier",
+    "layovers": [],
+    "total_min": 96
+   },
+   "fares": [
+    {
+     "seller": "Frontier",
+     "title": "Basic Fare",
+     "price": 38,
+     "bags": []
+    },
+    {
+     "seller": "Frontier",
+     "title": "Economy Bundle",
+     "price": 102,
+     "bags": [
+      "1 free carry-on"
+     ]
+    },
+    {
+     "seller": "eDreams",
+     "title": "",
+     "price": 34,
+     "bags": []
+    },
+    {
+     "seller": "Expedia",
+     "title": "",
+     "price": 38,
+     "bags": [
+      "No carry-on bags",
+      "No checked bags"
+     ]
+    }
+   ]
+  }
+ },
  "hub_lookup_budget": 36,
  "family_size": 4,
  "ceilings": {
   "Hub to Hawaii": 300,
-  "Hawaii": 360,
-  "Alaska & territories": 340,
-  "Florida & Gulf": 230,
-  "West": 110,
-  "Mainland US": 195,
+  "Hawaii": 400,
+  "Alaska & territories": 430,
+  "Florida & Gulf": 290,
+  "West": 135,
+  "Central US": 195,
+  "Eastern US": 270,
+  "Mexico beaches": 400,
+  "Caribbean & Central America": 500,
   "Near international": 340,
   "Europe & South America": 580,
   "Long haul": 750
@@ -59,51 +281,51 @@
   "direct|Denver|United States": "West",
   "direct|San Diego|United States": "West",
   "direct|San Francisco|United States": "West",
-  "direct|Boston|United States": "Mainland US",
-  "direct|New York|United States": "Mainland US",
+  "direct|Boston|United States": "Eastern US",
+  "direct|New York|United States": "Eastern US",
   "direct|Portland|United States": "West",
-  "direct|New Orleans|United States": "Mainland US",
-  "direct|Chicago|United States": "Mainland US",
-  "direct|Atlanta|United States": "Mainland US",
-  "direct|Washington, D.C.|United States": "Mainland US",
+  "direct|New Orleans|United States": "Central US",
+  "direct|Chicago|United States": "Eastern US",
+  "direct|Atlanta|United States": "Eastern US",
+  "direct|Washington, D.C.|United States": "Eastern US",
   "direct|Miami|United States": "Florida & Gulf",
   "direct|Orlando|United States": "Florida & Gulf",
-  "direct|Philadelphia|United States": "Mainland US",
+  "direct|Philadelphia|United States": "Eastern US",
   "direct|Toronto|Canada": "Not watched",
-  "direct|Austin|United States": "Mainland US",
-  "direct|Nashville|United States": "Mainland US",
+  "direct|Austin|United States": "Central US",
+  "direct|Nashville|United States": "Eastern US",
   "direct|Montreal|Canada": "Not watched",
-  "direct|Houston|United States": "Mainland US",
-  "direct|Charleston|United States": "Mainland US",
-  "direct|Dallas|United States": "Mainland US",
-  "direct|San Antonio|United States": "Mainland US",
+  "direct|Houston|United States": "Central US",
+  "direct|Charleston|United States": "Eastern US",
+  "direct|Dallas|United States": "Central US",
+  "direct|San Antonio|United States": "Central US",
   "direct|Phoenix|United States": "West",
   "direct|Québec City|Canada": "Not watched",
   "direct|Tampa|United States": "Florida & Gulf",
-  "direct|Savannah|United States": "Mainland US",
+  "direct|Savannah|United States": "Eastern US",
   "direct|Fort Lauderdale|United States": "Florida & Gulf",
-  "direct|Asheville|United States": "Mainland US",
-  "direct|St. Louis|United States": "Mainland US",
+  "direct|Asheville|United States": "Eastern US",
+  "direct|St. Louis|United States": "Central US",
   "direct|Ottawa|Canada": "Not watched",
   "direct|Key West|United States": "Florida & Gulf",
-  "direct|Santa Barbara|United States": "Mainland US",
-  "direct|Baltimore|United States": "Mainland US",
-  "direct|Pittsburgh|United States": "Mainland US",
-  "direct|Detroit|United States": "Mainland US",
-  "direct|Minneapolis|United States": "Mainland US",
-  "direct|Santa Fe|United States": "Mainland US",
-  "direct|Charlotte|United States": "Mainland US",
+  "direct|Santa Barbara|United States": "Central US",
+  "direct|Baltimore|United States": "Eastern US",
+  "direct|Pittsburgh|United States": "Eastern US",
+  "direct|Detroit|United States": "Eastern US",
+  "direct|Minneapolis|United States": "Central US",
+  "direct|Santa Fe|United States": "Central US",
+  "direct|Charlotte|United States": "Eastern US",
   "direct|Victoria|Canada": "Not watched",
   "direct|Albuquerque|United States": "West",
   "direct|Destin|United States": "Florida & Gulf",
-  "direct|El Paso|United States": "Mainland US",
-  "direct|Des Moines|United States": "Mainland US",
-  "direct|Bozeman|United States": "Mainland US",
-  "direct|Mazatlán|Mexico": "Near international",
+  "direct|El Paso|United States": "Central US",
+  "direct|Des Moines|United States": "Central US",
+  "direct|Bozeman|United States": "Central US",
+  "direct|Mazatlán|Mexico": "Mexico beaches",
   "direct|Monterrey|Mexico": "Not watched",
-  "direct|San José del Cabo|Mexico": "Near international",
-  "direct|Loreto|Mexico": "Near international",
-  "direct|Bismarck|United States": "Mainland US",
+  "direct|San José del Cabo|Mexico": "Mexico beaches",
+  "direct|Loreto|Mexico": "Mexico beaches",
+  "direct|Bismarck|United States": "Central US",
   "direct|Honolulu|United States": "Hawaii",
   "direct|Kauai|United States": "Hawaii",
   "direct|Kailua-Kona|United States": "Hawaii",
@@ -123,7 +345,7 @@
   "hub|Kapalua|United States": "Hub to Hawaii",
   "hub|Ho'olehua|United States": "Hub to Hawaii",
   "direct|Palm Springs|United States": "West",
-  "direct|Jackson|United States": "Mainland US",
-  "direct|Rapid City|United States": "Mainland US"
+  "direct|Jackson|United States": "Central US",
+  "direct|Rapid City|United States": "Central US"
  }
 }
