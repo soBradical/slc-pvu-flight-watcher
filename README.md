@@ -46,13 +46,13 @@ Edit these at the top of `deal_watcher.py`. They are round-trip dollars per pers
 | `EUROPE_SA_MAX` | $580 | Europe and South America |
 | `LONG_HAUL_PACIFIC_MAX` | $750 | Asia, Oceania, Middle East, Africa |
 | `HUB_HAWAII_TOTAL_MAX` | $300 | Hub fare plus the hop from SLC (see below) |
-| `RE_ALERT_DROP` | $25 | A known fare re-alerts only if it drops by this much |
+| `RE_ALERT_DROP` | $25 | A destination re-alerts only if its fare drops this much below the last alert, whatever the dates. A deal check that finds the trip more than this over the ceiling sends no alert |
 
 The ceilings were set on Nov 29, 2026 from Google's typical price range for each group's main routes (the Price research run, saved in `history/price-research.csv`) plus the carry-on fee, so a fare under its ceiling is about the cheapest 20% for that route. Review them against `history/prices-*.csv` once a few weeks of data exist.
 
 ## Deal check
 
-Before an SLC/PVU alert goes out, the watcher looks up that exact trip with a carry-on: the outbound flights, the return flights and, for airlines that charge for a carry-on (Frontier, Allegiant, Breeze, United), the booking options. That's 2 credits, or 3 with booking options. It prefers flights with no layover over 3 hours (`DEAL_CHECK_MAX_LAYOVER_MIN`) and none overnight. The alert then shows:
+Before an SLC/PVU alert goes out, the watcher looks up that exact trip with a carry-on: the outbound flights, the return flights and, for airlines that charge for a carry-on (Frontier, Allegiant, Breeze, United), the booking options. That's 2 credits, or 3 with booking options. It prefers flights with no layover over 4 hours (`DEAL_CHECK_MAX_LAYOVER_MIN`, raised from 3 on Nov 30 so trips like Kauai's $399 with two 3h 55m layovers count) and none overnight. When the cheapest trip has a longer layover, the alert shows both prices. The alert then shows:
 
 - the checked price with a carry-on in the title and the family-of-4 line, with the search price for comparison ("up from $X" if it has risen above the ceiling),
 - whether it leaves from SLC or PVU,
@@ -211,6 +211,8 @@ A deal feed that is blocked or down only logs a warning. You get one error push 
 - If the everywhere search can't price a carry-on (SerpAPI has returned "Empty results" for it), the watcher repeats it without one and adds estimated fees from `CARRY_ON_FEES_RT` and `UNITED_NA_CARRY_ON_RT`. It tries carry-on pricing again after `CARRY_ON_RETRY_DAYS` (7). Alerts say "est. bag fee", and the dashboard marks those prices with *. Current estimates (round trip, checked November 2026): Frontier $80, Breeze $90, Allegiant $90, United Basic Economy $45. Spirit stopped flying in 2026, and JetBlue includes a carry-on on all fares.
 - In `history/prices-*.csv`, rows saved before this change list the base fare plus a `bag_fee`; newer rows list the carry-on price with `bag_fee` 0. `total_price` is comparable in both.
 - Searches cover one-week trips only (6 to 8 days), up to one stop.
+- Utah destinations (`UTAH_CITIES`, e.g. St. George, Cedar City, Moab) never alert, since you would drive.
+- The Deals search only adds destinations the Explore searches didn't return; its log line says how many came with Google's usual price and which were abroad.
 - Travel times from the searches are for the **flight out** only, layovers included (checked against the actual flights). The flight back can be much longer; it's only known for trips the deal check has looked up.
 - Hub lookups don't check the return timing.
 - Fares for 4 people may not all be available at the single-seat price.
