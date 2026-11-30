@@ -177,7 +177,8 @@ class TestCeilingsAndFees(unittest.TestCase):
             ("Anchorage", "United States", 340), ("Las Vegas", "United States", 110),
             ("Boston", "United States", 270), ("Paris", "France", 580),
             ("Cancun", "Mexico", 400), ("Tokyo", "Japan", 750),
-            ("Dallas", "United States", 195), ("Jackson", "United States", 195),
+            ("Dallas", "United States", 195), ("Jackson", "United States", 110),
+            ("Santa Rosa", "United States", 110), ("Twin Falls", "United States", 110),
             ("Atlanta", "United States", 270), ("Chicago", "United States", 270),
             ("Washington, D.C.", "United States", 270), ("Monterrey", "Mexico", 340),
             ("Toronto", "Canada", 340), ("Nassau", "Bahamas", 500),
@@ -186,6 +187,11 @@ class TestCeilingsAndFees(unittest.TestCase):
         for city, country, want in cases:
             with self.subTest(city=city, country=country):
                 self.assertEqual(self.m.get_threshold(city, country), want)
+
+    def test_utah_is_not_watched(self):
+        for city in ("St. George", "Cedar City", "Moab"):
+            self.assertFalse(self.m.is_watched(city, "United States"), city)
+        self.assertTrue(self.m.is_watched("Las Vegas", "United States"))
 
     def test_region_names(self):
         region = self.m.get_region
@@ -560,6 +566,21 @@ class TestDealsSearch(InTempDir):
         self.assertTrue(any("'Deals' call failed" in e for e in m.ERRORS))
         self.assertEqual(self.keys("deals-scan|"), [])
 
+    def test_only_adds_what_explore_missed(self):
+        m = self.env([deal("Pittsburgh", 249, code="PIT"), deal("Saint Croix", 299, "U.S. Virgin Islands", code="STX"),
+                      deal("Lihue", 380, code="LIH")])
+        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: (
+            [dest("Pittsburgh", 300, code="PIT")] if arrival_area_id is None else [dest("Kauai", 500, code="LIH")])
+        _, out = self.quiet(m.run)
+        self.assertIn("Deals: 3 results, 0 with Google's usual price; 1 not in the Explore searches "
+                      "(abroad: U.S. Virgin Islands).", out)
+        self.assertEqual([t.split(" -> ")[1] for t, _ in self.pushes], ["Saint Croix (STX)"])
+        with open("history/" + os.listdir("history")[0]) as fh:
+            sources = [(r["city"], r["source"]) for r in csv.DictReader(fh)]
+        self.assertNotIn(("Pittsburgh", "deals"), sources)
+        with open("status.json") as fh:
+            self.assertEqual(json.load(fh)["searches"]["Deals"], {"status": "ok", "results": 3, "new": 1, "with_usual": 0})
+
     def test_turned_off(self):
         m = self.env([deal("Saint Croix", 299, "U.S. Virgin Islands", code="STX")])
         m.DEALS_SCAN_DAYS = ""
@@ -619,9 +640,15 @@ class TestDealCheckOnAlerts(InTempDir):
         self.assertEqual(len(self.calls), 2, "American includes a carry-on: no booking-options search")
         self.assertEqual(self.calls[1]["departure_token"], "D2", "skips the 8-hour layover")
         title, body = self.pushes[0]
-        self.assertIn("$262 RT/person: PVU -> Dallas (DFW) (up from $150)", title)
-        self.assertIn("Checked: $262 with a carry-on (over your $195 ceiling); search showed $150 w/ carry-on", body)
-        self.assertIn("Family of 4: ~$1048", body)
+        # The cheapest outbound ($210, 8 hours in Denver) leads; the sensible trip is $262.
+        self.assertIn("$210 RT/person: PVU -> Dallas (DFW) (up from $150)", title)
+        self.assertIn("Checked: $210 with a carry-on (over your $195 ceiling); search showed $150 w/ carry-on", body)
+        self.assertIn("Cheapest: $210, flight out SLC 12:05 PM -> DFW 12:34 AM, 1 stop (8h 00m in DEN), 11h 29m "
+                      "(Frontier). Without layovers over 4 hours: $262:", body)
+        self.assertTrue(m.sensible({"layovers": [{"duration": 238}, {"duration": 235}]}), "Kauai's 3h 58m and 3h 55m")
+        self.assertFalse(m.sensible({"layovers": [{"duration": 241}]}))
+        self.assertFalse(m.sensible({"layovers": [{"duration": 90, "overnight": True}]}))
+        self.assertIn("Family of 4: ~$840", body)
         self.assertIn("Out: PVU 7:00 AM -> DFW 10:58 AM, nonstop, 2h 58m (American)", body)
         self.assertIn("Back: DFW 3:00 PM -> PVU 4:55 PM, nonstop, 2h 55m (American)", body)
         self.assertIn("Bags: carry-on included on every fare", body)
@@ -630,7 +657,44 @@ class TestDealCheckOnAlerts(InTempDir):
             st = json.load(fh)
         chk = st["deal_checks"]["SLC/PVU|Dallas|2027-01-30|2027-02-08"]
         self.assertEqual((chk["status"], chk["price"], chk["out"]["from"]), ("ok", 262, "PVU"))
+        self.assertEqual(chk["cheapest"]["price"], 210)
         self.assertEqual(st["deal_checks_used"], 2)
+
+    def test_no_alert_when_the_checked_trip_is_well_over(self):
+        global OUTBOUND
+        saved = OUTBOUND
+        OUTBOUND = {"best_flights": [saved["best_flights"][1]]}  # only the $239 nonstop; return $262
+        try:
+            m = self.env(price=150)
+            _, out = self.quiet(m.run)
+            self.assertEqual(self.pushes, [], "$262 is more than $25 over the $195 ceiling")
+            self.assertIn("Alert skipped: Dallas checked at $262, over the $195 ceiling (search showed $150).", out)
+            calls = len(self.calls)
+            self.quiet(m.run)
+            self.assertEqual((len(self.calls), self.pushes), (calls, []), "not checked again at the same price")
+        finally:
+            OUTBOUND = saved
+
+    def test_one_alert_per_destination_whatever_the_dates(self):
+        m = self.env(price=150)
+        m.ALLOW_LOOKUPS = False
+        conn = m.init_db()
+        # An alert remembered the old way, with its dates.
+        conn.execute("INSERT INTO seen_deals VALUES ('SLC/PVU|Dallas|2027-01-23|2027-01-30', 150, 'x')")
+        conn.commit()
+        conn.close()
+        self.quiet(m.run)
+        self.assertEqual(self.pushes, [], "same price, other dates: no new alert")
+        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: (
+            [dest("Dallas", 125, "Frontier", code="DFW", start="2027-02-06", end="2027-02-13")]
+            if arrival_area_id is None else [])
+        self.quiet(m.run)
+        self.assertEqual(len(self.pushes), 1, "a $25 drop alerts")
+        self.assertIn("(down from $150)", self.pushes[0][0])
+        conn = sqlite3.connect("deals.db")
+        self.assertEqual(conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = 'SLC/PVU|Dallas'").fetchone(), (125,))
+        self.quiet(m.run)
+        self.assertEqual(len(self.pushes), 1)
 
     def test_budget_airline_gets_booking_options(self):
         global RETURNS
