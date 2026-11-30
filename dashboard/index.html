@@ -526,10 +526,17 @@ function legText(t) {
   const total = fmtDuration(t.total_min);
   return `${t.from} ${clock(t.depart)} → ${t.to} ${clock(t.arrive)} · ${stops}${total ? ` · ${total}` : ""}`;
 }
-function checkLines(c) {
+function checkLines(c, status) {
   if (!c || !c.out) return [];
-  const lines = [el("div", { class: "small", text: `Checked ${c.price != null ? money(c.price) : ""} with a carry-on (${fmtDay(c.checked_at.slice(0, 10))}):` }),
-                 el("div", { class: "small", text: `Out: ${legText(c.out)}` })];
+  const lines = [];
+  if (c.cheapest && c.price != null) {
+    // The cheapest outbound had a long or overnight layover; the trip below avoids it.
+    lines.push(el("div", { class: "small", text: `Cheapest ${money(c.cheapest.price)} with a carry-on, flight out ${legText(c.cheapest.out)} (${fmtDay(c.checked_at.slice(0, 10))}).` }));
+    lines.push(el("div", { class: "small", text: `Without layovers over ${(status?.deal_check_max_layover_min ?? 240) / 60} hours: ${money(c.price)}:` }));
+  } else {
+    lines.push(el("div", { class: "small", text: `Checked ${c.price != null ? money(c.price) : ""} with a carry-on (${fmtDay(c.checked_at.slice(0, 10))}):` }));
+  }
+  lines.push(el("div", { class: "small", text: `Out: ${legText(c.out)}` }));
   if (c.back) lines.push(el("div", { class: "small", text: `Back: ${legText(c.back)}` }));
   if (c.bags_note) lines.push(el("div", { class: "small", text: `Bags: ${c.bags_note}` }));
   const fares = (c.fares || []).filter(f => f.price != null);
@@ -604,7 +611,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
       el("td", { "data-k": "status" }, statusCell(r, status)),
       el("td", { "data-k": "trip" }, el("div", { text: fmtTrip(r.start_date, r.end_date) }),
         el("div", { class: "small", text: tripDetail(r) }),
-        ...checkLines(checkFor(r, status))),
+        ...checkLines(checkFor(r, status), status)),
       el("td", { "data-k": "link" }, el("a", { href: flightsLink(r), target: "_blank", rel: "noopener noreferrer", text: "Search" })));
     body.append(tr);
   }
