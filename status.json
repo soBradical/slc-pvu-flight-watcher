@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-01T16:17:27+00:00",
- "credits_left": 158,
+ "last_run": "2026-12-02T02:17:20+00:00",
+ "credits_left": 156,
  "plan": {
   "searches_per_month": 250,
   "renews": "2026-12-27"
@@ -17,8 +17,7 @@
    "results": 11
   },
   "Hub-Hawaii": {
-   "status": "ok",
-   "results": 11
+   "status": "skipped"
   },
   "Deals": {
    "status": "off-day"
