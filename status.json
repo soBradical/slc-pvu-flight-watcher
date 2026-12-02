@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-02T02:17:20+00:00",
- "credits_left": 156,
+ "last_run": "2026-12-02T16:17:20+00:00",
+ "credits_left": 153,
  "plan": {
   "searches_per_month": 250,
   "renews": "2026-12-27"
@@ -17,10 +17,13 @@
    "results": 11
   },
   "Hub-Hawaii": {
-   "status": "skipped"
+   "status": "off-day"
   },
   "Deals": {
-   "status": "off-day"
+   "status": "ok",
+   "results": 30,
+   "new": 10,
+   "with_usual": 0
   }
  },
  "feeds": {
@@ -445,6 +448,10 @@
   "direct|Long Beach|United States": "West",
   "direct|Milwaukee|United States": "Eastern US",
   "direct|St. George|United States": "Not watched",
-  "direct|Idaho Falls|United States": "West"
+  "direct|Idaho Falls|United States": "West",
+  "direct|Oakland|United States": "West",
+  "direct|Santa Ana|United States": "West",
+  "direct|Cincinnati|United States": "Eastern US",
+  "direct|Fresno|United States": "West"
  }
 }
