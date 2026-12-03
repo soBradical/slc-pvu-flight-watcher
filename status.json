@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-03T02:17:31+00:00",
- "credits_left": 149,
+ "last_run": "2026-12-03T16:17:38+00:00",
+ "credits_left": 147,
  "plan": {
   "searches_per_month": 250,
   "renews": "2026-12-27"
@@ -20,7 +20,7 @@
    "status": "off-day"
   },
   "Deals": {
-   "status": "skipped"
+   "status": "off-day"
   }
  },
  "feeds": {
