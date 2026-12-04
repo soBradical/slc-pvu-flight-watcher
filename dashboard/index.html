@@ -248,12 +248,6 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
     <div class="card table-wrap" id="direct"></div>
   </section>
 
-  <section aria-labelledby="h-hub">
-    <h2 id="h-hub">Hub fares to Hawaii</h2>
-    <p class="sub">From LAX, SEA, SFO or PHX, plus an estimated SLC/PVU hop. The watcher looks up the real hop only when the total could beat the hub ceiling.</p>
-    <div class="card table-wrap" id="hub"></div>
-  </section>
-
   <section aria-labelledby="h-regions">
     <h2 id="h-regions">Cheapest fare per day, by region</h2>
     <p class="sub">Each panel has its own price scale. The green line is the region's ceiling; anything in the shaded band below it would alert. * marks a price that includes an estimate.</p>
@@ -440,10 +434,10 @@ function renderHealth(status) {
     meter,
     el("div", { class: "detail" }, badge(credKind, status.out_of_credits ? "Searches paused" :
       { good: "Plenty", warning: "Getting low", critical: "Low", neutral: "Not checked" }[credKind]),
-      ` · of ${perMonth} a month${renews ? ` · resets ${fmtDay(renews)}` : ""} · about ${Math.round(Math.max(left ?? 0, 0) / 6)} days at 6 a day`)));
+      ` · of ${perMonth} a month${renews ? ` · resets ${fmtDay(renews)}` : ""} · about ${Math.round(Math.max(left ?? 0, 0) / 4.5)} days at 4–5 a day`)));
 
   const searches = el("ul", { class: "checks" });
-  const names = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Hub-Hawaii": "Hubs to Hawaii", "Deals": "Deals from SLC" };
+  const names = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Deals": "Deals from SLC" };
   const s = status.searches || {};
   if (status.out_of_credits) searches.append(el("li", {}, "All searches", badge("critical", "Paused")));
   for (const [k, label] of Object.entries(names)) {
@@ -466,10 +460,8 @@ function renderHealth(status) {
       : badge(f.runs_in_a_row >= 6 ? "critical" : "warning", `Failing · ${f.runs_in_a_row} run${f.runs_in_a_row === 1 ? "" : "s"}`)));
   }
   if (!feeds.children.length) feeds.append(el("li", {}, "No feeds checked"));
-  const used = status.hub_lookups_used ?? 0, budget = status.hub_lookup_budget ?? 36;
   box.append(el("div", { class: "card tile" },
-    el("div", { class: "label", text: "Deal feed and hub lookups" }), feeds,
-    el("div", { class: "detail", text: `Hub lookups this period: ${used} of ${budget} credits` }),
+    el("div", { class: "label", text: "Deal feed and deal checks" }), feeds,
     el("div", { class: "detail", text: `Deal checks this period: ${status.deal_checks_used ?? 0} of ${status.deal_check_budget ?? 30} credits` })));
 
   const errBox = document.getElementById("errors");
@@ -747,7 +739,9 @@ function initTravelers(fallback) {
   const n = Number(saved || fallback || 4);
   travelersSel.value = String(n >= 1 && n <= 9 ? Math.round(n) : 4);
 }
-function render({ status, rows }) {
+function render({ status, rows: allRows }) {
+  // The hub scan (LAX/SEA/SFO/PHX -> Hawaii) is off since Dec 4, 2026; its old rows are hidden.
+  const rows = allRows.filter(r => r.scan !== "hub");
   if (!travelersSel.dataset.ready) { initTravelers(status?.family_size); travelersSel.dataset.ready = "1"; }
   const family = Number(travelersSel.value) || 4;
   document.getElementById("sort-total").textContent = `Total for ${family}`;
@@ -787,10 +781,9 @@ function render({ status, rows }) {
   };
   sel.onchange = drawDirect;
   drawDirect();
-  renderTable("hub", latestPerDestination(rows, "hub"), family, status, 0);
   travelersSel.onchange = () => {
     try { localStorage.setItem("travelers", travelersSel.value); } catch (e) {}
-    render({ status, rows });
+    render({ status, rows: allRows });
   };
 
   // Small multiples: one panel per region.
