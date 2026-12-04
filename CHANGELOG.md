@@ -15,6 +15,19 @@ date if it isn't there yet), for example under Changed:
   SLC/PVU when searched by region (Caribbean, Mexico, Central America), the way the Hawaii
   search works. The everywhere search has never returned Cancún, Puerto Vallarta, San Juan
   or any Caribbean island; this shows whether a beach search would.
+- **Mexico search** (1 credit, Monday, Wednesday and Friday from Dec 27, when credits
+  renew: `MEXICO_SCAN_DAYS`, `MEXICO_SCAN_FROM`). The Area test showed the everywhere
+  search misses most of Mexico's beach towns; searched on its own, Mexico returned 47
+  places, including Cancún ($583), Puerto Vallarta ($621), Tulum and Cozumel. Google's
+  typical lows for those are $355–425 and they dipped to $345–397 in the 61 days before
+  the Nov 29 research, so the $400 ceiling catches real drops. It has its own 11-hour
+  flight-out limit (`MEXICO_MAX_FLIGHT_HOURS`) and only adds places the everywhere search
+  didn't return. About 13 credits a month.
+- **"Slower than usual" note** (`SLOW_EXTRA_MIN`, 4 hours): when a fare's flight out is
+  more than 4 hours slower than the fastest seen for that destination, the alert and the
+  dashboard say so ("about 8h slower than the fastest seen (2h 49m): likely a long
+  layover"). Explore doesn't report layover length; in the first week 20 of 535 fares
+  (4%) were that much slower, none under its ceiling.
 - **Re-alert at the same price after 14 days** (`RE_ALERT_AFTER_DAYS`). A destination
   that alerted and went back up (Kauai: $351 on Dec 2, $605 on Dec 4) alerts again if
   it's back at that price or lower two weeks later. A $25 drop still re-alerts any time.
@@ -35,6 +48,12 @@ date if it isn't there yet), for example under Changed:
 - **Small airports not watched** (`NOT_WATCHED_CITIES`): Lanai, Ho'olehua and Hana
   (commuter flights around $800–950), and Elko, Twin Falls, Idaho Falls, Pocatello and
   Grand Junction. Still logged; hidden on the dashboard unless you pick "Not watched".
+
+### Fixed
+- **Caribbean countries written with "&"** (St. Kitts & Nevis, Turks & Caicos Islands,
+  Antigua & Barbuda, Trinidad & Tobago, St. Vincent & Grenadines) got the $750 long-haul
+  ceiling and "Not watched"; the lists used "and". Found by the first Area test, which
+  returned 56 Caribbean destinations (13 with a price). Cuba and Haiti stay not watched.
 
 ## 2026-11-30
 
