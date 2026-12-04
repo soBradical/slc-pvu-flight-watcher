@@ -8,6 +8,34 @@ Each day has at most one of each section, in this order: **Added**, **Changed**,
 date if it isn't there yet), for example under Changed:
 `- Raised HAWAII_MAX from $400 to $420.`
 
+## 2026-12-04
+
+### Added
+- **Area test** in the Run workflow menu (1 credit per area): what Explore returns from
+  SLC/PVU when searched by region (Caribbean, Mexico, Central America), the way the Hawaii
+  search works. The everywhere search has never returned Cancún, Puerto Vallarta, San Juan
+  or any Caribbean island; this shows whether a beach search would.
+- **Re-alert at the same price after 14 days** (`RE_ALERT_AFTER_DAYS`). A destination
+  that alerted and went back up (Kauai: $351 on Dec 2, $605 on Dec 4) alerts again if
+  it's back at that price or lower two weeks later. A $25 drop still re-alerts any time.
+
+### Changed
+- **Deals trial without its own filters.** With the one-week and 1-stop filters, the
+  first three Deals searches returned only US cities (mostly small western airports),
+  nothing abroad and no usual prices; without them, the Nov 28 test returned the
+  Caribbean and usual prices. The watcher now keeps trips of 5–10 nights
+  (`DEALS_MIN_NIGHTS`, `DEALS_MAX_NIGHTS`) with up to 1 stop and a flight out of 16 hours
+  or less. To be reviewed at the Dec 28 recheck: if it still adds nothing, turn Deals off.
+
+### Removed
+- **Hub scan turned off** (`HUB_SCAN_DAYS = ""`) and its table removed from the
+  dashboard. In its first week hub totals (with the trip to the hub) ran $427–487, while
+  direct Hawaii fares ran $351–516; nothing came near the $300 hub ceiling. Saves about
+  4 credits a month. The code stays; `"Tue"` turns it back on.
+- **Small airports not watched** (`NOT_WATCHED_CITIES`): Lanai, Ho'olehua and Hana
+  (commuter flights around $800–950), and Elko, Twin Falls, Idaho Falls, Pocatello and
+  Grand Junction. Still logged; hidden on the dashboard unless you pick "Not watched".
+
 ## 2026-11-30
 
 ### Changed
