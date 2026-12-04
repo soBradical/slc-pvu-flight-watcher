@@ -74,6 +74,8 @@ def load(stub_network=True):
     m.SEARCH_BAGS = 1
     m.HUB_SCAN_DAYS = "daily"
     m.DEALS_SCAN_DAYS = ""  # Deals tests turn this on explicitly
+    m.MEXICO_SCAN_DAYS = ""  # Mexico tests turn this on explicitly
+    m.MEXICO_SCAN_FROM = "2000-01-01"
     m.EXCEPTIONAL_DISCOUNT_PCT = 65
     m.WARM_BEACHES_ONLY_ABROAD = False  # the warm-beach tests turn this on explicitly
     m.EMPTY_RESULTS_ALERT_RUNS = 3
@@ -211,6 +213,8 @@ class TestCeilingsAndFees(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("deal_watcher_as_shipped", SCRIPT)
         shipped = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(shipped)
+        self.assertEqual((shipped.MEXICO_SCAN_DAYS, shipped.MEXICO_SCAN_FROM, shipped.MEXICO_MAX_FLIGHT_HOURS),
+                         ("Mon,Wed,Fri", "2026-12-27", 11))
         self.assertEqual(shipped.HUB_SCAN_DAYS, "", "hub scan off since Dec 4")
         self.assertEqual((shipped.DEALS_MIN_NIGHTS, shipped.DEALS_MAX_NIGHTS, shipped.RE_ALERT_AFTER_DAYS), (5, 10, 14))
 
@@ -819,6 +823,12 @@ class TestWarmBeachesOnly(InTempDir):
 
     def test_caribbean_gets_its_own_ceiling(self):
         m = load()
+        for country in ("St. Kitts & Nevis", "Turks & Caicos Islands", "Antigua & Barbuda",
+                        "Trinidad & Tobago", "St. Vincent & Grenadines"):  # Explore's spellings
+            self.assertEqual(m.get_region("X", country), "Caribbean & Central America", country)
+        m.WARM_BEACHES_ONLY_ABROAD = True
+        self.assertTrue(m.is_watched("Providenciales", "Turks & Caicos Islands"))
+        self.assertFalse(m.is_watched("Havana", "Cuba"))
         for country in ("Barbados", "Saint Lucia", "Curaçao", "Bermuda", "Honduras"):
             self.assertEqual(m.get_threshold("X", country), 500, country)
         self.assertEqual(m.get_region("Saint Croix", "U.S. Virgin Islands"), "Alaska & territories")
@@ -1087,6 +1097,8 @@ class TestScanDays(InTempDir):
         self.assertEqual(m.scan_days(""), set())
         m.HUB_SCAN_DAYS, m.DEALS_SCAN_DAYS = "Tue", "Mon,Wed,Fri"
         self.assertEqual(m.monthly_scan_credits(), round((28 + 1 + 3) * 30 / 7))
+        m.HUB_SCAN_DAYS, m.MEXICO_SCAN_DAYS = "", "Mon,Wed,Fri"
+        self.assertEqual(m.monthly_scan_credits(), round((28 + 3 + 3) * 30 / 7))
 
     def test_off_days_skip_without_credits(self):
         calls = []
@@ -1653,3 +1665,65 @@ class TestFileSanity(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------------------
+class TestMexicoSearch(InTempDir):
+    def env(self, start="2000-01-01"):
+        self.pushes, self.calls = [], []
+        m = live_module(self.pushes)
+        m.MEXICO_SCAN_DAYS, m.MEXICO_SCAN_FROM = "daily", start
+
+        def fake(dur, departure_id=None, arrival_area_id=None, bags=0, max_duration=None):
+            self.calls.append((arrival_area_id, max_duration))
+            if arrival_area_id == "/m/0b90_r":
+                return [dest("Cancún", 380, "Southwest", "Mexico", code="CUN", minutes=465),
+                        dest("San José del Cabo", 390, "Alaska", "Mexico", code="SJD"),
+                        dest("Guadalajara", 300, "Volaris", "Mexico", code="GDL")]
+            if arrival_area_id is None:
+                return [dest("San José del Cabo", 390, "Alaska", "Mexico", code="SJD")]
+            return []
+
+        m.fetch_explore_deals = fake
+        m.WARM_BEACHES_ONLY_ABROAD = True
+        return m
+
+    def test_searches_mexico_and_adds_only_new_places(self):
+        m = self.env()
+        _, out = self.quiet(m.run)
+        self.assertIn(("/m/0b90_r", 11 * 60), self.calls)
+        self.assertIn("Mexico: 2 destinations not in the everywhere search.", out)
+        titles = sorted(t.split(" -> ")[1] for t, _ in self.pushes)
+        self.assertEqual(titles, ["Cancún (CUN)", "San José del Cabo (SJD)"], "Guadalajara isn't a beach")
+        with open("status.json") as fh:
+            self.assertEqual(json.load(fh)["searches"]["Mexico"], {"status": "ok", "results": 3})
+        calls = len(self.calls)
+        self.quiet(m.run)
+        self.assertNotIn(("/m/0b90_r", 11 * 60), self.calls[calls:], "once a day")
+
+    def test_waits_for_its_start_date(self):
+        m = self.env(start="2999-01-01")
+        self.quiet(m.run)
+        self.assertNotIn("/m/0b90_r", [c[0] for c in self.calls])
+        with open("status.json") as fh:
+            self.assertEqual(json.load(fh)["searches"]["Mexico"], {"status": "starts", "from": "2999-01-01"})
+
+
+class TestSlowerThanUsual(InTempDir):
+    def test_notes_a_flight_much_slower_than_the_fastest_seen(self):
+        pushes = []
+        m = live_module(pushes)
+        os.makedirs("history")
+        with open("history/prices-2026-11.csv", "w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["city", "country", "flight_duration_min"])
+            w.writerow(["Dallas", "United States", "169"])
+            w.writerow(["Las Vegas", "United States", "90"])
+        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0, max_duration=None: (
+            [dest("Dallas", 150, "Frontier", code="DFW", minutes=658),
+             dest("Las Vegas", 60, "Frontier", code="LAS", minutes=300)] if arrival_area_id is None else [])
+        self.quiet(m.run)
+        bodies = {t.split(" -> ")[1]: b for t, b in pushes}
+        self.assertIn("Flight out about 8h slower than the fastest seen (2h 49m): likely a long layover",
+                      bodies["Dallas (DFW)"])
+        self.assertNotIn("slower", bodies["Las Vegas (LAS)"], "3h 30m slower: under the 4-hour line")
