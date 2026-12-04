@@ -83,6 +83,11 @@ CARRY_ON_RETRY_DAYS = 7       # If the everywhere search can't price a carry-on,
 # Use day names like "Tue" or "Mon,Wed,Fri", "daily" for every day, or "" to turn one off.
 # There's no reliable "best day": airlines often launch sales early in the week, so Tuesday
 # is a reasonable pick, but prices change every day.
+MEXICO_SCAN_DAYS = "Mon,Wed,Fri"  # Explore searched for Mexico only (1 credit): Cancún, Puerto Vallarta, Tulum...
+MEXICO_SCAN_FROM = "2026-12-27"   # Starts when SerpAPI credits renew (not enough to spare before then)
+MEXICO_MAX_FLIGHT_HOURS = 11      # Its own flight-out limit; Mexico's beach towns are 5-9 hours with a stop
+SLOW_EXTRA_MIN = 240              # A flight out this much slower than the fastest seen for that city is noted
+                                  # as a likely long layover (Explore doesn't say how long layovers are)
 HUB_SCAN_DAYS = ""            # LAX/SEA/SFO/PHX -> Hawaii scan. Off since Dec 4, 2026: hub totals ran $427-487
                               # while direct Hawaii fares ran $351-516. "Tue" turns it back on.
 DEALS_SCAN_DAYS = "Mon,Wed,Fri"  # Google Flights Deals search
@@ -242,8 +247,16 @@ def init_db(dry_run: bool = False):
     return conn
 
 
+def country_name(country: str) -> str:
+    """Google writes some countries with "&" ("St. Kitts & Nevis", "Turks & Caicos Islands");
+    the lists here use "and"."""
+    country = (country or "").replace(" & ", " and ")
+    return {"St. Vincent and Grenadines": "St. Vincent and the Grenadines"}.get(country, country)
+
+
 def get_region(city: str, country: str, is_hub_scan: bool = False) -> str:
     """The ceiling region a destination belongs to (also used by the dashboard)."""
+    country = country_name(country)
     if is_hub_scan:
         return "Hub to Hawaii"
     # The city lists below are US-only. Without the country check, "Melbourne,
@@ -276,6 +289,7 @@ def is_watched(city: str, country: str) -> bool:
     """Whether this destination can alert. Everything in the US (and its territories)
     can, except Utah (UTAH_CITIES: you'd drive); abroad, only warm beaches when
     WARM_BEACHES_ONLY_ABROAD is on."""
+    country = country_name(country)
     if country in ("United States", "") and (city in UTAH_CITIES or city in NOT_WATCHED_CITIES):
         return False
     if country == "United States" or country in US_TERRITORIES or not WARM_BEACHES_ONLY_ABROAD:
@@ -573,8 +587,23 @@ def scan_day_today(setting: str) -> bool:
 def monthly_scan_credits() -> int:
     """Rough credits a month for the scheduled searches (not counting deal checks or hub lookups)."""
     per_week = 7 * 2 * 2 * len(TRIP_DURATIONS)  # 2 runs a day: everywhere + Hawaii
-    per_week += len(scan_days(HUB_SCAN_DAYS)) + len(scan_days(DEALS_SCAN_DAYS))
+    per_week += len(scan_days(HUB_SCAN_DAYS)) + len(scan_days(DEALS_SCAN_DAYS)) + len(scan_days(MEXICO_SCAN_DAYS))
     return round(per_week * 30 / 7)
+
+
+def mexico_scan_key() -> str:
+    return f"mexico-scan|{datetime.now(UTAH_TIME):%Y-%m-%d}"
+
+
+def mexico_scan_started() -> bool:
+    return f"{datetime.now(UTAH_TIME):%Y-%m-%d}" >= MEXICO_SCAN_FROM
+
+
+def mexico_scan_due(conn: sqlite3.Connection) -> bool:
+    """True if the Mexico search has started, today is one of its days, and it hasn't run today."""
+    if not (mexico_scan_started() and scan_day_today(MEXICO_SCAN_DAYS)):
+        return False
+    return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (mexico_scan_key(),)).fetchone() is None
 
 
 def deals_scan_key() -> str:
@@ -1317,6 +1346,41 @@ def verify_hub_deal(conn: sqlite3.Connection, airport_code: str, start_date: str
     return {"status": "ok", "hop": hop}
 
 
+FASTEST_OUT: dict[tuple[str, str], int] = {}
+
+
+def fastest_flight_out(city: str, country: str) -> int | None:
+    """The fastest flight out (minutes, layovers included) seen for this destination in the
+    price history, read once per run. None if there's none."""
+    if not FASTEST_OUT:
+        FASTEST_OUT[("", "")] = 0  # marks the history as read
+        for path in glob.glob(os.path.join(HISTORY_DIR, "prices-*.csv")):
+            try:
+                with open(path, newline="", encoding="utf-8") as fh:
+                    for row in csv.DictReader(fh):
+                        try:
+                            mins = int(float(row.get("flight_duration_min") or 0))
+                        except ValueError:
+                            continue
+                        key = (row.get("city") or "", row.get("country") or "")
+                        if mins > 0 and (key not in FASTEST_OUT or mins < FASTEST_OUT[key]):
+                            FASTEST_OUT[key] = mins
+            except OSError:
+                continue
+    return FASTEST_OUT.get((city, country))
+
+
+def slow_note(city: str, country: str, minutes) -> str:
+    """ "about 8h slower than the fastest seen (2h 49m): likely a long layover", or ""."""
+    if not isinstance(minutes, (int, float)) or minutes <= 0:
+        return ""
+    fastest = fastest_flight_out(city, country)
+    if not fastest or minutes - fastest <= SLOW_EXTRA_MIN:
+        return ""
+    return (f"about {round((minutes - fastest) / 60)}h slower than the fastest seen ({fmt_gap(fastest)}): "
+            "likely a long layover")
+
+
 def process_destinations(
     conn: sqlite3.Connection,
     destinations: list[dict],
@@ -1528,6 +1592,7 @@ def process_destinations(
             f"{family_line}\n"
             f"Dates: {start_date} to {end_date}\n"
             f"Carrier: {airline} ({stop_label}){hub_note}\n"
+            f"{('Flight out ' + slow + chr(10)) if (slow := slow_note(city, country, duration_mins)) else ''}"
             f"{check_text}"
             f"Tap to view flights"
         )
@@ -1957,6 +2022,7 @@ def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
 def run(fixture: dict | None = None, save_fixture: str | None = None):
     global ALLOW_LOOKUPS, STATUS
     STATUS = {"searches": {}, "feeds": {}}
+    FASTEST_OUT.clear()
     if fixture is not None:
         ALLOW_LOOKUPS = False  # offline run: no live hub lookups
     conn = init_db(dry_run=DRY_RUN)
@@ -1972,6 +2038,7 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
             general_batch = entry.get("general", [])
             hawaii_batch = entry.get("hawaii", [])
             hub_hawaii_batch = entry.get("hub_hawaii", [])
+            mexico_batch = entry.get("mexico", [])
             bags_included = bool(entry.get("bags", 0))  # older fixtures have base fares
             general_bags = bool(entry.get("general_bags", bags_included))
         else:
@@ -1983,6 +2050,20 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
             )
             for d in hawaii_batch:
                 d["_departure"] = "SLC"  # this search only leaves from SLC
+            mexico_batch = []
+            if mexico_scan_due(conn):
+                mexico_batch = safe_fetch(
+                    "Mexico", dur, arrival_area_id="/m/0b90_r", bags=SEARCH_BAGS,
+                    max_duration=MEXICO_MAX_FLIGHT_HOURS * 60, conn=conn,
+                )
+                if STATUS["searches"].get("Mexico", {}).get("status") == "ok" and not DRY_RUN:
+                    remember_price(conn, mexico_scan_key(), 0)
+            elif mexico_scan_started() and scan_day_today(MEXICO_SCAN_DAYS):
+                print("Mexico search skipped: already ran today.")
+                STATUS["searches"]["Mexico"] = {"status": "skipped"}
+            elif MEXICO_SCAN_DAYS:
+                STATUS["searches"]["Mexico"] = ({"status": "off-day"} if mexico_scan_started()
+                                                else {"status": "starts", "from": MEXICO_SCAN_FROM})
             hub_hawaii_batch = []
             if hub_scan_due(conn):
                 hub_hawaii_batch = safe_fetch(
@@ -2012,12 +2093,18 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
             "general": general_batch,
             "hawaii": hawaii_batch,
             "hub_hawaii": hub_hawaii_batch,
+            "mexico": mexico_batch,
             "bags": SEARCH_BAGS if fixture is None else int(bags_included),
             "general_bags": int(general_bags),
         }
+        if mexico_batch:
+            # Only what the everywhere search didn't already return (it has Los Cabos, Loreto...).
+            seen = {d.get("name") for d in general_batch}
+            mexico_batch = [d for d in mexico_batch if d.get("name") not in seen]
+            print(f"Mexico: {len(mexico_batch)} destinations not in the everywhere search.")
         if deals_batch:
-            covered = {d.get("name") for d in general_batch + hawaii_batch} | {
-                (d.get("destination_airport") or {}).get("code") for d in general_batch + hawaii_batch}
+            covered = {d.get("name") for d in general_batch + hawaii_batch + mexico_batch} | {
+                (d.get("destination_airport") or {}).get("code") for d in general_batch + hawaii_batch + mexico_batch}
             covered.discard(None)
             covered.discard("")
             with_usual = sum(1 for d in deals_batch if d.get("_usual"))
@@ -2033,7 +2120,8 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
         print(
             f"Explore scan (duration={dur}) returned "
             f"{len(general_batch)} general + {len(hawaii_batch)} SLC-Hawaii + "
-            f"{len(hub_hawaii_batch)} Hub-Hawaii destinations, plus {len(deals_batch)} Deals."
+            f"{len(hub_hawaii_batch)} Hub-Hawaii + {len(mexico_batch)} Mexico destinations, "
+            f"plus {len(deals_batch)} Deals."
         )
 
         guarded(
@@ -2044,6 +2132,11 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
         guarded(
             "Processing SLC-Hawaii results",
             process_destinations, conn, hawaii_batch, "SLC/PVU",
+            is_hub_scan=False, bags_included=bags_included,
+        )
+        guarded(
+            "Processing Mexico results",
+            process_destinations, conn, mexico_batch, "SLC/PVU",
             is_hub_scan=False, bags_included=bags_included,
         )
         guarded(
