@@ -189,7 +189,8 @@ class TestCeilingsAndFees(unittest.TestCase):
                 self.assertEqual(self.m.get_threshold(city, country), want)
 
     def test_utah_is_not_watched(self):
-        for city in ("St. George", "Cedar City", "Moab"):
+        for city in ("St. George", "Cedar City", "Moab", "Lanai", "Ho'olehua", "Hana", "Elko", "Twin Falls",
+                     "Idaho Falls", "Pocatello", "Grand Junction"):
             self.assertFalse(self.m.is_watched(city, "United States"), city)
         self.assertTrue(self.m.is_watched("Las Vegas", "United States"))
 
@@ -205,6 +206,13 @@ class TestCeilingsAndFees(unittest.TestCase):
             "Hub to Hawaii", "Hawaii", "Alaska & territories", "Florida & Gulf", "West", "Central US",
             "Eastern US", "Mexico beaches", "Caribbean & Central America", "Near international",
             "Europe & South America", "Long haul"})
+
+    def test_shipped_settings(self):
+        spec = importlib.util.spec_from_file_location("deal_watcher_as_shipped", SCRIPT)
+        shipped = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(shipped)
+        self.assertEqual(shipped.HUB_SCAN_DAYS, "", "hub scan off since Dec 4")
+        self.assertEqual((shipped.DEALS_MIN_NIGHTS, shipped.DEALS_MAX_NIGHTS, shipped.RE_ALERT_AFTER_DAYS), (5, 10, 14))
 
     def test_shipped_ceilings(self):
         """The ceilings approved on Nov 29, 2026 (load() pins test values, so read the file as shipped)."""
@@ -520,8 +528,8 @@ class TestDealsSearch(InTempDir):
         m = self.env([deal("Saint Croix", 299, "U.S. Virgin Islands", 785, 62, code="STX"),
                       deal("Warsaw", 596, "Poland", 1411, 58, airline="Delta", code="WAW")])
         self.quiet(m.run)
-        self.assertEqual(self.deal_calls, [("SLC", True, True)])
-        self.assertEqual(self.max_hours, [16])
+        self.assertEqual(self.deal_calls, [("SLC", False, False)], "no Deals filters; the watcher filters")
+        self.assertEqual(self.max_hours, [None])
         self.assertEqual(len(self.pushes), 1, [t for t, _ in self.pushes])
         title, body = self.pushes[0]
         self.assertIn("$299 RT/person: SLC -> Saint Croix (STX)", title)
@@ -579,7 +587,18 @@ class TestDealsSearch(InTempDir):
             sources = [(r["city"], r["source"]) for r in csv.DictReader(fh)]
         self.assertNotIn(("Pittsburgh", "deals"), sources)
         with open("status.json") as fh:
-            self.assertEqual(json.load(fh)["searches"]["Deals"], {"status": "ok", "results": 3, "new": 1, "with_usual": 0})
+            self.assertEqual(json.load(fh)["searches"]["Deals"], {"status": "ok", "results": 3, "kept": 3, "new": 1, "with_usual": 0})
+
+    def test_keeps_5_to_10_night_trips_with_up_to_1_stop(self):
+        m = self.env([deal("Saint Croix", 299, "U.S. Virgin Islands", code="STX"),                     # 8 nights
+                      deal("Nassau", 280, "Bahamas", code="NAS", out="2027-01-15", back="2027-01-17"),  # weekend
+                      deal("Aruba", 350, "Aruba", code="AUA", out="2027-01-10", back="2027-01-24"),     # 2 weeks
+                      deal("Belize City", 330, "Belize", code="BZE", stops=2),
+                      deal("Bridgetown", 390, "Barbados", code="BGI", minutes=17 * 60),
+                      deal("Punta Cana", 360, "Dominican Republic", code="PUJ", out="2027-02-01", back="2027-02-06")])
+        _, out = self.quiet(m.run)
+        self.assertIn("Deals: kept 2 of 6 (5-10 nights, up to 1 stop, flight out 16h or less).", out)
+        self.assertEqual(sorted(t.split(" -> ")[1] for t, _ in self.pushes), ["Punta Cana (PUJ)", "Saint Croix (STX)"])
 
     def test_turned_off(self):
         m = self.env([deal("Saint Croix", 299, "U.S. Virgin Islands", code="STX")])
@@ -674,6 +693,31 @@ class TestDealCheckOnAlerts(InTempDir):
             self.assertEqual((len(self.calls), self.pushes), (calls, []), "not checked again at the same price")
         finally:
             OUTBOUND = saved
+
+    def test_same_price_re_alerts_after_14_days(self):
+        m = self.env(price=150)
+        m.ALLOW_LOOKUPS = False
+        conn = m.init_db()
+        old = (datetime.now(timezone.utc) - timedelta(days=13)).isoformat()
+        conn.execute("INSERT INTO seen_deals VALUES ('SLC/PVU|Dallas', 150, ?)", (old,))
+        conn.commit()
+        self.quiet(m.run)
+        self.assertEqual(self.pushes, [], "13 days: too soon")
+        conn.execute("UPDATE seen_deals SET last_alerted = ? WHERE deal_key = 'SLC/PVU|Dallas'",
+                     ((datetime.now(timezone.utc) - timedelta(days=15)).isoformat(),))
+        conn.commit()
+        conn.close()
+        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: (
+            [dest("Dallas", 160, "Frontier", code="DFW")] if arrival_area_id is None else [])
+        self.quiet(m.run)
+        self.assertEqual(self.pushes, [], "15 days but $10 higher than the last alert")
+        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: (
+            [dest("Dallas", 150, "Frontier", code="DFW")] if arrival_area_id is None else [])
+        self.quiet(m.run)
+        self.assertEqual(len(self.pushes), 1, "15 days and back at $150")
+        self.assertIn("(back at $150 or less)", self.pushes[0][0])
+        self.quiet(m.run)
+        self.assertEqual(len(self.pushes), 1, "the clock restarts")
 
     def test_one_alert_per_destination_whatever_the_dates(self):
         m = self.env(price=150)
@@ -1427,6 +1471,34 @@ class TestManualCommands(InTempDir):
         with open(m.PRICE_RESEARCH_PATH) as fh:
             self.assertEqual(len(list(csv.DictReader(fh))), 3, "appends")
 
+    def test_area_test(self):
+        m = live_module([])
+        calls = []
+
+        def fake(dur, departure_id=None, arrival_area_id=None, bags=0):
+            calls.append((arrival_area_id, bags))
+            return [dest("Montego Bay", 420, "American", "Jamaica", code="MBJ"),
+                    dest("Toronto", 300, "Air Canada", "Canada", code="YYZ"),
+                    {"name": "Nassau", "country": "Bahamas"}]
+
+        m.fetch_explore_deals = fake
+        m.WARM_BEACHES_ONLY_ABROAD = True
+        sys.argv = ["deal_watcher.py", "--area-test"]
+        rc, out = self.quiet(m.main)
+        self.assertEqual((rc, calls), (0, [("/m/0261m", m.SEARCH_BAGS)]), "Caribbean by default")
+        self.assertIn("caribbean (/m/0261m): 3 destinations, 2 with a price; Jamaica 1, Canada 1, Bahamas 1", out)
+        self.assertIn("  Toronto, Canada: $300 Air Canada", out)
+        self.assertIn("[not watched]", out.split("Toronto")[1].split("\n")[0])
+        self.assertIn("ceiling $500", out.split("Montego Bay")[1].split("\n")[0])
+        sys.argv = ["deal_watcher.py", "--area-test", "mexico", "/m/01tzh"]
+        calls.clear()
+        self.quiet(m.main)
+        self.assertEqual([c[0] for c in calls], ["/m/0b90_r", "/m/01tzh"])
+        sys.argv = ["deal_watcher.py", "--area-test", "europe"]
+        with self.assertRaises(SystemExit):
+            self.quiet(m.main)
+        self.assertFalse(os.path.exists("deals.db"))
+
     def test_price_research_rejects_bad_input(self):
         m = load()
         for argv in (["LAS", "2027-02-09"], ["LAS", "Feb", "2027-02-16"],
@@ -1551,7 +1623,7 @@ class TestWorkflowMenu(unittest.TestCase):
         return r.returncode, r.stdout.strip()
 
     def test_menu(self):
-        normal, test, bags, hub, check, research = self.mode["options"]
+        normal, test, bags, hub, check, research, area = self.mode["options"]
         self.assertIn(self.mode["default"], self.mode["options"])
         self.assertEqual(self.sh(""), (0, "RUN"), "scheduled runs have no inputs")
         self.assertEqual(self.sh(normal), (0, "RUN"))
@@ -1564,6 +1636,8 @@ class TestWorkflowMenu(unittest.TestCase):
         self.assertEqual(self.sh(research, "LAS,OGG 2027-02-09 2027-02-16"),
                          (0, "RUN --price-research LAS,OGG 2027-02-09 2027-02-16"))
         self.assertEqual(self.sh(research)[0], 1)
+        self.assertEqual(self.sh(area), (0, "RUN --area-test"))
+        self.assertEqual(self.sh(area, "caribbean mexico"), (0, "RUN --area-test caribbean mexico"))
         rc, out = self.sh(normal, "LIH 2027-01-07 2027-01-13")
         self.assertEqual(rc, 0)
         self.assertTrue(out.endswith("RUN") and "Note:" in out)
