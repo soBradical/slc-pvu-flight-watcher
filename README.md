@@ -12,6 +12,8 @@ Each run makes two SerpAPI "Google Travel Explore" searches for one-week trips (
 2. **Hawaii:** the cheapest fares from SLC to Hawaii.
 3. **Positioning hubs** (off since Dec 4, 2026): the cheapest fares from LAX, SEA, SFO and PHX to Hawaii (see [Hub deals](#hub-deals)). In its first week hub totals ran $427–487 while direct Hawaii fares ran $351–516, so `HUB_SCAN_DAYS` is `""`. Set it to `"Tue"` to turn it back on.
 
+From Dec 27, 2026 (`MEXICO_SCAN_FROM`, when credits renew), on Monday, Wednesday and Friday's first run (`MEXICO_SCAN_DAYS`), it also searches **Mexico** on its own (1 credit), the way the Hawaii search works. The everywhere search rarely returns Mexico's beach towns (Cancún, Puerto Vallarta, Tulum, Cozumel); this one does, with its own 11-hour flight-out limit (`MEXICO_MAX_FLIGHT_HOURS`). Only places the everywhere search didn't return are added.
+
 On Monday, Wednesday and Friday (`DEALS_SCAN_DAYS`, first run of the day) it also runs a **Google Flights Deals** search from SLC. Since Dec 4 (a trial) it's searched without Deals' own one-week and stops filters, which returned only US cities and no usual prices; the watcher keeps trips of 5–10 nights (`DEALS_MIN_NIGHTS`, `DEALS_MAX_NIGHTS`) with up to one stop, and only destinations the Explore searches didn't return. Explore's everywhere search only returns the US, Canada and Mexico; Deals adds the Caribbean and farther, with Google's usual price and discount for each fare. Deals searches from SLC only, because it returns nothing for SLC and PVU together. A Deals fare 65% or more below Google's usual price (`EXCEPTIONAL_DISCOUNT_PCT`) alerts even when it's over its ceiling; the alert is tagged, for example `[72% OFF]`.
 
 Day settings take names like `"Tue"` or `"Mon,Wed,Fri"`, `"daily"`, or `""` to turn a search off. There's no reliable best day to search: airlines often launch sales early in the week, which is why the hub scan ran on Tuesday.
@@ -22,6 +24,7 @@ For each fare it:
 
 - only accepts fares whose flight out takes 11 hours or less, layovers included (`MAX_FLIGHT_HOURS`; 16 for Deals, `DEALS_MAX_FLIGHT_HOURS`). The search itself is limited, so Explore returns the cheapest sensible fare, not a $10-cheaper one with a 20-hour overnight layover,
 - compares the total to the price ceiling for that region,
+- notes in the alert and on the dashboard when the flight out is more than 4 hours slower than the fastest seen for that destination (`SLOW_EXTRA_MIN`), e.g. "about 8h slower than the fastest seen (2h 49m): likely a long layover". Explore doesn't say how long layovers are, so this is the watcher's own check against its price history; the fare still alerts,
 - sends an alert if it's under the ceiling and new for that destination, at least $25 cheaper than its last alert (`RE_ALERT_DROP`), or back at its last alert's price or lower 14 days later (`RE_ALERT_AFTER_DAYS`).
 
 It also checks a free deal feed (The Flight Deal) and alerts on posts that mention SLC or Provo. Feeds cost no SerpAPI credits. (Secret Flying was removed because it blocks GitHub's servers.)
@@ -130,8 +133,9 @@ Until the first run that writes `status.json`, the health section says "No statu
 |---|---|
 | Each run: everywhere + Hawaii | 2 (4 a day) |
 | Hub scan | off (was 1 a week) |
+| Mexico (Mon, Wed, Fri, from Dec 27) | 3 a week |
 | Deals (Mon, Wed, Fri) | 3 a week |
-| Per month, scheduled searches | about 133 |
+| Per month, scheduled searches | about 133 now, about 146 from Dec 27 |
 | Deal checks (2–3 per alert, capped) | up to 30 a month, usually less |
 | Hub lookups | none while the hub scan is off |
 
