@@ -437,13 +437,13 @@ function renderHealth(status) {
       ` · of ${perMonth} a month${renews ? ` · resets ${fmtDay(renews)}` : ""} · about ${Math.round(Math.max(left ?? 0, 0) / 4.5)} days at 4–5 a day`)));
 
   const searches = el("ul", { class: "checks" });
-  const names = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Deals": "Deals from SLC" };
+  const names = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Mexico": "Mexico beaches", "Deals": "Deals from SLC" };
   const s = status.searches || {};
   if (status.out_of_credits) searches.append(el("li", {}, "All searches", badge("critical", "Paused")));
   for (const [k, label] of Object.entries(names)) {
     if (!(k in s) && status.out_of_credits) continue;
     const v = s[k] || { status: "missing" };
-    const b = v.status === "ok" ? badge(v.carry_on === "estimated" ? "warning" : "good", `OK · ${v.results}${v.carry_on === "estimated" ? " · fees est.*" : ""}`) : v.status === "skipped" ? badge("neutral", "Ran earlier today") : v.status === "off-day" ? badge("neutral", "Not a scan day") : v.status === "empty" ? badge(v.runs_in_a_row >= 3 ? "critical" : "warning", `No results · ${v.runs_in_a_row} run${v.runs_in_a_row === 1 ? "" : "s"}`)
+    const b = v.status === "ok" ? badge(v.carry_on === "estimated" ? "warning" : "good", `OK · ${v.results}${v.carry_on === "estimated" ? " · fees est.*" : ""}`) : v.status === "skipped" ? badge("neutral", "Ran earlier today") : v.status === "off-day" ? badge("neutral", "Not a scan day") : v.status === "starts" ? badge("neutral", `Starts ${fmtDay(v.from)}`) : v.status === "empty" ? badge(v.runs_in_a_row >= 3 ? "critical" : "warning", `No results · ${v.runs_in_a_row} run${v.runs_in_a_row === 1 ? "" : "s"}`)
             : v.status === "failed" ? badge("critical", "Failed") : badge("neutral", "Not run");
     searches.append(el("li", {}, label, b));
   }
@@ -497,8 +497,14 @@ function tripDetail(r) {
   // actual flights); the flight back isn't known unless the trip was deal-checked.
   const stops = r.stops === "0" ? " · nonstop" : r.stops ? ` · ${r.stops} stop${r.stops === "1" ? "" : "s"}` : "";
   const time = fmtDuration(r.flight_duration_min);
-  return `${r.airline}${stops}${time ? ` · ${time} out` : ""}`;
+  // Much slower than the fastest flight out seen for this destination: likely a long layover.
+  const fastest = FASTEST_OUT[r.key], mins = Number(r.flight_duration_min);
+  const slow = fastest && mins - fastest > SLOW_EXTRA_MIN
+    ? ` · ~${Math.round((mins - fastest) / 60)}h slower than its fastest (${fmtDuration(fastest)}), likely a long layover` : "";
+  return `${r.airline}${stops}${time ? ` · ${time} out` : ""}${slow}`;
 }
+const SLOW_EXTRA_MIN = 240;
+let FASTEST_OUT = {};
 // Deal checks (status.json) are keyed "SLC/PVU|City|start|end", like the watcher's deal keys.
 function checkFor(r, status) {
   if (r.scan === "hub") return null;
@@ -742,6 +748,11 @@ function initTravelers(fallback) {
 function render({ status, rows: allRows }) {
   // The hub scan (LAX/SEA/SFO/PHX -> Hawaii) is off since Dec 4, 2026; its old rows are hidden.
   const rows = allRows.filter(r => r.scan !== "hub");
+  FASTEST_OUT = {};
+  for (const r of rows) {
+    const m = Number(r.flight_duration_min);
+    if (m > 0 && !(FASTEST_OUT[r.key] <= m)) FASTEST_OUT[r.key] = m;
+  }
   if (!travelersSel.dataset.ready) { initTravelers(status?.family_size); travelersSel.dataset.ready = "1"; }
   const family = Number(travelersSel.value) || 4;
   document.getElementById("sort-total").textContent = `Total for ${family}`;
