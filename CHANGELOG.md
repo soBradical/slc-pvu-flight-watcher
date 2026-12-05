@@ -12,6 +12,8 @@ date if it isn't there yet), for example under Changed:
 
 ### Changed
 - Dashboard: "of 250/mo" sits next to the number of credits left.
+- Dashboard: the Per person, total and Ceiling columns are centered under their
+  headings (the sort arrow no longer shifts the heading). Phones are unchanged.
 - Dashboard: the total column's heading says how many travelers ("×4 Travelers",
   "×1 Traveler").
 - **Departure airport from the airline** (`PVU_AIRLINES`). Explore doesn't say whether a
