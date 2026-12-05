@@ -32,6 +32,11 @@ STATUS: dict = {"searches": {}, "feeds": {}}
 
 # === 1. SEARCH SETTINGS ===
 DEPARTURE_AIRPORTS = "SLC,PVU"
+# Airlines that fly from Provo (checked Dec 5, 2026: Wikipedia's PVU table, SLC's airline list).
+# Allegiant and Breeze fly only from PVU, American from both; every other airline only from SLC.
+# Explore doesn't say which airport a SLC,PVU fare leaves from, so the airline decides the label.
+# Update this if an airline starts or stops flying from Provo.
+PVU_AIRLINES = {"allegiant": "PVU", "breeze": "PVU", "american": "SLC/PVU"}
 POSITIONING_HUBS = "LAX,SEA,SFO,PHX"
 ADULTS = 1                    # Searches and ceilings are per person
 FAMILY_SIZE = 4               # Only used for the "family of N" estimate line in alerts
@@ -885,15 +890,33 @@ HISTORY_COLUMNS = [
     "end_date", "airline", "stops", "flight_duration_min", "base_price", "bag_fee",
     "total_price", "ceiling", "departure_airport", "source", "usual_price", "discount_pct",
 ]
-def departure_airport(dest: dict, allowed: list[str]) -> str:
-    """Which airport this fare leaves from, or "" when the search doesn't say.
+def airline_names(text: str) -> list[str]:
+    """ "Alaska, Delta, and WestJet" -> ["alaska", "delta", "westjet"]."""
+    parts = re.split(r",\s*(?:and\s+)?|\s+and\s+", (text or "").strip().lower())
+    return [p.strip() for p in parts if p.strip()]
 
-    Travel Explore results don't name the departure airport, and their links
-    point to the whole search, so a multi-airport search (SLC,PVU) can't tell.
-    It is known only for searches from a single airport (marked "_departure").
+
+def departure_airport(dest: dict, allowed: list[str]) -> str:
+    """Which airport this fare leaves from, or "" when it can't be told.
+
+    Travel Explore results don't name the departure airport, and their links point to
+    the whole search. Searches from one airport mark it ("_departure"). For SLC,PVU the
+    airline tells: Allegiant and Breeze fly only from PVU, most airlines only from SLC,
+    American from both (PVU_AIRLINES).
     """
     code = dest.get("_departure", "")
-    return code if code in allowed else ""
+    if code:
+        return code if code in allowed else ""
+    if sorted(allowed) != ["PVU", "SLC"]:
+        return ""
+    names = airline_names(dest.get("airline", ""))
+    if not names or "multiple airlines" in names:
+        return ""
+    labels = set()
+    for name in names:
+        match = next((v for k, v in PVU_AIRLINES.items() if name.startswith(k)), "SLC")
+        labels.add(match)
+    return labels.pop() if len(labels) == 1 and "SLC/PVU" not in labels else ""
 
 
 def upgrade_history_file(path: str):
@@ -2004,6 +2027,7 @@ def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
         "deal_checks_used": deal_credits_used(conn),
         "deal_check_budget": DEAL_CHECK_BUDGET,
         "deal_check_max_layover_min": DEAL_CHECK_MAX_LAYOVER_MIN,
+        "pvu_airlines": PVU_AIRLINES,
         "exceptional_discount_pct": EXCEPTIONAL_DISCOUNT_PCT,
         "deal_checks": recent_deal_checks(conn),
         "hub_lookup_budget": HUB_CHECK_BUDGET_MONTHLY,
