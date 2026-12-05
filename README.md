@@ -10,7 +10,8 @@ Each run makes two SerpAPI "Google Travel Explore" searches for one-week trips (
 
 1. **General:** the cheapest fares from SLC and PVU to everywhere.
 2. **Hawaii:** the cheapest fares from SLC to Hawaii.
-3. **Positioning hubs** (off since Dec 4, 2026): the cheapest fares from LAX, SEA, SFO and PHX to Hawaii (see [Hub deals](#hub-deals)). In its first week hub totals ran $427–487 while direct Hawaii fares ran $351–516, so `HUB_SCAN_DAYS` is `""`. Set it to `"Tue"` to turn it back on.
+
+On Tuesday, Wednesday and Thursday evenings (`MONTH_SCAN_DAYS`; every evening from Dec 27, `MONTH_SCAN_DAILY_FROM`) it runs one more everywhere search for a **single month**, 2 to 6 months ahead, taking turns (1 credit). The normal search picks each destination's cheapest dates in the next 6 months, which in its first week was January or February for 55 of 60 places, so later trips (spring, shoulder seasons) never showed up. These prices are saved in the history (`source` "month-4" for April and so on) for seasonal baselines and can alert like any other fare, but the dashboard's tables and charts show only the normal search.
 
 From Dec 27, 2026 (`MEXICO_SCAN_FROM`, when credits renew), on Monday, Wednesday and Friday's first run (`MEXICO_SCAN_DAYS`), it also searches **Mexico** on its own (1 credit), the way the Hawaii search works. The everywhere search rarely returns Mexico's beach towns (Cancún, Puerto Vallarta, Tulum, Cozumel); this one does, with its own 11-hour flight-out limit (`MEXICO_MAX_FLIGHT_HOURS`). Only places the everywhere search didn't return are added.
 
@@ -48,7 +49,6 @@ Edit these at the top of `deal_watcher.py`. They are round-trip dollars per pers
 | `NEAR_INTL_MAX` | $340 | Canada and the rest of Mexico (not watched while only warm beaches abroad alert) |
 | `EUROPE_SA_MAX` | $580 | Europe and South America |
 | `LONG_HAUL_PACIFIC_MAX` | $750 | Asia, Oceania, Middle East, Africa |
-| `HUB_HAWAII_TOTAL_MAX` | $300 | Hub fare plus the hop from SLC (see below) |
 | `RE_ALERT_DROP` | $25 | A destination re-alerts only if its fare drops this much below the last alert, whatever the dates. A deal check that finds the trip more than this over the ceiling sends no alert |
 
 The ceilings were set on Nov 29, 2026 from Google's typical price range for each group's main routes (the Price research run, saved in `history/price-research.csv`) plus the carry-on fee, so a fare under its ceiling is about the cheapest 20% for that route. Review them against `history/prices-*.csv` once a few weeks of data exist.
@@ -63,21 +63,6 @@ Before an SLC/PVU alert goes out, the watcher looks up that exact trip with a ca
 - the fares on offer and their bag rules, for example "Basic Fare $130 (bags not listed); Economy Bundle $210 (1 free carry-on)".
 
 Limits: 30 credits per billing period (`DEAL_CHECK_BUDGET`, about 10–15 deals) and never when it would leave fewer than 20 credits. Fares are handled best first, so the budget goes to the best deals. If a check can't run or fails, the alert goes out as before. The dashboard shows the latest checks under each trip.
-
-## Hub deals
-
-Flights to Hawaii are often cheaper from a West Coast airport. A "hub deal" means: fly SLC/PVU to the hub on the same day, then take a separate ticket from the hub to Hawaii.
-
-When a hub fare could pass the ceiling (the fare plus a $170 minimum hop is at or under `HUB_HAWAII_TOTAL_MAX`), the watcher spends 2 SerpAPI credits to look up the real connection:
-
-1. Find which hub the fare leaves from, and when.
-2. Find the cheapest nonstop SLC/PVU round trip that lands at least 3 hours before that flight.
-
-The alert then shows the real total, flight times and connection length. If the lookup can't run or fails, you get an alert using a flat $170 estimate, marked "not verified". Real hops seen so far cost about $190 to $260 round trip, so hub deals are rare.
-
-The watcher does not check the return timing. The alert reminds you to book the flight home so it leaves at least 2 hours after you land. Because these are separate tickets, an airline will not rebook you if the first flight is late.
-
-The hub scan itself runs once a week (`HUB_SCAN_DAYS`, Tuesday; set it to `""` to turn hub deals off). Lookup limits: 36 credits per billing period (`HUB_CHECK_BUDGET_MONTHLY`) and no lookups when SerpAPI credits left would drop below 20 (`HUB_CHECK_CREDIT_RESERVE`). Each fare is only looked up once unless it gets $25 cheaper.
 
 ## Setup
 
@@ -132,14 +117,13 @@ Until the first run that writes `status.json`, the health section says "No statu
 | Item | Credits |
 |---|---|
 | Each run: everywhere + Hawaii | 2 (4 a day) |
-| Hub scan | off (was 1 a week) |
 | Mexico (Mon, Wed, Fri, from Dec 27) | 3 a week |
+| One-month search (Tue, Wed, Thu evenings; daily from Dec 27) | 3 a week, then 7 |
 | Deals (Mon, Wed, Fri) | 3 a week |
-| Per month, scheduled searches | about 133 now, about 146 from Dec 27 |
+| Per month, scheduled searches | about 146 now, about 176 from Dec 27 |
 | Deal checks (2–3 per alert, capped) | up to 30 a month, usually less |
-| Hub lookups | none while the hub scan is off |
 
-That leaves a cushion under the 250 free searches a month. Checking your credit balance and the account details is free. You get a push when fewer than 20 credits are left (once per billing period). The watcher reads your plan's reset date from SerpAPI, so the low-credit warning and the hub-lookup and deal-check budgets reset when your credits do; if SerpAPI gives no date, they reset on the 1st of the month.
+That leaves a cushion under the 250 free searches a month. Checking your credit balance and the account details is free. You get a push when fewer than 20 credits are left (once per billing period). The watcher reads your plan's reset date from SerpAPI, so the low-credit warning and the deal-check budget reset when your credits do; if SerpAPI gives no date, they reset on the 1st of the month.
 
 ## Manual runs
 
@@ -150,12 +134,11 @@ In **Actions > Check SLC and PVU Flight Deals > Run workflow**, pick one option 
 | Normal scan | The same scan as the schedule. Sends real alerts. | 2, plus 1 for Deals on a Deals day |
 | Test notification | Sends one test push and stops | 0 |
 | Bags test | Shows how SerpAPI's `bags` option changes Explore prices and which airline becomes cheapest. If the carry-on search works while the scan is using fee estimates, it also ends that pause, so the next scan prices carry-ons directly. Last run (Nov 29): carry-on pricing works again; Frontier +$64 to +$85, Breeze +$90, Delta, American, Alaska and Southwest +$0; the cheapest airline changed for 16 of 51 destinations. | 2 |
-| Hub check | Also fill in the airport and dates box, for example `LIH 2027-01-07 2027-01-13`. Prints the hubs and the cheapest workable hop. Sends no alerts. | 2 |
 | Deal check | Also fill in the airport and dates box, for example `DFW 2027-01-30 2027-02-08`. Prints that exact trip in full: outbound and return flights with airports, times and layovers, Google's typical price range, and the booking options with bag prices. Sends no alerts. | up to 3 |
 | Price research | Also fill in the box with airports and dates, for example `LAS,MCO,OGG 2027-02-09 2027-02-16` (add `SLC,PVU` at the end to search from both). For each airport, prints the cheapest round trip from SLC (up to 1 stop, no bags) and which airport it leaves from and Google's typical price range and recent price history for those dates, and adds a line to `history/price-research.csv`. Used to set the price ceilings. Sends no alerts. | 1 per airport (15 at most) |
-| Area test | Optionally fill in the box with up to 3 of `caribbean`, `mexico`, `central-america`, `everywhere`, `beaches` or `outdoors` (Explore's interests), plus `month=1`–`12` to search one month only (empty means `caribbean`). Examples: `beaches`, `everywhere month=4`. Shows what Explore returns from SLC/PVU, with prices, airlines, ceilings and how many are watched. For deciding on a beach search or month rotation. Sends no alerts. | 1 per search |
+| Area test | Optionally fill in the box with up to 3 of `caribbean`, `mexico`, `central-america` or `everywhere`, plus `month=1`–`12` to search one month only (empty means `caribbean`). Examples: `mexico`, `everywhere month=4`. Shows what Explore returns from SLC/PVU, with prices, airlines, ceilings and how many are watched. For checking a region or a month before adding a search. Sends no alerts. | 1 per search |
 
-The airport and dates box is ignored unless **Hub check**, **Deal check** or **Price research** is chosen.
+The airport and dates box is ignored unless **Deal check**, **Price research** or **Area test** is chosen.
 
 ## Tests
 
@@ -163,7 +146,7 @@ The tests run on GitHub automatically, in the **Tests** workflow, whenever `deal
 
 - A green check next to your commit means the tests passed.
 - A red X means something broke. GitHub emails you, and the **Tests** run in the Actions tab shows which test failed. A bad paste usually shows up here.
-- The settings you tune (ceilings, fees, hop estimates) are fixed inside the tests, so changing them won't make tests fail.
+- The settings you tune (ceilings, fees) are fixed inside the tests, so changing them won't make tests fail.
 - To run them by hand: **Actions > Tests > Run workflow**. On a computer: `python -m unittest discover -s tests -v`.
 
 ## Running on a computer
@@ -177,7 +160,6 @@ python deal_watcher.py --save-fixture f.json   # normal run, then save the raw s
 python deal_watcher.py --fixture f.json    # re-run from a saved file: no credits, no network searches
 python deal_watcher.py --test-push         # send one test notification
 python deal_watcher.py --bags-test         # 2 credits
-python deal_watcher.py --hub-check LIH 2027-01-07 2027-01-13   # 2 credits
 python deal_watcher.py --deal-check DFW 2027-01-30 2027-02-08  # up to 3 credits
 ```
 
@@ -217,9 +199,10 @@ A deal feed that is blocked or down only logs a warning. You get one error push 
 - Searches cover one-week trips only (6 to 8 days), up to one stop.
 - The departure airport comes from the airline when the search doesn't say (`PVU_AIRLINES`): Allegiant and Breeze fly only from PVU, American from both ("SLC/PVU"), every other airline only from SLC.
 - Utah destinations (`UTAH_CITIES`, e.g. St. George, Cedar City, Moab) never alert, since you would drive, and nor do small airports in `NOT_WATCHED_CITIES` (Lanai, Ho'olehua, Hana, Elko, Twin Falls, Idaho Falls, Pocatello, Grand Junction). They're still logged.
+- The dashboard loads the last 3 months of price history (`HISTORY_MONTHS` in `dashboard/index.html`) so it stays quick on a phone; older months stay in `history/`.
+- Day-to-day bookkeeping in `deals.db` (which searches ran today, error and quota pushes sent, feed posts seen) is deleted after 45 days (`BOOKKEEPING_KEEP_DAYS`). Remembered alert prices are kept.
 - The Deals search only adds destinations the Explore searches didn't return; its log line says how many came with Google's usual price and which were abroad.
 - Travel times from the searches are for the **flight out** only, layovers included (checked against the actual flights). The flight back can be much longer; it's only known for trips the deal check has looked up.
-- Hub lookups don't check the return timing.
 - Fares for 4 people may not all be available at the single-seat price.
 
 ## Troubleshooting
