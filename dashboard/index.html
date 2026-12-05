@@ -506,6 +506,16 @@ function tripDetail(r) {
   return `${r.airline}${stops}${time ? ` · ${time} out` : ""}${slow}`;
 }
 const SLOW_EXTRA_MIN = 240;
+// Older rows have no departure airport: tell it from the airline, as the watcher now does
+// (Allegiant and Breeze fly only from PVU, American from both, every other airline from SLC).
+function airportFromAirline(r, status) {
+  if (r.scan === "hub" || !r.airline) return "";
+  const map = status?.pvu_airlines || { allegiant: "PVU", breeze: "PVU", american: "SLC/PVU" };
+  const names = r.airline.toLowerCase().split(/,\s*(?:and\s+)?|\s+and\s+/).map(x => x.trim()).filter(Boolean);
+  if (!names.length || names.includes("multiple airlines")) return "";
+  const labels = new Set(names.map(n => Object.entries(map).find(([k]) => n.startsWith(k))?.[1] || "SLC"));
+  return labels.size === 1 && !labels.has("SLC/PVU") ? [...labels][0] : "";
+}
 let FASTEST_OUT = {};
 // Deal checks (status.json) are keyed "SLC/PVU|City|start|end", like the watcher's deal keys.
 function checkFor(r, status) {
@@ -576,7 +586,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
   list = sortList(list, sort);
   const table = el("table");
   const head = el("tr");
-  const cols = [["dest", "Destination"], ["fare", "Per person", "r"], ["x4", `×${family}`, "r"], ["ceiling", "Ceiling", "r"],
+  const cols = [["dest", "Destination"], ["fare", "Per person", "r"], ["x4", `×${family} ${family === 1 ? "Traveler" : "Travelers"}`, "r"], ["ceiling", "Ceiling", "r"],
                 ["status", "Status"], ["trip", "Trip"], [null, ""]];
   for (const [key, t, cls] of cols) {
     const active = sort && key && sort.key === key;
@@ -597,7 +607,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
     const isBargain = gap > 0 && Number(r.discount_pct) >= (status?.exceptional_discount_pct ?? 65);
     const tr = el("tr", { class: gap <= 0 || isBargain ? "deal" : gap <= r.ceil * CLOSE_PCT ? "close" : null });
     const check = checkFor(r, status);
-    const from = check?.out?.from || r.departure_airport || (r.scan === "hub" ? "LAX/SEA/SFO/PHX" : "SLC/PVU");
+    const from = check?.out?.from || r.departure_airport || airportFromAirline(r, status) || (r.scan === "hub" ? "LAX/SEA/SFO/PHX" : "SLC/PVU");
     const route = r.airport ? `${from} - ${r.airport}` : from;
     const place = [route, r.country !== "United States" ? r.country : null, regionOf(r, status)].filter(Boolean).join(" · ");
     tr.append(
@@ -606,7 +616,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
         r.bag ? el("div", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null,
         r.scan === "hub" ? el("div", { class: "small", text: `incl. est. ${money(r.total - r.base - r.bag)} hop` }) : null,
         Number(r.usual_price) > 0 ? el("div", { class: "small", text: `usually ${money(Number(r.usual_price))} · ${r.discount_pct}% off` }) : null),
-      el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family}`, text: money(r.total * family) }),
+      el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family} ${family === 1 ? "Traveler" : "Travelers"}`, text: money(r.total * family) }),
       el("td", { class: "r num", "data-k": "ceiling", text: money(r.ceil) }),
       el("td", { "data-k": "status" }, statusCell(r, status)),
       el("td", { "data-k": "trip" }, el("div", { text: fmtTrip(r.start_date, r.end_date) }),
