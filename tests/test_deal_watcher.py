@@ -27,7 +27,7 @@ import unittest
 import urllib.error
 import warnings
 from contextlib import redirect_stdout
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(REPO, "deal_watcher.py")
@@ -62,30 +62,26 @@ def load(stub_network=True):
     m.FLORIDA_GULF_MAX = 230
     m.ALASKA_TERRITORY_MAX = 340
     m.HAWAII_MAX = 360
-    m.HUB_HAWAII_TOTAL_MAX = 300
     m.NEAR_INTL_MAX = 340
     m.EUROPE_SA_MAX = 580
     m.LONG_HAUL_PACIFIC_MAX = 750
     m.RE_ALERT_DROP = 25
     m.CARRY_ON_FEES_RT = {"frontier": 95, "allegiant": 85, "breeze": 85, "spirit": 90, "jetblue": 80}
     m.UNITED_NA_CARRY_ON_RT = 90
-    m.POSITIONING_ESTIMATE_RT = 90
-    m.POSITIONING_FLOOR_RT = 90
     m.SEARCH_BAGS = 1
-    m.HUB_SCAN_DAYS = "daily"
     m.DEALS_SCAN_DAYS = ""  # Deals tests turn this on explicitly
     m.MEXICO_SCAN_DAYS = ""  # Mexico tests turn this on explicitly
     m.MEXICO_SCAN_FROM = "2000-01-01"
+    m.MONTH_SCAN_DAYS = ""  # month-search tests turn this on explicitly
+    m.MONTH_SCAN_DAILY_FROM = "2999-01-01"
     m.EXCEPTIONAL_DISCOUNT_PCT = 65
     m.WARM_BEACHES_ONLY_ABROAD = False  # the warm-beach tests turn this on explicitly
     m.EMPTY_RESULTS_ALERT_RUNS = 3
-    m.HUB_CHECK_BUDGET_MONTHLY = 36
-    m.HUB_CHECK_CREDIT_RESERVE = 20
-    m.HUB_CONNECT_BUFFER_MIN = 180
+    m.CREDIT_RESERVE = 20
     m.FAMILY_SIZE = 4
 
     m.RSS_FEEDS = []
-    m.ALLOW_LOOKUPS = False  # hub tests turn this on explicitly
+    m.ALLOW_LOOKUPS = False  # deal-check tests turn this on explicitly
 
     def no_network(*args, **kwargs):
         raise AssertionError("a test tried to use the network")
@@ -120,7 +116,7 @@ FIXTURE = {"2": {
     "hawaii": [dest("Honolulu", 300, "Alaska", start="2027-02-10", end="2027-02-17", code="HNL", stops=0, minutes=400)],
     "hub_hawaii": [dest("Kahului", 200, "Hawaiian", start="2027-02-10", end="2027-02-17", code="OGG", stops=0, minutes=330)],
 }}
-ALERT_CITIES = {"Las Vegas", "Melbourne", "Panama City", "Boston", "Honolulu", "Kahului"}
+ALERT_CITIES = {"Las Vegas", "Melbourne", "Panama City", "Boston", "Honolulu"}  # Kahului was a hub fare (hub scan removed Dec 5)
 
 
 class FakeResp(io.BytesIO):
@@ -205,7 +201,7 @@ class TestCeilingsAndFees(unittest.TestCase):
         self.assertEqual(region("Montego Bay", "Jamaica"), "Caribbean & Central America")
         self.assertEqual(region("San Juan", "Puerto Rico"), "Alaska & territories")
         self.assertEqual(set(self.m.region_ceilings()), {
-            "Hub to Hawaii", "Hawaii", "Alaska & territories", "Florida & Gulf", "West", "Central US",
+            "Hawaii", "Alaska & territories", "Florida & Gulf", "West", "Central US",
             "Eastern US", "Mexico beaches", "Caribbean & Central America", "Near international",
             "Europe & South America", "Long haul"})
 
@@ -215,7 +211,8 @@ class TestCeilingsAndFees(unittest.TestCase):
         spec.loader.exec_module(shipped)
         self.assertEqual((shipped.MEXICO_SCAN_DAYS, shipped.MEXICO_SCAN_FROM, shipped.MEXICO_MAX_FLIGHT_HOURS),
                          ("Mon,Wed,Fri", "2026-12-27", 11))
-        self.assertEqual(shipped.HUB_SCAN_DAYS, "", "hub scan off since Dec 4")
+        self.assertEqual((shipped.MONTH_SCAN_DAYS, shipped.MONTH_SCAN_DAILY_FROM), ("Tue,Wed,Thu", "2026-12-27"))
+        self.assertFalse(hasattr(shipped, "HUB_SCAN_DAYS"), "hub scan removed Dec 5")
         self.assertEqual((shipped.DEALS_MIN_NIGHTS, shipped.DEALS_MAX_NIGHTS, shipped.RE_ALERT_AFTER_DAYS), (5, 10, 14))
 
     def test_shipped_ceilings(self):
@@ -224,13 +221,10 @@ class TestCeilingsAndFees(unittest.TestCase):
         shipped = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(shipped)
         self.assertEqual(shipped.region_ceilings(), {
-            "Hub to Hawaii": 300, "Hawaii": 400, "Alaska & territories": 430, "Florida & Gulf": 290,
+            "Hawaii": 400, "Alaska & territories": 430, "Florida & Gulf": 290,
             "West": 135, "Central US": 195, "Eastern US": 270, "Mexico beaches": 400,
             "Caribbean & Central America": 500, "Near international": 340,
             "Europe & South America": 580, "Long haul": 750})
-
-    def test_hub_ceiling(self):
-        self.assertEqual(self.m.get_threshold("Kahului", "United States", is_hub_scan=True), 300)
 
     def test_carry_on_fees(self):
         fee = self.m.get_carry_on_surcharge
@@ -253,13 +247,13 @@ class TestDryRun(InTempDir):
         rc, out = self.quiet(m.main)
         alerts = [l for l in out.splitlines() if l.startswith("[DRY RUN] push:")]
         self.assertEqual(rc, 0, m.ERRORS)
-        self.assertEqual(len(alerts), 6, alerts)
+        self.assertEqual(len(alerts), 5, alerts)
         for city in ALERT_CITIES:
             self.assertTrue(any(city in a for a in alerts), city)
         self.assertFalse(any("Orlando" in a for a in alerts), "Orlando is $220 + $90 Spirit bag = $310 > $230")
         self.assertFalse(any("Paris" in a for a in alerts))
         self.assertTrue(all("RT/person" in a for a in alerts))
-        self.assertIn("~$290 RT/person", out)  # hub fare $200 + $90 estimate
+        self.assertNotIn("Hub", out, "hub results in old saved runs are ignored")
         self.assertIn("Family of 4: ~$152", out)  # Las Vegas $38 x 4
         self.assertIn("Carrier: Southwest (Nonstop, 1h 30m flight out)", out)
         self.assertIn("Carrier: Delta (1 stop, 7h 00m flight out)", out)
@@ -273,22 +267,21 @@ class TestLiveRun(InTempDir):
         pushes = []
         m = live_module(pushes)
         self.quiet(m.run, copy.deepcopy(FIXTURE))
-        self.assertEqual(len(pushes), 6)
-        self.assertEqual(len(self.keys("SLC/PVU|")) + len(self.keys("LAX,")), 6)
+        self.assertEqual(len(pushes), 5)
+        self.assertEqual(len(self.keys("SLC/PVU|")), 5)
         self.quiet(m.run, copy.deepcopy(FIXTURE))
-        self.assertEqual(len(pushes), 6, "second run must not repeat alerts")
+        self.assertEqual(len(pushes), 5, "second run must not repeat alerts")
 
         files = glob.glob("history/prices-*.csv")
         self.assertEqual(len(files), 1)
         with open(files[0], newline="") as fh:
             rows = list(csv.reader(fh))
         self.assertEqual(rows[0], m.HISTORY_COLUMNS)
-        self.assertEqual(len(rows), 1 + 16)  # 8 usable fares x 2 runs
+        self.assertEqual(len(rows), 1 + 14)  # 7 usable fares x 2 runs (the old hub fare is ignored)
         cols = rows[0]
         cities = {r[cols.index("city")] for r in rows[1:]}
         self.assertTrue({"Orlando", "Paris"} <= cities, "fares that don't alert are logged too")
-        hub = [r for r in rows[1:] if r[cols.index("scan")] == "hub"][0]
-        self.assertEqual((hub[cols.index("total_price")], hub[cols.index("ceiling")]), ("290", "300"))
+        self.assertEqual({r[cols.index("scan")] for r in rows[1:]}, {"direct"})
 
     def test_price_drop_realerts(self):
         pushes = []
@@ -303,17 +296,6 @@ class TestLiveRun(InTempDir):
         self.assertEqual(len(pushes), 2)
         self.assertIn("down from $150", pushes[-1][0])
 
-    def test_hub_fare_boundary(self):
-        for fare, alerts in ((210, 1), (215, 0)):  # +$90 estimate: 300 passes, 305 doesn't
-            with self.subTest(fare=fare):
-                if os.path.exists("deals.db"):
-                    os.remove("deals.db")
-                pushes = []
-                m = live_module(pushes)
-                fx = {"2": {"general": [], "hawaii": [], "hub_hawaii": [dest("Kahului", fare, "Hawaiian", code="OGG")]}}
-                self.quiet(m.run, fx)
-                self.assertEqual(len(pushes), alerts)
-
     def test_failed_push_is_retried_later(self):
         pushes = []
         m = live_module(pushes)
@@ -326,7 +308,7 @@ class TestLiveRun(InTempDir):
         m.send_push = flaky
         self.quiet(m.run, copy.deepcopy(FIXTURE))
         self.assertFalse(any("Boston" in k for k in self.keys()))
-        self.assertEqual(len(self.keys("SLC/PVU|")) + len(self.keys("LAX,")), 5)
+        self.assertEqual(len(self.keys("SLC/PVU|")), 4)
         self.assertTrue(any("Boston" in e for e in m.ERRORS))
         self.assertTrue(any(t == "Flight watcher error" for t, _ in pushes))
 
@@ -346,7 +328,7 @@ class TestCarryOnPricing(InTempDir):
 
         m.fetch_explore_deals = fake
         _, out = self.quiet(m.run, None, "saved.json")
-        self.assertEqual(calls, [1, 1, 1])
+        self.assertEqual(calls, [1, 1])
         self.assertIn("$102 RT/person: SLC -> Las Vegas", out)
         self.assertIn("Total: $102 w/ carry-on", out)
         self.assertNotIn("-> Phoenix", out)
@@ -501,7 +483,7 @@ class TestDepartureAirport(InTempDir):
             w.writerow(old_cols)
             w.writerow(["2026-11-01T00:00:00+00:00", "direct", "SLC/PVU", "Boston", "United States", "BOS",
                         "2027-03-01", "2027-03-08", "Delta", "1", "300", "250", "0", "250", "195"])
-        m.log_prices([dest("Denver", 99, code="DEN")], "SLC/PVU", False, True)
+        m.log_prices([dest("Denver", 99, code="DEN")], "SLC/PVU", True)
         with open(path, newline="") as fh:
             rows = list(csv.DictReader(fh))
         self.assertEqual(list(rows[0].keys()), m.HISTORY_COLUMNS)
@@ -810,7 +792,7 @@ class TestDealCheckOnAlerts(InTempDir):
         self.assertEqual(self.calls, [], "24 - 2 searches = 22; 22 - 3 < 20")
         self.assertIn("credits too low", out)
 
-    def test_hub_alerts_and_fixture_runs_are_not_checked(self):
+    def test_offline_runs_are_not_checked(self):
         m = self.env()
         m.ALLOW_LOOKUPS = False
         self.quiet(m.run)
@@ -926,11 +908,6 @@ class TestEmptyResults(InTempDir):
         self.run_once()
         self.assertTrue(any("Invalid API key" in e for e in m.ERRORS))
 
-    def test_empty_hub_scan_is_retried(self):
-        self.env()
-        self.run_once()
-        self.assertEqual(self.keys("hub-scan|"), [])
-
     def test_empty_deals_is_a_warning(self):
         m = self.env()
         self.state["empty"] = False
@@ -1015,7 +992,7 @@ class TestErrorsAndCredits(InTempDir):
         _, out = self.quiet(dw.check_quota, conn)
         self.assertEqual(dw.PLAN, {"per_month": 250, "used": 243, "renews": "2026-12-14"})
         self.assertEqual(dw.billing_cycle(), "until-2026-12-14")
-        self.assertEqual(dw.hub_budget_key(), "hub-credits|until-2026-12-14")
+        self.assertEqual(dw.deal_budget_key(), "deal-credits|until-2026-12-14")
         self.assertIn("resets 2026-12-14", out)
         self.assertIn("until 2026-12-14", pushes[0][1])
         self.assertNotIn("SECRETKEY123", out + pushes[0][1])
@@ -1054,49 +1031,7 @@ class TestErrorsAndCredits(InTempDir):
         m.check_quota = some_credits
         m.fetch_explore_deals = lambda *a, **k: []
         self.quiet(m.run)
-        self.assertEqual(m.CREDITS_LEFT, 47)  # general + Hawaii + hub scan
-
-
-# ---------------------------------------------------------------------------
-class TestHubScanOncePerDay(InTempDir):
-    def test_first_run_scans_hubs_later_runs_skip(self):
-        calls, state = [], {"fail": True}
-        m = live_module([])
-
-        def fake(dur, departure_id=None, arrival_area_id=None, bags=0):
-            calls.append(departure_id)
-            if departure_id == m.POSITIONING_HUBS and state["fail"]:
-                raise RuntimeError("boom")
-            return []
-
-        m.fetch_explore_deals = fake
-        self.quiet(m.run)
-        self.assertEqual(calls.count(m.POSITIONING_HUBS), 1)
-        self.assertEqual(self.keys("hub-scan|"), [], "a failed scan is retried next run")
-        m.ERRORS.clear()
-        state["fail"] = False
-        calls.clear()
-        self.quiet(m.run)
-        self.assertEqual(calls.count(m.POSITIONING_HUBS), 1)
-        calls.clear()
-        _, out = self.quiet(m.run)
-        self.assertEqual(calls.count(m.POSITIONING_HUBS), 0)
-        self.assertEqual(len(calls), 2)
-        self.assertIn("already ran today", out)
-
-    def test_setting_zero_turns_hub_scan_off(self):
-        calls = []
-        m = live_module([])
-        m.HUB_SCAN_DAYS = ""
-        m.fetch_explore_deals = lambda dur, departure_id=None, **k: calls.append(departure_id) or []
-        self.quiet(m.run)
-        self.assertNotIn(m.POSITIONING_HUBS, calls)
-
-    def test_evening_run_counts_as_the_same_utah_day(self):
-        m = load()
-        evening = datetime(2026, 11, 29, 2, 17, tzinfo=timezone.utc)  # 7:17 PM Nov 28 in Utah
-        self.assertEqual(evening.astimezone(m.UTAH_TIME).day, 28)
-
+        self.assertEqual(m.CREDITS_LEFT, 48)  # general + Hawaii
 
 
 class TestScanDays(InTempDir):
@@ -1106,31 +1041,27 @@ class TestScanDays(InTempDir):
         self.assertEqual(m.scan_days("mon, Wed,FRIDAY"), {"Mon", "Wed", "Fri"})
         self.assertEqual(m.scan_days("daily"), set(m.WEEKDAYS))
         self.assertEqual(m.scan_days(""), set())
-        m.HUB_SCAN_DAYS, m.DEALS_SCAN_DAYS = "Tue", "Mon,Wed,Fri"
-        self.assertEqual(m.monthly_scan_credits(), round((28 + 1 + 3) * 30 / 7))
-        m.HUB_SCAN_DAYS, m.MEXICO_SCAN_DAYS = "", "Mon,Wed,Fri"
-        self.assertEqual(m.monthly_scan_credits(), round((28 + 3 + 3) * 30 / 7))
+        m.DEALS_SCAN_DAYS = "Mon,Wed,Fri"
+        self.assertEqual(m.monthly_scan_credits(), round((28 + 3) * 30 / 7))
+        m.MEXICO_SCAN_DAYS, m.MONTH_SCAN_DAYS = "Mon,Wed,Fri", "Tue,Wed,Thu"
+        self.assertEqual(m.monthly_scan_credits(), round((28 + 3 + 3 + 3) * 30 / 7))
 
     def test_off_days_skip_without_credits(self):
         calls = []
         m = live_module([])
         today = m.WEEKDAYS[datetime.now(m.UTAH_TIME).weekday()]
         other = m.WEEKDAYS[(m.WEEKDAYS.index(today) + 1) % 7]
-        m.HUB_SCAN_DAYS = other
         m.DEALS_SCAN_DAYS = other
         m.fetch_deals = lambda *a, **k: calls.append("deals") or {"deals": []}
-        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: calls.append(departure_id) or []
+        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: []
         self.quiet(m.run)
-        self.assertNotIn(m.POSITIONING_HUBS, calls)
         self.assertNotIn("deals", calls)
         with open("status.json") as fh:
             searches = json.load(fh)["searches"]
-        self.assertEqual(searches["Hub-Hawaii"], {"status": "off-day"})
         self.assertEqual(searches["Deals"], {"status": "off-day"})
-        m.HUB_SCAN_DAYS = today
+        self.assertNotIn("Hub-Hawaii", searches)
         m.DEALS_SCAN_DAYS = today
         self.quiet(m.run)
-        self.assertIn(m.POSITIONING_HUBS, calls)
         self.assertIn("deals", calls)
 
 # ---------------------------------------------------------------------------
@@ -1172,156 +1103,6 @@ class TestFeeds(InTempDir):
         self.quiet(m.check_rss_feeds, conn)
         self.assertEqual(len(pushes), 1)
         self.assertIn("Lisbon", pushes[0][0])
-
-
-# ---------------------------------------------------------------------------
-def opt(price, dep_id, dep_time, arr_id, arr_time, airline):
-    return {"price": price, "flights": [{"departure_airport": {"id": dep_id, "time": dep_time},
-                                         "arrival_airport": {"id": arr_id, "time": arr_time},
-                                         "airline": airline}]}
-
-
-def kauai(price=190):
-    return dest("Kauai", price, "Delta", start="2027-01-07", end="2027-01-13", code="LIH", stops=0, minutes=330)
-
-
-def step1(price=190):
-    return {"best_flights": [opt(price, "LAX", "2027-01-07 10:15", "LIH", "2027-01-07 13:00", "Delta"),
-                             opt(price, "PHX", "2027-01-07 09:00", "LIH", "2027-01-07 12:30", "Delta"),
-                             opt(price + 60, "SEA", "2027-01-07 08:00", "LIH", "2027-01-07 11:00", "Alaska")],
-            "other_flights": []}
-
-
-HOPS_OK = {"best_flights": [
-    opt(87, "SLC", "2027-01-07 05:30", "LAX", "2027-01-07 06:50", "Delta"),      # 3h25m before: ok
-    opt(60, "SLC", "2027-01-07 07:00", "LAX", "2027-01-07 08:30", "Southwest"),  # 1h45m: too tight
-], "other_flights": []}
-HOPS_PRICEY = {"best_flights": [opt(150, "SLC", "2027-01-07 05:30", "LAX", "2027-01-07 06:50", "Delta")], "other_flights": []}
-HOPS_TIGHT = {"best_flights": [opt(60, "SLC", "2027-01-07 07:00", "LAX", "2027-01-07 08:30", "Southwest")], "other_flights": []}
-KAUAI_KEY = "LAX,SEA,SFO,PHX|Kauai|2027-01-07|2027-01-13"
-
-
-class TestHubLookups(InTempDir):
-    def env(self, step1_resp, hop_resp, credits_left=None, spent=0):
-        self.pushes, self.calls = [], []
-        m = live_module(self.pushes)
-        m.ALLOW_LOOKUPS = True
-        m.CREDITS_LEFT = credits_left
-        self.state = {"step1": step1_resp, "hop": hop_resp}
-
-        def fake_flights(params):
-            self.calls.append(params)
-            r = self.state["step1"] if params["departure_id"] == m.POSITIONING_HUBS else self.state["hop"]
-            if isinstance(r, Exception):
-                raise r
-            return r
-
-        m.fetch_flights = fake_flights
-        conn = m.init_db()
-        if spent:
-            conn.execute("INSERT INTO seen_deals VALUES (?, ?, ?)", (m.hub_budget_key(), spent, "x"))
-            conn.commit()
-        self.m, self.conn = m, conn
-
-    def go(self, fare):
-        return self.quiet(self.m.process_destinations, self.conn, [kauai(fare)], self.m.POSITIONING_HUBS,
-                          is_hub_scan=True, bags_included=True)[1]
-
-    def row(self, key):
-        r = self.conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (key,)).fetchone()
-        return r[0] if r else None
-
-    def test_verified_hop_alert(self):
-        self.env(step1(190), HOPS_OK)
-        self.go(190)
-        self.assertEqual(len(self.calls), 2)
-        self.assertEqual(self.calls[0]["departure_id"], "LAX,SEA,SFO,PHX")
-        self.assertEqual(self.calls[0]["bags"], 1)
-        self.assertEqual(self.calls[1]["departure_id"], "SLC,PVU")
-        self.assertEqual(set(self.calls[1]["arrival_id"].split(",")), {"LAX", "PHX"})
-        self.assertEqual(self.calls[1]["stops"], 1)
-        title, body = self.pushes[0]
-        self.assertIn("$277 RT/person: LAX -> Kauai (LIH)", title)
-        self.assertIn("hop $87 (Delta) = $277", body)
-        self.assertIn("3h 25m connection", body)
-        self.assertIn("SLC 5:30 AM -> LAX 6:50 AM", body)
-        self.assertIn("Return: book your flight home from LAX", body)
-        self.assertIn("Family of 4: ~$1108", body)
-        self.assertEqual(self.m.hub_credits_used(self.conn), 2)
-        self.go(190)
-        self.assertEqual(len(self.calls), 2, "the same fare is never looked up twice")
-        self.state["step1"] = step1(160)
-        self.go(160)
-        self.assertEqual(len(self.calls), 4, "a $30 drop is looked up again")
-        self.assertIn("fare down from $190", self.pushes[-1][0])
-
-    def test_gate_skips_hopeless_fares_for_free(self):
-        self.env(step1(215), HOPS_OK)
-        self.go(215)  # 215 + 90 > 300
-        self.assertEqual((self.calls, self.pushes), ([], []))
-
-    def test_real_total_over_ceiling_is_silent_and_remembered(self):
-        self.env(step1(190), HOPS_PRICEY)
-        self.go(190)
-        self.go(190)
-        self.assertEqual((len(self.calls), self.pushes), (2, []))
-
-    def test_no_workable_connection_is_silent_and_remembered(self):
-        self.env(step1(190), HOPS_TIGHT)
-        self.go(190)
-        self.go(190)
-        self.assertEqual((len(self.calls), self.pushes), (2, []))
-
-    def test_fare_not_found_falls_back_to_estimate(self):
-        self.env(step1(300), HOPS_OK)
-        self.go(190)
-        self.assertEqual(len(self.calls), 1)
-        self.assertIn("est. $90 SLC hop (not verified) = ~$280", self.pushes[0][1])
-        self.assertEqual(self.row("hubcheck|" + KAUAI_KEY), 190)
-
-    def test_lookup_error_still_alerts_with_estimate(self):
-        self.env(RuntimeError("Your account has run out of searches"), HOPS_OK)
-        self.go(190)
-        self.assertTrue(any("Hub check failed" in e for e in self.m.ERRORS))
-        self.assertIn("(not verified)", self.pushes[0][1])
-        self.assertIsNone(self.row("hubcheck|" + KAUAI_KEY))
-
-    def test_monthly_budget(self):
-        self.env(step1(190), HOPS_OK, spent=35)
-        self.go(190)
-        self.assertEqual(self.calls, [])
-        self.assertIn("(not verified)", self.pushes[0][1])
-        self.conn.close()
-        os.remove("deals.db")
-        self.env(step1(190), HOPS_OK, spent=34)
-        self.go(190)
-        self.assertEqual(len(self.calls), 2)
-
-    def test_credit_reserve(self):
-        self.env(step1(190), HOPS_OK, credits_left=21)
-        self.go(190)
-        self.assertEqual(self.calls, [])
-        self.conn.close()
-        os.remove("deals.db")
-        self.env(step1(190), HOPS_OK, credits_left=22)
-        self.go(190)
-        self.assertEqual((len(self.calls), self.m.CREDITS_LEFT), (2, 20))
-
-    def test_hop_price_with_and_without_bags(self):
-        self.env(step1(190), HOPS_OK)
-        hubs = {"PHX": {"depart": datetime(2027, 1, 7, 12, 0), "airline": "Delta"}}
-        self.m.fetch_flights = lambda params: {"best_flights": [
-            opt(150, "SLC", "2027-01-07 05:00", "PHX", "2027-01-07 07:00", "Frontier")], "other_flights": []}
-        self.assertEqual(self.m.find_cheapest_hop(self.conn, hubs, "2027-01-07", "2027-01-13")["total"], 150)
-        self.m.SEARCH_BAGS = 0
-        self.assertEqual(self.m.find_cheapest_hop(self.conn, hubs, "2027-01-07", "2027-01-13")["total"], 245)
-
-    def test_fixture_runs_never_look_anything_up(self):
-        m = live_module([])
-        m.ALLOW_LOOKUPS = True
-        self.quiet(m.run, {"2": {"general": [], "hawaii": [], "hub_hawaii": [kauai(190)]}})
-        self.assertFalse(m.ALLOW_LOOKUPS)
-        self.assertEqual(m.ERRORS, [])
 
 
 # ---------------------------------------------------------------------------
@@ -1383,28 +1164,16 @@ class TestManualCommands(InTempDir):
         conn = m.init_db()
         self.assertIsNone(m.carry_on_paused_until(conn))
 
-    def test_hub_check(self):
-        calls = []
-        m = live_module([])
-        m.fetch_flights = lambda p: calls.append(p) or (step1(190) if p["departure_id"] == m.POSITIONING_HUBS else HOPS_OK)
-        sys.argv = ["deal_watcher.py", "--hub-check", "LIH", "2027-01-07", "2027-01-13"]
-        rc, out = self.quiet(m.main)
-        self.assertEqual((rc, len(calls)), (0, 2))
-        self.assertLess(out.index("LAX: $190"), out.index("SEA: $250"))
-        self.assertIn("Cheapest workable hop: SLC 5:30 AM -> LAX 6:50 AM", out)
-        self.assertFalse(os.path.exists("deals.db"))
-
-    def test_explore_month_and_interest(self):
+    def test_explore_month(self):
         m = load(stub_network=False)
         urls = []
         m.urlopen = lambda req, timeout=0: (urls.append(req.full_url), FakeResp(b'{"destinations": []}'))[1]
         m.fetch_explore_deals(2)
         self.assertIn("travel_mode=1", urls[0])
         self.assertNotIn("month=", urls[0])
-        m.fetch_explore_deals(2, month=4, interest="/m/0b3yr")
+        m.fetch_explore_deals(2, month=4)
         self.assertIn("month=4", urls[1])
-        self.assertIn("interest=%2Fm%2F0b3yr", urls[1])
-        self.assertNotIn("travel_mode", urls[1], "Explore doesn't allow interest with flights only")
+        self.assertIn("travel_mode=1", urls[1])
 
     def test_fetch_deals_url(self):
         m = load(stub_network=False)
@@ -1529,18 +1298,12 @@ class TestManualCommands(InTempDir):
         calls.clear()
         self.quiet(m.main)
         self.assertEqual([c[0] for c in calls], ["/m/0b90_r", "/m/01tzh"])
-        sys.argv = ["deal_watcher.py", "--area-test", "beaches", "everywhere", "month=4"]
+        sys.argv = ["deal_watcher.py", "--area-test", "everywhere", "month=4"]
         calls.clear()
         _, out = self.quiet(m.main)
-        self.assertEqual(calls, [(None, m.SEARCH_BAGS, {"month": 4, "interest": "/m/0b3yr"}),
-                                 (None, m.SEARCH_BAGS, {"month": 4})])
-        self.assertIn("beaches (interest /m/0b3yr, month 4): 3 destinations", out)
-        self.assertIn("everywhere (no area, month 4):", out)
-        sys.argv = ["deal_watcher.py", "--area-test", "outdoors"]
-        calls.clear()
-        self.quiet(m.main)
-        self.assertEqual(calls, [(None, m.SEARCH_BAGS, {"interest": "/g/11bc58l13w"})])
-        for bad in (["month=13"], ["europe"]):
+        self.assertEqual(calls, [(None, m.SEARCH_BAGS, {"month": 4})])
+        self.assertIn("everywhere (no area, month 4): 3 destinations", out)
+        for bad in (["month=13"], ["europe"], ["beaches"]):
             sys.argv = ["deal_watcher.py", "--area-test", *bad]
             with self.assertRaises(SystemExit):
                 self.quiet(m.main)
@@ -1557,16 +1320,6 @@ class TestManualCommands(InTempDir):
             sys.argv = ["deal_watcher.py", "--price-research", *argv]
             with self.assertRaises(SystemExit):
                 self.quiet(m.main)
-
-    def test_hub_check_rejects_bad_input(self):
-        m = load()
-        for bad in (["lih", "2027-01-07", "2027-01-13"], ["LIH", "01/07/2027", "2027-01-13"]):
-            with self.subTest(bad=bad):
-                sys.argv = ["deal_watcher.py", "--hub-check"] + bad
-                with self.assertRaises(SystemExit):
-                    self.quiet(m.main)
-
-
 
 # ---------------------------------------------------------------------------
 class TestStatusFile(InTempDir):
@@ -1593,10 +1346,10 @@ class TestStatusFile(InTempDir):
 
         m, st = self.run_live(fetch)
         self.assertEqual(st["schema"], 1)
-        self.assertEqual(st["credits_left"], 97)
+        self.assertEqual(st["credits_left"], 98)
         self.assertFalse(st["out_of_credits"])
         self.assertEqual(st["searches"]["general"], {"status": "ok", "results": 2})
-        self.assertEqual(st["searches"]["Hub-Hawaii"]["status"], "ok")
+        self.assertNotIn("Hub-Hawaii", st["searches"])
         self.assertEqual(st["errors"], [])
         self.assertEqual(st["ceilings"]["West"], 110)
         self.assertEqual(st["family_size"], 4)
@@ -1606,12 +1359,8 @@ class TestStatusFile(InTempDir):
         self.assertEqual(st["regions"]["direct|Boston|United States"], "Eastern US")
         self.assertEqual(st["regions"]["direct|Las Vegas|United States"], "West")
         self.assertEqual(st["regions"]["direct|Honolulu|United States"], "Hawaii")
-        self.assertEqual(st["regions"]["hub|Honolulu|United States"], "Hub to Hawaii")
+        self.assertNotIn("hub|Honolulu|United States", st["regions"])
         datetime.fromisoformat(st["last_run"])
-
-        # Second run the same day: the hub scan is skipped and says so.
-        _, st2 = self.run_live(fetch)
-        self.assertEqual(st2["searches"]["Hub-Hawaii"], {"status": "skipped"})
 
     def test_failures_and_secrets(self):
         def fetch(dur, departure_id=None, arrival_area_id=None, bags=0):
@@ -1673,14 +1422,12 @@ class TestWorkflowMenu(unittest.TestCase):
         return r.returncode, r.stdout.strip()
 
     def test_menu(self):
-        normal, test, bags, hub, check, research, area = self.mode["options"]
+        normal, test, bags, check, research, area = self.mode["options"]
         self.assertIn(self.mode["default"], self.mode["options"])
         self.assertEqual(self.sh(""), (0, "RUN"), "scheduled runs have no inputs")
         self.assertEqual(self.sh(normal), (0, "RUN"))
         self.assertEqual(self.sh(test), (0, "RUN --test-push"))
         self.assertEqual(self.sh(bags, "LIH 2027-01-07 2027-01-13"), (0, "RUN --bags-test"))
-        self.assertEqual(self.sh(hub, "LIH 2027-01-07 2027-01-13"), (0, "RUN --hub-check LIH 2027-01-07 2027-01-13"))
-        self.assertEqual(self.sh(hub)[0], 1)
         self.assertEqual(self.sh(check, "DFW 2027-01-30 2027-02-08"), (0, "RUN --deal-check DFW 2027-01-30 2027-02-08"))
         self.assertEqual(self.sh(check)[0], 1)
         self.assertEqual(self.sh(research, "LAS,OGG 2027-02-09 2027-02-16"),
@@ -1765,3 +1512,72 @@ class TestSlowerThanUsual(InTempDir):
         self.assertIn("Flight out about 8h slower than the fastest seen (2h 49m): likely a long layover",
                       bodies["Dallas (DFW)"])
         self.assertNotIn("slower", bodies["Las Vegas (LAS)"], "3h 30m slower: under the 4-hour line")
+
+
+class TestBookkeeping(InTempDir):
+    def test_old_bookkeeping_is_pruned_alerts_are_kept(self):
+        m = load()
+        conn = m.init_db()
+        old = (datetime.now(timezone.utc) - timedelta(days=50)).isoformat()
+        new = datetime.now(timezone.utc).isoformat()
+        rows = [("deals-scan|2026-10-01", old), ("hub-scan|2026-10-01", old), ("error|2026-10-01|abc", old),
+                ("rss|https://x/old", old), ("deal-credits|until-2026-10-27", old),
+                ("deals-scan|2026-12-05", new), ("deal-credits|until-2026-12-27", new),
+                ("SLC/PVU|Las Vegas", old), ("SLC/PVU|Dallas|2027-01-23|2027-01-30", old),
+                ("empty|general", old)]
+        conn.executemany("INSERT INTO seen_deals VALUES (?, 1, ?)", rows)
+        conn.commit()
+        self.assertEqual(m.prune_bookkeeping(conn), 5)
+        left = sorted(k for (k,) in conn.execute("SELECT deal_key FROM seen_deals"))
+        self.assertEqual(left, ["SLC/PVU|Dallas|2027-01-23|2027-01-30", "SLC/PVU|Las Vegas",
+                                "deal-credits|until-2026-12-27", "deals-scan|2026-12-05", "empty|general"])
+
+
+class TestMonthSearch(InTempDir):
+    def env(self, hour):
+        self.pushes, self.calls = [], []
+        m = live_module(self.pushes)
+        m.MONTH_SCAN_DAYS = "daily"
+
+        class FakeNow(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2026, 12, 8, hour, 17, tzinfo=tz or timezone.utc)
+
+        m.datetime = FakeNow
+
+        def fake(dur, departure_id=None, arrival_area_id=None, bags=0, max_duration=None, month=0):
+            self.calls.append((arrival_area_id, month))
+            if arrival_area_id is None and month:
+                return [dest("Las Vegas", 183, "Breeze", code="LAS", start="2027-04-11", end="2027-04-20")]
+            if arrival_area_id is None:
+                return [dest("Las Vegas", 107, "Frontier", code="LAS")]
+            return []
+
+        m.fetch_explore_deals = fake
+        return m
+
+    def test_months_two_to_six_ahead(self):
+        m = load()
+        months = {m.month_to_scan(date(2026, 12, 1) + timedelta(days=i)) for i in range(5)}
+        self.assertEqual(months, {2, 3, 4, 5, 6})
+        self.assertEqual({m.month_to_scan(date(2027, 10, 1) + timedelta(days=i)) for i in range(5)}, {12, 1, 2, 3, 4})
+
+    def test_evening_only_once_a_day_logged_but_not_the_latest_fare(self):
+        m = self.env(hour=9)
+        self.quiet(m.run)
+        self.assertEqual([c for c in self.calls if c[1]], [], "not on the morning run")
+        with open("status.json") as fh:
+            self.assertEqual(json.load(fh)["searches"]["Month"], {"status": "evenings"})
+        m = self.env(hour=19)
+        _, out = self.quiet(m.run)
+        month = m.month_to_scan(date(2026, 12, 8))
+        self.assertIn((None, month), self.calls)
+        with open("status.json") as fh:
+            self.assertEqual(json.load(fh)["searches"]["Month"], {"status": "ok", "results": 1, "month": month})
+        with open(glob.glob("history/prices-*.csv")[0], newline="") as fh:
+            sources = [r["source"] for r in csv.DictReader(fh) if r["city"] == "Las Vegas"]
+        self.assertIn(f"month-{month}", sources)
+        calls = len(self.calls)
+        self.quiet(m.run)
+        self.assertNotIn((None, month), self.calls[calls:], "once a day")
