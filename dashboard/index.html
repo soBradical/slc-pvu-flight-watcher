@@ -137,9 +137,11 @@ th .sort { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-it
 th .sort:hover { color: var(--ink); }
 th .sort:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
 th[aria-sort] .sort { color: var(--ink); }
-th .arrow { font-size: 10px; min-width: 8px; }
+/* The arrow hangs outside the heading text, so centered headings line up with their numbers. */
+th .sort { position: relative; }
+th .arrow { font-size: 10px; position: absolute; left: 100%; margin-left: 4px; }
 tbody tr:last-child td { border-bottom: 0; }
-td.r, th.r { text-align: right; }
+td.r, th.r { text-align: center; }
 .city { font-weight: 600; }
 .small { font-size: 12px; color: var(--ink-2); }
 tr.deal td:first-child { box-shadow: inset 3px 0 0 var(--good); }
