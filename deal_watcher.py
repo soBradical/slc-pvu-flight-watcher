@@ -348,9 +348,13 @@ def fetch_explore_deals(
     arrival_area_id: str | None = None,
     bags: int = 0,
     max_duration: int | None = None,
+    month: int = 0,
+    interest: str | None = None,
 ) -> list[dict]:
     """One Travel Explore search (1 credit). max_duration is in minutes for the flight
-    out; None uses MAX_FLIGHT_HOURS, 0 means no limit."""
+    out; None uses MAX_FLIGHT_HOURS, 0 means no limit. month 1-12 searches only that month
+    (0: the next 6 months). interest (e.g. /m/0b3yr, beaches) can't be combined with
+    flights only, so Explore may also list places reached by other ways of travel."""
     if max_duration is None:
         max_duration = MAX_FLIGHT_HOURS * 60
     params = {
@@ -359,12 +363,17 @@ def fetch_explore_deals(
         "adults": ADULTS,
         "stops": MAX_STOPS,
         "travel_duration": travel_duration,
-        "travel_mode": 1,  # flights only; by default Explore also lists places reached by other ways of travel
         "currency": "USD",
         "gl": "us",
         "hl": "en",
         "api_key": SERPAPI_KEY,
     }
+    if interest:
+        params["interest"] = interest
+    else:
+        params["travel_mode"] = 1  # flights only; by default Explore also lists places reached by other ways of travel
+    if month:
+        params["month"] = month
     if arrival_area_id:
         params["arrival_area_id"] = arrival_area_id
     if bags:
@@ -1646,24 +1655,40 @@ AREA_IDS = {  # Google's IDs for regions, used as Explore's arrival_area_id (Haw
     "mexico": "/m/0b90_r",
     "central-america": "/m/01tzh",
 }
+INTERESTS = {"beaches": "/m/0b3yr", "outdoors": "/g/11bc58l13w"}  # Explore's interests
+AREA_SEARCHES = set(AREA_IDS) | {"everywhere"} | set(INTERESTS)
 
 
-def run_area_test(areas: list[str]):
-    """Manual test (1 SerpAPI credit per area): what Explore returns from SLC/PVU when searched by
-    region, the way the Hawaii search works. For deciding on a beach search. No alerts."""
+def run_area_test(areas: list[str], month: int = 0):
+    """Manual test (1 SerpAPI credit per search): what Explore returns from SLC/PVU for a
+    region, for "everywhere", or for Explore's "beaches" interest, optionally for one month
+    only. For deciding on a beach search or month rotation. No alerts."""
     for area in areas:
-        area_id = AREA_IDS.get(area.lower(), area)
+        name = area.lower()
+        kwargs = {"bags": SEARCH_BAGS}
+        if month:
+            kwargs["month"] = month
+        if name in INTERESTS:
+            kwargs["interest"] = INTERESTS[name]
+            area_id = f"interest {INTERESTS[name]}"
+        elif name == "everywhere":
+            area_id = "no area"
+        else:
+            area_id = AREA_IDS.get(name, area)
+            kwargs["arrival_area_id"] = area_id
+        label = f"{area} ({area_id}{f', month {month}' if month else ''})"
         try:
-            dests = fetch_explore_deals(TRIP_DURATIONS[0], arrival_area_id=area_id, bags=SEARCH_BAGS)
+            dests = fetch_explore_deals(TRIP_DURATIONS[0], **kwargs)
         except Exception as exc:
-            print(f"{area} ({area_id}): failed - {redact(str(exc))[:150]}")
+            print(f"{label}: failed - {redact(str(exc))[:150]}")
             continue
         priced = sorted((d for d in dests if isinstance(d.get("flight_price"), (int, float))),
                         key=lambda d: d["flight_price"])
         countries = collections.Counter(d.get("country") or "?" for d in dests)
-        print(f"{area} ({area_id}): {len(dests)} destinations, {len(priced)} with a price; "
+        watched = sum(1 for d in priced if is_watched(d.get("name") or "", d.get("country") or ""))
+        print(f"{label}: {len(dests)} destinations, {len(priced)} with a price ({watched} watched); "
               + ", ".join(f"{c} {n}" for c, n in countries.most_common()))
-        for d in priced[:25]:
+        for d in priced[:40]:
             watched = "" if is_watched(d.get("name") or "", d.get("country") or "") else "  [not watched]"
             print(f"  {d.get('name')}, {d.get('country')}: ${d['flight_price']} {d.get('airline') or '?'}"
                   f", {d.get('number_of_stops')} stop(s), {fmt_gap(d.get('flight_duration') or 0)} out, "
@@ -2225,8 +2250,9 @@ def main() -> int:
     )
     parser.add_argument(
         "--area-test", nargs="*", metavar="AREA",
-        help="what Explore returns from SLC/PVU for a region: caribbean, mexico, central-america or a "
-             "/m/ ID (default caribbean; 1 SerpAPI credit each)",
+        help="what Explore returns from SLC/PVU: caribbean, mexico, central-america, a /m/ ID, "
+             "everywhere, beaches or outdoors (Explore's interests), optionally month=1-12 "
+             "(default caribbean; 1 SerpAPI credit each)",
     )
     parser.add_argument(
         "--bags-test", action="store_true",
@@ -2259,12 +2285,17 @@ def main() -> int:
         print("Test push sent.")
         return 0
     if args.area_test is not None:
-        areas = args.area_test or ["caribbean"]
-        if len(areas) > 3 or not all(a.lower() in AREA_IDS or re.fullmatch(r"/[mg]/[0-9a-z_]+", a) for a in areas):
-            sys.exit("Use --area-test with up to 3 of: " + ", ".join(AREA_IDS) + " (or a /m/ ID).")
+        words = args.area_test or []
+        months = [w for w in words if re.fullmatch(r"month=\d{1,2}", w.lower())]
+        areas = [w for w in words if w not in months] or ["caribbean"]
+        month = int(months[-1].split("=")[1]) if months else 0
+        if (len(areas) > 3 or not 0 <= month <= 12
+                or not all(a.lower() in AREA_SEARCHES or re.fullmatch(r"/[mg]/[0-9a-z_]+", a) for a in areas)):
+            sys.exit("Use --area-test with up to 3 of: " + ", ".join(sorted(AREA_SEARCHES))
+                     + " (or a /m/ ID), and optionally month=1-12.")
         if not SERPAPI_KEY:
             sys.exit("SERPAPI_KEY is not set.")
-        run_area_test(areas)
+        run_area_test(areas, month)
         return 0
     if args.bags_test:
         if not SERPAPI_KEY:
