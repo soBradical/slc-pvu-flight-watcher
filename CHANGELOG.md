@@ -11,6 +11,12 @@ date if it isn't there yet), for example under Changed:
 ## 2026-12-05
 
 ### Changed
+- **Area test takes `beaches`, `outdoors`, `everywhere` and `month=1`–`12`.** Explore has
+  "beaches" and "outdoors" interests (which can't be combined with flights only) and a
+  month setting; the watcher always searches the next 6 months. These test whether one beach search could cover
+  Mexico, the Caribbean and Hawaii, and whether rotating months on one run would give
+  seasonal prices for no extra credits (prices changed for 39% of destinations between
+  runs in the first week, so the second daily run isn't pure repetition).
 - Dashboard: "of 250/mo" sits next to the number of credits left.
 - Dashboard: the Per person, total and Ceiling columns are centered under their
   headings (the sort arrow no longer shifts the heading). Phones are unchanged.
