@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-04T16:17:30+00:00",
- "credits_left": 142,
+ "last_run": "2026-12-05T02:17:47+00:00",
+ "credits_left": 138,
  "plan": {
   "searches_per_month": 250,
   "renews": "2026-12-27"
@@ -16,14 +16,12 @@
    "status": "ok",
    "results": 11
   },
-  "Hub-Hawaii": {
-   "status": "off-day"
+  "Mexico": {
+   "status": "starts",
+   "from": "2026-12-27"
   },
   "Deals": {
-   "status": "ok",
-   "results": 30,
-   "new": 9,
-   "with_usual": 0
+   "status": "skipped"
   }
  },
  "feeds": {
@@ -455,10 +453,10 @@
   "direct|Kauai|United States": "Hawaii",
   "direct|Kailua-Kona|United States": "Hawaii",
   "direct|Hilo|United States": "Hawaii",
-  "direct|Lanai|United States": "Hawaii",
+  "direct|Lanai|United States": "Not watched",
   "direct|Kahului|United States": "Hawaii",
   "direct|Kapalua|United States": "Hawaii",
-  "direct|Ho'olehua|United States": "Hawaii",
+  "direct|Ho'olehua|United States": "Not watched",
   "hub|Honolulu|United States": "Hub to Hawaii",
   "hub|Kauai|United States": "Hub to Hawaii",
   "hub|Kailua-Kona|United States": "Hub to Hawaii",
@@ -474,16 +472,16 @@
   "direct|Rapid City|United States": "Central US",
   "direct|San Jose|United States": "West",
   "direct|Santa Rosa|United States": "West",
-  "direct|Twin Falls|United States": "West",
+  "direct|Twin Falls|United States": "Not watched",
   "direct|Monterey|United States": "West",
-  "direct|Elko|United States": "West",
+  "direct|Elko|United States": "Not watched",
   "direct|Oklahoma City|United States": "Central US",
   "direct|Cedar City|United States": "Not watched",
-  "direct|Grand Junction|United States": "West",
+  "direct|Grand Junction|United States": "Not watched",
   "direct|Long Beach|United States": "West",
   "direct|Milwaukee|United States": "Eastern US",
   "direct|St. George|United States": "Not watched",
-  "direct|Idaho Falls|United States": "West",
+  "direct|Idaho Falls|United States": "Not watched",
   "direct|Oakland|United States": "West",
   "direct|Santa Ana|United States": "West",
   "direct|Cincinnati|United States": "Eastern US",
