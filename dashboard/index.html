@@ -432,7 +432,7 @@ function renderHealth(status) {
   box.append(el("div", { class: "card tile" },
     el("div", { class: "label", text: "SerpAPI credits left" }),
     el("div", { class: "value" }, left == null ? "Unknown" : String(left),
-      left == null ? null : el("span", { class: "of", text: `of ${perMonth} a month` })),
+      left == null ? null : el("span", { class: "of", text: `of ${perMonth}/mo` })),
     meter,
     el("div", { class: "detail" }, badge(credKind, status.out_of_credits ? "Searches paused" :
       { good: "Plenty", warning: "Getting low", critical: "Low", neutral: "Not checked" }[credKind]),
