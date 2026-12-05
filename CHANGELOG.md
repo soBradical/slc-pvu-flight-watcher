@@ -10,13 +10,30 @@ date if it isn't there yet), for example under Changed:
 
 ## 2026-12-05
 
+### Added
+- **One-month search on evening runs** (1 credit; Tuesday, Wednesday and Thursday until
+  Dec 27, then every evening: `MONTH_SCAN_DAYS`, `MONTH_SCAN_DAILY_FROM`). The normal
+  search picks each destination's cheapest dates in the next 6 months; on Dec 5 that was
+  January or February for 55 of 60 places, so later trips never showed up. An April-only
+  Area test found the same places at a median $62 more, with Breeze nonstops from Provo
+  cheapest to Las Vegas, Phoenix, San Francisco, Dallas and Washington. This search takes
+  a different month each time, 2 to 6 months ahead, and saves its prices (`source`
+  "month-N") for per-city, per-month baselines at the Dec 28 recheck. Its fares can
+  alert, but the dashboard's tables and charts show only the normal search. Weekdays
+  because airlines publish fare changes four times a weekday and once on weekends.
+- **Area test with Explore's beaches and outdoors interests** (Dec 5): both returned
+  mostly US cities (beaches: 57 of 71, led by Las Vegas, Phoenix and Denver; no Cancún,
+  Puerto Vallarta or Caribbean islands), so they aren't used.
+
 ### Changed
-- **Area test takes `beaches`, `outdoors`, `everywhere` and `month=1`–`12`.** Explore has
-  "beaches" and "outdoors" interests (which can't be combined with flights only) and a
-  month setting; the watcher always searches the next 6 months. These test whether one beach search could cover
-  Mexico, the Caribbean and Hawaii, and whether rotating months on one run would give
-  seasonal prices for no extra credits (prices changed for 39% of destinations between
-  runs in the first week, so the second daily run isn't pure repetition).
+- **Dashboard loads the last 3 months of price history** (`HISTORY_MONTHS`). Each month
+  is about 500 KB, so loading every month would reach about 6 MB a visit after a year.
+  The full history stays in `history/`.
+- **Old bookkeeping in `deals.db` is deleted after 45 days** (`BOOKKEEPING_KEEP_DAYS`):
+  which searches ran on a given day, error and quota pushes sent, feed posts seen and
+  past deal-check budgets. Remembered alert prices are kept.
+- **Area test takes `everywhere` and `month=1`–`12`**, to compare one month with the
+  normal search (which covers the next 6 months).
 - Dashboard: "of 250/mo" sits next to the number of credits left.
 - Dashboard: the Per person, total and Ceiling columns are centered under their
   headings (the sort arrow no longer shifts the heading). Phones are unchanged.
@@ -28,6 +45,17 @@ date if it isn't there yet), for example under Changed:
   (checked Dec 5, 2026), so fares now show PVU or SLC, and "SLC/PVU" only for American.
   Deal checks still show the airport they found. Sun Country starts SLC–Mesa on April 15,
   2027 (an SLC airline); update the list if an airline starts or stops flying from Provo.
+
+### Removed
+- **Hub scan code** (LAX/SEA/SFO/PHX to Hawaii plus a separate SLC/PVU flight), its
+  settings (`HUB_SCAN_DAYS`, `HUB_HAWAII_TOTAL_MAX`, `POSITIONING_*`, `HUB_CHECK_*`), the
+  Hub check manual run and the "Hub to Hawaii" ceiling. It was turned off on Dec 4: in
+  its first week hub totals ran $427–487 while direct Hawaii fares ran $351–516, and none
+  came near the $300 hub ceiling. The 20-credit reserve that deal checks keep is now
+  `CREDIT_RESERVE`. Old hub rows in the price history are ignored.
+- **Beaches and outdoors options in the Area test**, added earlier the same day. Both
+  interests returned mostly US cities (see Added), so the one-month search and the Mexico
+  search cover beach trips better.
 
 ## 2026-12-04
 
