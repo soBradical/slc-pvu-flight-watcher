@@ -347,7 +347,7 @@ class TestCarryOnPricing(InTempDir):
         m.fetch_explore_deals = fake
         _, out = self.quiet(m.run, None, "saved.json")
         self.assertEqual(calls, [1, 1, 1])
-        self.assertIn("$102 RT/person: SLC/PVU -> Las Vegas", out)
+        self.assertIn("$102 RT/person: SLC -> Las Vegas", out)
         self.assertIn("Total: $102 w/ carry-on", out)
         self.assertNotIn("-> Phoenix", out)
         with open("saved.json") as fh:
@@ -463,22 +463,33 @@ class TestDepartureAirport(InTempDir):
         pushes = []
         m = live_module(pushes)
         vegas = dest("Las Vegas", 90, "Allegiant", code="LAS")
+        dallas = dest("Dallas", 150, "American", code="DFW")
         honolulu = dest("Honolulu", 300, code="HNL")
 
         def fake(dur, departure_id=None, arrival_area_id=None, bags=0):
             if arrival_area_id is None:
-                return [vegas]
+                return [vegas, dallas]
             return [honolulu] if departure_id == "SLC" else []
 
         m.fetch_explore_deals = fake
         _, out = self.quiet(m.run)
         titles = [t for t, _ in pushes]
-        self.assertTrue(any("SLC/PVU -> Las Vegas" in t for t in titles), titles)
+        self.assertTrue(any("PVU -> Las Vegas" in t for t in titles), "Allegiant flies only from PVU")
+        self.assertTrue(any("SLC/PVU -> Dallas" in t for t in titles), "American flies from both")
         self.assertTrue(any("SLC -> Honolulu" in t for t in titles), titles)
         with open(glob.glob("history/prices-*.csv")[0], newline="") as fh:
             rows = list(csv.DictReader(fh))
         self.assertEqual({r["city"]: r["departure_airport"] for r in rows if r["scan"] == "direct"},
-                         {"Las Vegas": "", "Honolulu": "SLC"})
+                         {"Las Vegas": "PVU", "Dallas": "", "Honolulu": "SLC"})
+
+    def test_airport_from_the_airline(self):
+        m = load()
+        for airline, label in [("Frontier", "SLC"), ("Breeze", "PVU"), ("Allegiant", "PVU"), ("American", ""),
+                               ("American Eagle", ""), ("Delta and United", "SLC"),
+                               ("Alaska, Delta, and WestJet", "SLC"), ("American and Delta", ""),
+                               ("Multiple airlines", ""), ("", "")]:
+            self.assertEqual(m.departure_airport({"airline": airline}, ["SLC", "PVU"]), label, airline)
+        self.assertEqual(m.departure_airport({"airline": "Delta"}, ["LAX", "SEA"]), "", "hub searches can't tell")
 
     def test_old_history_files_get_the_new_column(self):
         m = load()
@@ -785,7 +796,7 @@ class TestDealCheckOnAlerts(InTempDir):
         os.remove("deals.db")
         self.quiet(m2.run)
         self.assertNotIn("Checked now", self.pushes[0][1])
-        self.assertIn("RT/person: SLC/PVU -> Dallas", self.pushes[0][0])
+        self.assertIn("RT/person: SLC -> Dallas", self.pushes[0][0])
 
     def test_budget_and_reserve(self):
         m = self.env(price=150, spent=28)
