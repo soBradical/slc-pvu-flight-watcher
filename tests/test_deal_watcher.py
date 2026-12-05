@@ -1394,6 +1394,18 @@ class TestManualCommands(InTempDir):
         self.assertIn("Cheapest workable hop: SLC 5:30 AM -> LAX 6:50 AM", out)
         self.assertFalse(os.path.exists("deals.db"))
 
+    def test_explore_month_and_interest(self):
+        m = load(stub_network=False)
+        urls = []
+        m.urlopen = lambda req, timeout=0: (urls.append(req.full_url), FakeResp(b'{"destinations": []}'))[1]
+        m.fetch_explore_deals(2)
+        self.assertIn("travel_mode=1", urls[0])
+        self.assertNotIn("month=", urls[0])
+        m.fetch_explore_deals(2, month=4, interest="/m/0b3yr")
+        self.assertIn("month=4", urls[1])
+        self.assertIn("interest=%2Fm%2F0b3yr", urls[1])
+        self.assertNotIn("travel_mode", urls[1], "Explore doesn't allow interest with flights only")
+
     def test_fetch_deals_url(self):
         m = load(stub_network=False)
         urls = []
@@ -1498,8 +1510,8 @@ class TestManualCommands(InTempDir):
         m = live_module([])
         calls = []
 
-        def fake(dur, departure_id=None, arrival_area_id=None, bags=0):
-            calls.append((arrival_area_id, bags))
+        def fake(dur, departure_id=None, arrival_area_id=None, bags=0, **kw):
+            calls.append((arrival_area_id, bags) + ((kw,) if kw else ()))
             return [dest("Montego Bay", 420, "American", "Jamaica", code="MBJ"),
                     dest("Toronto", 300, "Air Canada", "Canada", code="YYZ"),
                     {"name": "Nassau", "country": "Bahamas"}]
@@ -1509,7 +1521,7 @@ class TestManualCommands(InTempDir):
         sys.argv = ["deal_watcher.py", "--area-test"]
         rc, out = self.quiet(m.main)
         self.assertEqual((rc, calls), (0, [("/m/0261m", m.SEARCH_BAGS)]), "Caribbean by default")
-        self.assertIn("caribbean (/m/0261m): 3 destinations, 2 with a price; Jamaica 1, Canada 1, Bahamas 1", out)
+        self.assertIn("caribbean (/m/0261m): 3 destinations, 2 with a price (1 watched); Jamaica 1, Canada 1, Bahamas 1", out)
         self.assertIn("  Toronto, Canada: $300 Air Canada", out)
         self.assertIn("[not watched]", out.split("Toronto")[1].split("\n")[0])
         self.assertIn("ceiling $500", out.split("Montego Bay")[1].split("\n")[0])
@@ -1517,6 +1529,21 @@ class TestManualCommands(InTempDir):
         calls.clear()
         self.quiet(m.main)
         self.assertEqual([c[0] for c in calls], ["/m/0b90_r", "/m/01tzh"])
+        sys.argv = ["deal_watcher.py", "--area-test", "beaches", "everywhere", "month=4"]
+        calls.clear()
+        _, out = self.quiet(m.main)
+        self.assertEqual(calls, [(None, m.SEARCH_BAGS, {"month": 4, "interest": "/m/0b3yr"}),
+                                 (None, m.SEARCH_BAGS, {"month": 4})])
+        self.assertIn("beaches (interest /m/0b3yr, month 4): 3 destinations", out)
+        self.assertIn("everywhere (no area, month 4):", out)
+        sys.argv = ["deal_watcher.py", "--area-test", "outdoors"]
+        calls.clear()
+        self.quiet(m.main)
+        self.assertEqual(calls, [(None, m.SEARCH_BAGS, {"interest": "/g/11bc58l13w"})])
+        for bad in (["month=13"], ["europe"]):
+            sys.argv = ["deal_watcher.py", "--area-test", *bad]
+            with self.assertRaises(SystemExit):
+                self.quiet(m.main)
         sys.argv = ["deal_watcher.py", "--area-test", "europe"]
         with self.assertRaises(SystemExit):
             self.quiet(m.main)
