@@ -1103,7 +1103,7 @@ function renderMap(list, family, status, showInTable) {
       return [(hx0 + x) / 2 + nx * bend, (hy0 + y) / 2 + ny * bend];
     };
     const arcPath = p => {
-      if (!inInset(p)) { const [cx, cy] = bendTo(p.x, p.y); return `M${hx0},${hy0} Q${cx},${cy} ${p.x},${p.y}`; }
+      if (!inInset(p)) { const [cx, cy] = bendTo(p.x, p.y); return [`M${hx0},${hy0} Q${cx},${cy} ${p.x},${p.y}`, null]; }
       // Alaska and Hawaii: head for where the place really is (off the map: Hawaii is due west,
       // Alaska up and to the left) and stop at the map's edge; the line then picks up inside the box.
       const box = MAP_GEO.boxes[p.at[0] < 30 ? "hi" : "ak"];
@@ -1121,15 +1121,21 @@ function renderMap(list, family, status, showInTable) {
       const ts = [dx > 0 ? (box[0] + box[2] - p.x) / dx : dx < 0 ? (box[0] - p.x) / dx : Infinity,
                   dy > 0 ? (box[1] + box[3] - p.y) / dy : dy < 0 ? (box[1] - p.y) / dy : Infinity];
       const k = Math.min(...ts, 1), ix = p.x + dx * k, iy = p.y + dy * k;
-      return `M${hx0},${hy0} Q${q1[0]},${q1[1]} ${ex},${ey} M${ix},${iy} L${p.x},${p.y}`;
+      return [`M${hx0},${hy0} Q${q1[0]},${q1[1]} ${ex},${ey}`, `M${ix},${iy} L${p.x},${p.y}`];
     };
+    // The part on the main map is drawn under the Alaska and Hawaii boxes, so a line heading off the
+    // map passes beneath them; the part inside a box is drawn on top of it.
+    const arcUnder = svgEl("g", { class: "arcs" });
+    svg.insertBefore(arcUnder, svg.querySelector("rect.inset"));
     const drawArcs = () => {
       if (!arcLayer) return;
-      arcLayer.replaceChildren();
+      arcLayer.replaceChildren(); arcUnder.replaceChildren();
       for (const [p, solid] of [[selected, true], [hovered !== selected ? hovered : null, false]]) {
         if (!p) continue;
-        arcLayer.append(svgEl("path", { class: `arc${solid ? " on" : ""}`, d: arcPath(p), "stroke-width": 2 * arcLs,
-          "stroke-dasharray": solid ? "none" : `${5 * arcLs} ${4 * arcLs}` }));
+        const style = { class: `arc${solid ? " on" : ""}`, "stroke-width": 2 * arcLs, "stroke-dasharray": solid ? "none" : `${5 * arcLs} ${4 * arcLs}` };
+        const [mainD, boxD] = arcPath(p);
+        arcUnder.append(svgEl("path", { ...style, d: mainD }));
+        if (boxD) arcLayer.append(svgEl("path", { ...style, d: boxD }));
       }
       svg.querySelectorAll(".lab.hot").forEach(g => g.classList.remove("hot"));
       for (const p of [selected, hovered]) p?.label?.classList.add("hot");
