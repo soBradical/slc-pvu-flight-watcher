@@ -64,7 +64,7 @@ If the flight out is more than 4 hours slower than the fastest seen for that des
 
 The watcher also reads one free deal feed, [The Flight Deal](https://www.theflightdeal.com/), and alerts on posts that mention SLC or Provo. Feeds cost no credits.
 
-Every fare it sees goes into a monthly price log (`history/prices-YYYY-MM.csv`), so you can tune the ceilings from real data.
+Every fare it sees goes into a monthly price log (`data/history/prices-YYYY-MM.csv`), so you can tune the ceilings from real data.
 
 ### Deal check
 
@@ -97,7 +97,7 @@ Ceilings are round-trip dollars per person, carry-on included. Edit them at the 
 | `EUROPE_SA_MAX` | $580 | Europe and South America |
 | `LONG_HAUL_PACIFIC_MAX` | $750 | Asia, Oceania, the Middle East, Africa |
 
-The ceilings were set on Nov 29, 2026 from Google's typical price range for each region's main routes plus the carry-on fee. The data is in `history/price-research.csv`. A fare under its ceiling is roughly in the cheapest 20% for its route. Once a few weeks of data exist, review the ceilings against `history/prices-*.csv`.
+The ceilings were set on Nov 29, 2026 from Google's typical price range for each region's main routes plus the carry-on fee. The data is in `data/history/price-research.csv`. A fare under its ceiling is roughly in the cheapest 20% for its route. Once a few weeks of data exist, review the ceilings against `data/history/prices-*.csv`.
 
 ## Setup
 
@@ -171,12 +171,12 @@ Go to **Actions > Check SLC and PVU Flight Deals > Run workflow** and pick an op
 | Test notification | Sends one test push and stops. | 0 |
 | Bags test | Compares Explore prices with and without a carry-on and shows which airline becomes cheapest. If the scan is using estimated bag fees and carry-on pricing works again, it also ends that fallback. | 2 |
 | Deal check | Box: `AIRPORT START END`, for example `DFW 2027-01-30 2027-02-08`. Prints that trip in full: flights, times, layovers, Google's typical price range and booking options with bag prices. No alerts. | up to 3 |
-| Price research | Box: `AIRPORTS START END [FROM]`, for example `LAS,MCO,OGG 2027-02-09 2027-02-16`. Add `SLC,PVU` at the end to search from both (default: SLC). For each airport, it prints the cheapest round trip (up to 1 stop, no bags), Google's typical price range and recent price history, and adds a line to `history/price-research.csv`. Used to set ceilings. No alerts. | 1 per airport (15 max) |
+| Price research | Box: `AIRPORTS START END [FROM]`, for example `LAS,MCO,OGG 2027-02-09 2027-02-16`. Add `SLC,PVU` at the end to search from both (default: SLC). For each airport, it prints the cheapest round trip (up to 1 stop, no bags), Google's typical price range and recent price history, and adds a line to `data/history/price-research.csv`. Used to set ceilings. No alerts. | 1 per airport (15 max) |
 | Area test | Box: up to 3 of `caribbean`, `mexico`, `alaska`, `central-america`, a Google `/m/` area ID or `everywhere`, optionally with `month=1`–`12`. Empty means `caribbean`. Example: `everywhere month=4`. Shows what Explore returns, with prices, airlines, ceilings and how many are watched. No alerts. | 1 per search |
 
 ## Dashboard
 
-`dashboard/index.html` reads `status.json` and `history/` from the repository, so it updates by itself a minute or so after each run. It costs no credits.
+`dashboard/index.html` reads `data/status.json` and `data/history/` from the repository, so it updates by itself a minute or so after each run. It costs no credits.
 
 - **Header:** a status pill (for example "All OK · 130 credits", or amber or red when something needs attention) that links to Watcher health, and a Light / Dark / Auto theme switch.
 - **Fares:** each destination's latest fare against its ceiling. Green means under the ceiling, amber means within 15%. You can set the number of travelers (1–9) for totals, star favorites to keep them at the top, and open a trip on Google Flights. Checked trips show their flights when you tap them. Click a destination to see its price over time.
@@ -186,7 +186,7 @@ Go to **Actions > Check SLC and PVU Flight Deals > Run workflow** and pick an op
 - **Trends:** the cheapest fare per day for each region, and a chart for any destination.
 - **Watcher health:** the last and next run, credits left and when they reset, deal checks used, and each search's last result and next run.
 
-The dashboard loads the last 3 months of history (`HISTORY_MONTHS`) so it stays fast on a phone. Until the first run writes `status.json`, Watcher health says "No status yet". The fare tables and charts work from the price history right away.
+The dashboard loads the last 3 months of history (`HISTORY_MONTHS`) so it stays fast on a phone. Until the first run writes `data/status.json`, Watcher health says "No status yet". The fare tables and charts work from the price history right away.
 
 ## Running locally
 
@@ -194,7 +194,7 @@ You need Python 3.10 or newer (the workflow uses 3.12). There are no packages to
 
 ```bash
 python deal_watcher.py                          # normal run
-python deal_watcher.py --dry-run                # print alerts instead of sending; deals.db is not changed
+python deal_watcher.py --dry-run                # print alerts instead of sending; data/deals.db is not changed
 python deal_watcher.py --save-fixture f.json    # normal run, then save the raw search results
 python deal_watcher.py --fixture f.json         # re-run from a saved file: no credits, no network searches
 python deal_watcher.py --test-push              # send one test notification
@@ -226,14 +226,18 @@ The **Tests** workflow runs on every change to `deal_watcher.py`, the tests or a
 | `.github/workflows/watch.yml` | The scan and the manual-run options |
 | `.github/workflows/tests.yml` | Runs the tests when the code changes |
 | `tests/test_deal_watcher.py` | Offline tests |
-| `deals.db` | SQLite memory of past alerts, deal checks and destination coordinates. Committed by the workflow after each run. |
-| `history/prices-YYYY-MM.csv` | Every fare seen, one file per month, with the ceiling that applied. Opens in Excel or Google Sheets. |
-| `history/price-research.csv` | Results of Price research runs |
-| `status.json` | The last run's results, for the dashboard. Committed by the workflow after each run. |
+| `data/` | Everything the watcher writes. The workflow commits it after each run, so don't edit these by hand. |
+| `data/deals.db` | SQLite memory of past alerts, deal checks and destination coordinates |
+| `data/history/prices-YYYY-MM.csv` | Every fare seen, one file per month, with the ceiling that applied. Opens in Excel or Google Sheets. |
+| `data/history/price-research.csv` | Results of Price research runs |
+| `data/status.json` | The last run's results, for the dashboard |
 | `dashboard/index.html` | The dashboard |
+| `dashboard/map-geo.json` | The map's outlines (Natural Earth, public domain), already projected. Rarely changes. |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are |
+| `.gitignore` | Keeps Python caches, `.env` files and local test fixtures out of commits |
+| `LICENSE` | MIT license |
 
-After each run, the workflow commits `deals.db`, `history/` and `status.json`. If you edit files in the web editor during a run, it pulls your changes before pushing.
+After each run, the workflow commits `data/`. If you edit files in the web editor during a run, it pulls your changes before pushing.
 
 ## Errors and warnings
 
@@ -253,17 +257,17 @@ GitHub also emails you about failed runs. Since the error push covers them, you 
   - Travel times are for the flight out only. The flight back is known only for deal-checked trips.
 - **Departure airport:** when the search doesn't say which airport a fare leaves from, the airline decides it (`PVU_AIRLINES`). Allegiant and Breeze fly only from PVU, American from both, and every other airline only from SLC. Update the list if that changes.
 - **Carry-on pricing fallback:** if the everywhere search can't price a carry-on, it repeats without one and adds estimated fees (`CARRY_ON_FEES_RT`, `UNITED_NA_CARRY_ON_RT`). It retries carry-on pricing after 7 days (`CARRY_ON_RETRY_DAYS`). Alerts say "est. bag fee", and the dashboard marks those prices with \*. The estimates are hard-coded, so check them now and then. Set `SEARCH_BAGS = 0` to always use base fares plus estimates.
-- **Price log columns:** older rows in `history/prices-*.csv` list the base fare plus a `bag_fee`, and newer rows list the carry-on price with `bag_fee` 0. Compare `total_price`, which means the same in both.
+- **Price log columns:** older rows in `data/history/prices-*.csv` list the base fare plus a `bag_fee`, and newer rows list the carry-on price with `bag_fee` 0. Compare `total_price`, which means the same in both.
 - **Group fares:** fares for 4 people may not all be available at the single-seat price.
-- **Bookkeeping cleanup:** day-to-day bookkeeping in `deals.db` is deleted after 45 days (`BOOKKEEPING_KEEP_DAYS`). Remembered alert prices are kept.
+- **Bookkeeping cleanup:** day-to-day bookkeeping in `data/deals.db` is deleted after 45 days (`BOOKKEEPING_KEEP_DAYS`). Remembered alert prices are kept.
 
 ## Troubleshooting
 
-- **No alerts:** this is normal. Alerts fire only when a fare is under its ceiling. To see how close the best fares came, check the dashboard or the latest `history/prices-*.csv`.
+- **No alerts:** this is normal. Alerts fire only when a fare is under its ceiling. To see how close the best fares came, check the dashboard or the latest `data/history/prices-*.csv`.
 - **A scheduled run didn't happen:** check the job's history on cron-job.org. A 401 means the token expired or was deleted. A 404 means the URL or the token's repository access is wrong. Also check that Actions is enabled under **Settings > Actions**.
 - **Red run in Actions:** open the log. The error is also in your push notification.
 - **The test notification doesn't arrive:** check that `NTFY_TOPIC` exactly matches the topic your phone is subscribed to.
-- **Alerts repeat after a code change:** the format of the saved keys in `deals.db` probably changed. Deleting `deals.db` gives a clean start, and the next run recreates it. This also clears the dashboard's Recent alerts, deal checks and map coordinates until new runs fill them in.
+- **Alerts repeat after a code change:** the format of the saved keys in `data/deals.db` probably changed. Deleting `data/deals.db` gives a clean start, and the next run recreates it. This also clears the dashboard's Recent alerts, deal checks and map coordinates until new runs fill them in.
 
 ## License
 
