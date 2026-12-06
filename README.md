@@ -13,7 +13,7 @@ Each run makes two SerpAPI "Google Travel Explore" searches for one-week trips (
 
 On Tuesday, Wednesday and Thursday evenings (`MONTH_SCAN_DAYS`; every evening from Dec 27, `MONTH_SCAN_DAILY_FROM`) it runs one more everywhere search for a **single month**, 2 to 6 months ahead, taking turns (1 credit). The normal search picks each destination's cheapest dates in the next 6 months, which in its first week was January or February for 55 of 60 places, so later trips (spring, shoulder seasons) never showed up. These prices are saved in the history (`source` "month-4" for April and so on) for seasonal baselines and can alert like any other fare, but the dashboard's tables and charts show only the normal search.
 
-From Dec 27, 2026 (`MEXICO_SCAN_FROM`, when credits renew), on Monday, Wednesday and Friday's first run (`MEXICO_SCAN_DAYS`), it also searches **Mexico** on its own (1 credit), the way the Hawaii search works. The everywhere search rarely returns Mexico's beach towns (Cancún, Puerto Vallarta, Tulum, Cozumel); this one does, with its own 11-hour flight-out limit (`MEXICO_MAX_FLIGHT_HOURS`). Only places the everywhere search didn't return are added.
+From Dec 27, 2026 (`AREA_SCANS_FROM`, when credits renew), it also runs **region searches** (`AREA_SCANS`, 1 credit each), the way the Hawaii search works, for places the everywhere search rarely or never returns: **Mexico** on Monday, Wednesday and Friday (Cancún, Puerto Vallarta, Tulum, Cozumel; 11-hour flight-out limit), the **Caribbean** on Tuesday (San Juan, St. Thomas and the islands; 14 hours, since most islands are 8–11 hours with a stop) and **Alaska** on Thursday (11 hours). Each runs on the first run of its day and only adds places the everywhere search didn't return.
 
 On Monday, Wednesday and Friday (`DEALS_SCAN_DAYS`, first run of the day) it also runs a **Google Flights Deals** search from SLC. Since Dec 4 (a trial) it's searched without Deals' own one-week and stops filters, which returned only US cities and no usual prices; the watcher keeps trips of 5–10 nights (`DEALS_MIN_NIGHTS`, `DEALS_MAX_NIGHTS`) with up to one stop, and only destinations the Explore searches didn't return. Explore's everywhere search only returns the US, Canada and Mexico; Deals adds the Caribbean and farther, with Google's usual price and discount for each fare. Deals searches from SLC only, because it returns nothing for SLC and PVU together. A Deals fare 65% or more below Google's usual price (`EXCEPTIONAL_DISCOUNT_PCT`) alerts even when it's over its ceiling; the alert is tagged, for example `[72% OFF]`.
 
@@ -117,10 +117,10 @@ Until the first run that writes `status.json`, the health section says "No statu
 | Item | Credits |
 |---|---|
 | Each run: everywhere + Hawaii | 2 (4 a day) |
-| Mexico (Mon, Wed, Fri, from Dec 27) | 3 a week |
+| Region searches from Dec 27: Mexico (Mon, Wed, Fri), Caribbean (Tue), Alaska (Thu) | 5 a week |
 | One-month search (Tue, Wed, Thu evenings; daily from Dec 27) | 3 a week, then 7 |
 | Deals (Mon, Wed, Fri) | 3 a week |
-| Per month, scheduled searches | about 146 now, about 176 from Dec 27 |
+| Per month, scheduled searches | about 146 now, about 184 from Dec 27 |
 | Deal checks (2–3 per alert, capped) | up to 30 a month, usually less |
 
 That leaves a cushion under the 250 free searches a month. Checking your credit balance and the account details is free. You get a push when fewer than 20 credits are left (once per billing period). The watcher reads your plan's reset date from SerpAPI, so the low-credit warning and the deal-check budget reset when your credits do; if SerpAPI gives no date, they reset on the 1st of the month.
