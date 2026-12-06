@@ -18,26 +18,26 @@ Which section an entry goes in:
 Start each entry with a short bold label, then what changed, then why (with the evidence, if
 any). When an entry renames or replaces settings, name the old ones.
 
-## Upcoming: Dec 28 recheck
+## Upcoming: Jan 1 recheck
 
 Decisions waiting for the Dec 27 credit reset and about 4 weeks of price history. Move each
 item to that day's entry once it's done.
 
+- [ ] **Region searches and daily one-month search:** confirm they started on Dec 27
+  (`AREA_SCANS_FROM`, `MONTH_SCAN_DAILY_FROM`), then remove the pre-Dec 27 notes from the
+  README.
 - [ ] **Price ceilings:** recheck all of them against `data/history/prices-*.csv` and
   shoulder-season Price research (set Nov 29).
+- [ ] **One-month baselines:** build per-city, per-month baselines from the `month-N` rows
+  (since Dec 5).
 - [ ] **Deals trial:** if it still adds nothing the Explore searches missed, turn it off
   (`DEALS_SCAN_DAYS = ""`) (since Dec 4).
 - [ ] **United carry-on estimate:** review `UNITED_NA_CARRY_ON_RT` ($45). One fare to Ottawa
   showed +$120 (Nov 29).
-- [ ] **One-month baselines:** build per-city, per-month baselines from the `month-N` rows
-  (since Dec 5).
-- [ ] **Best-month grid:** add it to the dashboard from the `month-N` rows (approved Dec 5;
-  needs about 3 weeks of daily one-month data).
 - [ ] **Region charts:** decide whether "Cheapest fare per day, by region" stays, is replaced
   (best-month grid, deals per day, region vs. usual) or is removed (questioned Dec 5).
-- [ ] **Region searches and daily one-month search:** confirm they started on Dec 27
-  (`AREA_SCANS_FROM`, `MONTH_SCAN_DAILY_FROM`), then remove the pre-Dec 27 notes from the
-  README.
+- [ ] **Best-month grid:** add it to the dashboard from the `month-N` rows (approved Dec 5;
+  needs about 3 weeks of daily one-month data). Scheduled for Jan 22.
 
 ## 2026-12-06
 
