@@ -200,6 +200,14 @@ tr.close td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
 .tip strong { font-size: 14px; display: block; }
 .big-chart { padding: 14px 14px 8px; }
 .empty { padding: 18px 14px; color: var(--ink-2); font-size: 14px; }
+ul.alerts { list-style: none; margin: 0; padding: 4px 0; }
+ul.alerts li { padding: 8px 14px; border-top: 1px solid var(--grid); }
+ul.alerts li:first-child { border-top: 0; }
+ul.alerts a { color: inherit; }
+.star { all: unset; cursor: pointer; color: var(--ink-2); margin-right: 6px; font-size: 15px; line-height: 1; }
+.star.on { color: #e0a100; }
+.star:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 3px; }
+.small.below { color: var(--good-ink); font-weight: 600; }
 details { margin-top: 10px; }
 summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
 details table { margin-top: 6px; font-size: 13px; }
@@ -221,6 +229,12 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
     <h2 id="h-health" style="margin-top:8px">Watcher health</h2>
     <div class="health" id="health"></div>
     <div id="errors"></div>
+  </section>
+
+  <section aria-labelledby="h-alerts">
+    <h2 id="h-alerts">Recent alerts</h2>
+    <p class="sub">The latest pushes the watcher sent, newest first, even if the fare has since gone up. The price is the checked price with a carry-on when the trip was checked.</p>
+    <div class="card" id="alerts"></div>
   </section>
 
   <section aria-labelledby="h-direct">
@@ -326,8 +340,11 @@ function ago(iso) {
 function badge(kind, text) {
   return el("span", { class: `badge ${kind}` }, el("span", { class: "dot", "aria-hidden": "true" }), text);
 }
-function flightsLink(r) {
-  const q = `Flights to ${r.airport || r.city} from SLC on ${r.start_date} through ${r.end_date}`;
+function flightsLink(r, travelers = 1, from = "SLC") {
+  // Google Flights reads the number of travelers and the airport from the search text.
+  const airport = from === "PVU" ? "PVU" : "SLC";
+  const who = `${travelers} adult${travelers === 1 ? "" : "s"}`;
+  const q = `Flights to ${r.airport || r.city} from ${airport} on ${r.start_date} through ${r.end_date} for ${who}`;
   return "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD&q=" + encodeURIComponent(q);
 }
 
@@ -577,11 +594,51 @@ const SORTS = {
   trip: r => r.start_date,
   discount: r => -(Number(r.discount_pct) || 0),  // biggest discount first
 };
+// Favorites (a star on each row) stay at the top of the table. Kept in this browser only.
+let FAVORITES = new Set();
+try { FAVORITES = new Set(JSON.parse(localStorage.getItem("favorites") || "[]")); } catch (e) {}
+function toggleFavorite(key) {
+  FAVORITES.has(key) ? FAVORITES.delete(key) : FAVORITES.add(key);
+  try { localStorage.setItem("favorites", JSON.stringify([...FAVORITES])); } catch (e) {}
+}
+// A destination's usual price: the median of its cheapest fare per day in the loaded history.
+// Needs USUAL_MIN_DAYS days of data, so a fare can be compared with its own normal.
+const USUAL_MIN_DAYS = 5, BELOW_USUAL_PCT = 10;
+let USUAL = {};
+function computeUsual(rows) {
+  const byKey = new Map();
+  for (const r of rows) {
+    if (!byKey.has(r.key)) byKey.set(r.key, new Map());
+    const days = byKey.get(r.key);
+    if (!days.has(r.day) || r.total < days.get(r.day)) days.set(r.day, r.total);
+  }
+  const out = {};
+  for (const [key, days] of byKey) {
+    const v = [...days.values()].sort((a, b) => a - b);
+    if (v.length >= USUAL_MIN_DAYS) out[key] = { median: v[Math.floor(v.length / 2)], days: v.length, low: v[0] };
+  }
+  return out;
+}
+function usualLine(r) {
+  const u = USUAL[r.key];
+  if (!u || Number(r.usual_price) > 0) return null;  // Deals fares show Google's usual price instead
+  const pct = Math.round((1 - r.total / u.median) * 100);
+  if (pct >= BELOW_USUAL_PCT) return el("div", { class: "small below", text: `${pct}% below its usual ${money(u.median)}` });
+  return el("div", { class: "small", text: `usual ${money(u.median)} · low ${money(u.low)}` });
+}
 function sortList(list, sort) {
   if (!sort) return list;
   const key = SORTS[sort.key] || SORTS.status;
   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-  return [...list].sort((a, b) => sort.dir * cmp(key(a), key(b)) || cmp(SORTS.status(a), SORTS.status(b)) || cmp(a.city, b.city));
+  const fav = r => (FAVORITES.has(r.key) ? 0 : 1);
+  return [...list].sort((a, b) => fav(a) - fav(b) || sort.dir * cmp(key(a), key(b)) || cmp(SORTS.status(a), SORTS.status(b)) || cmp(a.city, b.city));
+}
+function starButton(r, boxId, sort) {
+  const on = FAVORITES.has(r.key);
+  const b = el("button", { type: "button", class: `star${on ? " on" : ""}`, "aria-pressed": on ? "true" : "false",
+                           title: on ? "Remove from favorites" : "Add to favorites", text: on ? "★" : "☆" });
+  b.addEventListener("click", () => { toggleFavorite(r.key); sort?.onFavorite ? sort.onFavorite() : null; });
+  return b;
 }
 function renderTable(boxId, list, family, status, limit, sort) {
   const box = document.getElementById(boxId);
@@ -615,17 +672,18 @@ function renderTable(boxId, list, family, status, limit, sort) {
     const route = r.airport ? `${from} - ${r.airport}` : from;
     const place = [route, r.country !== "United States" ? r.country : null, regionOf(r, status)].filter(Boolean).join(" · ");
     tr.append(
-      el("td", { "data-k": "dest" }, el("div", { class: "city", text: r.city }), el("div", { class: "small", text: place })),
+      el("td", { "data-k": "dest" }, el("div", { class: "city" }, starButton(r, boxId, sort), r.city), el("div", { class: "small", text: place })),
       el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city", text: priceText(r) }),
         r.bag ? el("div", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null,
-        Number(r.usual_price) > 0 ? el("div", { class: "small", text: `usually ${money(Number(r.usual_price))} · ${r.discount_pct}% off` }) : null),
+        Number(r.usual_price) > 0 ? el("div", { class: "small", text: `usually ${money(Number(r.usual_price))} · ${r.discount_pct}% off` }) : null,
+        usualLine(r)),
       el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family} ${family === 1 ? "Traveler" : "Travelers"}`, text: money(r.total * family) }),
       el("td", { class: "r num", "data-k": "ceiling", text: money(r.ceil) }),
       el("td", { "data-k": "status" }, statusCell(r, status)),
       el("td", { "data-k": "trip" }, el("div", { text: fmtTrip(r.start_date, r.end_date) }),
         el("div", { class: "small", text: tripDetail(r) }),
         ...checkLines(checkFor(r, status), status)),
-      el("td", { "data-k": "link" }, el("a", { href: flightsLink(r), target: "_blank", rel: "noopener noreferrer", text: "Search" })));
+      el("td", { "data-k": "link" }, el("a", { href: flightsLink(r, family, from), target: "_blank", rel: "noopener noreferrer", text: "Search" })));
     body.append(tr);
   }
   table.append(body);
@@ -758,10 +816,32 @@ function initTravelers(fallback) {
   const n = Number(saved || fallback || 4);
   travelersSel.value = String(n >= 1 && n <= 9 ? Math.round(n) : 4);
 }
+const ALERT_ROWS = 8;
+function renderAlerts(status, showAll = false) {
+  const box = document.getElementById("alerts");
+  box.replaceChildren();
+  const list = status?.recent_alerts || [];
+  if (!list.length) { box.append(el("div", { class: "empty", text: "No alerts yet." })); return; }
+  const ul = el("ul", { class: "alerts" });
+  for (const a of showAll ? list : list.slice(0, ALERT_ROWS)) {
+    const text = a.title.replace(/\s*\[[^\]]*\]\s*/g, " ").trim();
+    ul.append(el("li", {},
+      el("div", { class: "small", text: utahTime(a.sent_at) }),
+      a.url ? el("a", { href: a.url, target: "_blank", rel: "noopener noreferrer", text }) : el("span", { text })));
+  }
+  box.append(ul);
+  if (!showAll && list.length > ALERT_ROWS) {
+    const btn = el("button", { type: "button", text: `Show all ${list.length}` });
+    btn.addEventListener("click", () => renderAlerts(status, true));
+    box.append(el("div", { class: "more" }, btn));
+  }
+}
 function render({ status, rows: allRows }) {
   // The hub scan (LAX/SEA/SFO/PHX -> Hawaii) was removed on Dec 5, 2026; its old rows are hidden.
   // One-month searches (source "month-N") are kept for seasonal baselines, not shown as the latest fare.
   const rows = allRows.filter(r => r.scan !== "hub" && !String(r.source || "").startsWith("month-"));
+  USUAL = computeUsual(rows);
+  renderAlerts(status);
   FASTEST_OUT = {};
   for (const r of rows) {
     const m = Number(r.flight_duration_min);
@@ -792,6 +872,7 @@ function render({ status, rows: allRows }) {
     drawDirect();
   };
   sort.onShowAll = () => { sort.showAll = true; drawDirect(); };
+  sort.onFavorite = () => drawDirect();
   keySel.onchange = () => { sort.key = keySel.value; sort.dir = 1; drawDirect(); };
   dirBtn.onclick = () => { sort.dir = -sort.dir; drawDirect(); };
   const drawDirect = () => {
