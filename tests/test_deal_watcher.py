@@ -1629,3 +1629,25 @@ class TestMonthSearch(InTempDir):
         calls = len(self.calls)
         self.quiet(m.run)
         self.assertNotIn((None, month), self.calls[calls:], "once a day")
+        with open("status.json") as fh:
+            self.assertEqual(json.load(fh)["searches"]["Month"], {"status": "skipped"})
+
+    def test_schedule_in_status(self):
+        m = load()
+        m.MONTH_SCAN_DAYS, m.DEALS_SCAN_DAYS = "Tue,Wed,Thu", "Mon,Wed,Fri"
+        m.AREA_SCANS = {"Caribbean": {"area": "/m/0261m", "days": "Tue", "max_hours": 14}}
+        sched = m.search_schedule()
+        self.assertEqual(sched["general"]["days"], m.WEEKDAYS)
+        self.assertEqual(sched["Month"], {"days": ["Tue", "Wed", "Thu"], "daily_from": m.MONTH_SCAN_DAILY_FROM, "evenings": True})
+        self.assertEqual(sched["Caribbean"], {"days": ["Tue"], "from": m.AREA_SCANS_FROM, "once": True})
+        self.assertTrue(sched["Deals"]["trial"])
+        m.DEALS_SCAN_DAYS = ""
+        self.assertNotIn("Deals", m.search_schedule(), "a search that's turned off isn't listed")
+
+    def test_not_a_month_search_day(self):
+        m = self.env(hour=19)
+        m.MONTH_SCAN_DAYS, m.MONTH_SCAN_DAILY_FROM = "Wed", "2099-01-01"  # Dec 8, 2026 is a Tuesday
+        self.quiet(m.run)
+        self.assertEqual([c for c in self.calls if c[1]], [])
+        with open("status.json") as fh:
+            self.assertEqual(json.load(fh)["searches"]["Month"], {"status": "off-day"})
