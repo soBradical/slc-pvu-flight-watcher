@@ -15,7 +15,7 @@ on:
           - "Price research (1 credit per airport)"
           - "Area test (1 credit per area)"
       hub_check:
-        description: 'Deal check: airport and dates, e.g. "DFW 2027-01-30 2027-02-08". Price research: airports and dates, e.g. "LAS,MCO,OGG 2027-02-09 2027-02-16". Area test: caribbean, mexico, central-america and/or everywhere, optionally month=1-12 (empty = caribbean)'
+        description: 'Deal check: airport and dates, e.g. "DFW 2027-01-30 2027-02-08". Price research: airports and dates, e.g. "LAS,MCO,OGG 2027-02-09 2027-02-16". Area test: caribbean, mexico, alaska, central-america and/or everywhere, optionally month=1-12 (empty = caribbean)'
         type: string
         default: ""
   # No GitHub schedule: GitHub's scheduled runs were often hours late or skipped.
