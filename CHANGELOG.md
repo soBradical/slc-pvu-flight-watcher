@@ -14,7 +14,7 @@ date if it isn't there yet), for example under Changed:
 - **Map arcs:** pointing at a pin draws a dashed arc from SLC · PVU to it, and the pin you open
   gets a solid one, as on Google Flights Explore. For
   Alaska and Hawaii the arc heads where the place really is, stops at the map's edge and picks up in
-  the box from the direction of Utah (east-northeast of Hawaii, southeast of Alaska).
+  the box from the direction of Utah (east-northeast of Hawaii, southeast of Alaska). Lines pass under the Alaska and Hawaii boxes.
 - **Dashboard map** above the fare table's filters: pins colored by status with per-person
   prices, ↓/★ for price drops and lowest seen, a home marker for SLC · PVU, tap for the price,
   status and dates with "Show in table", and zoom (+/−, pinch, double-click, Ctrl/⌘ + scroll) with drag
