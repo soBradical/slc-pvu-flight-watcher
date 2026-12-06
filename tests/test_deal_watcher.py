@@ -1534,6 +1534,34 @@ class TestSlowerThanUsual(InTempDir):
         self.assertNotIn("slower", bodies["Las Vegas (LAS)"], "3h 30m slower: under the 4-hour line")
 
 
+class TestRecentAlerts(InTempDir):
+    def test_alerts_are_listed_newest_first_with_older_ones_carried_over(self):
+        conn = sqlite3.connect("deals.db")
+        conn.execute("CREATE TABLE seen_deals (deal_key TEXT PRIMARY KEY, lowest_price INTEGER NOT NULL, last_alerted TEXT NOT NULL)")
+        conn.executemany("INSERT INTO seen_deals VALUES (?, ?, ?)", [
+            ("SLC/PVU|Las Vegas", 102, "2026-11-30T02:17:00+00:00"),
+            ("SLC|Kauai|2027-01-25|2027-02-03", 351, "2026-12-03T02:17:00+00:00"),
+            ("deals-scan|2026-12-04", 0, "2026-12-04T16:17:00+00:00"),
+            ("rss|https://x/1", 0, "2026-12-01T16:17:00+00:00")])
+        conn.commit()
+        conn.close()
+        pushes = []
+        m = live_module(pushes)
+        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0, **kw: (
+            [dest("Boston", 150, code="BOS")] if arrival_area_id is None else [])
+        self.quiet(m.run)
+        with open("status.json") as fh:
+            alerts = json.load(fh)["recent_alerts"]
+        self.assertEqual([a["city"] for a in alerts], ["Boston", "Kauai", "Las Vegas"])
+        self.assertEqual((alerts[1]["title"], alerts[1]["price"], alerts[1]["url"]), ("$351: Kauai", 351, None))
+        self.assertIn("Boston", alerts[0]["title"])
+        self.assertTrue(alerts[0]["url"].startswith("https://"))
+        conn = m.init_db()
+        for i in range(m.ALERTS_KEEP + 5):
+            m.log_alert(conn, f"t{i}", "X", 1, "u")
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0], m.ALERTS_KEEP)
+
+
 class TestBookkeeping(InTempDir):
     def test_old_bookkeeping_is_pruned_alerts_are_kept(self):
         m = load()
