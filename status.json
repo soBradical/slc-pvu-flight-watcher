@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-05T16:17:15+00:00",
- "credits_left": 136,
+ "last_run": "2026-12-06T02:17:21+00:00",
+ "credits_left": 130,
  "plan": {
   "searches_per_month": 250,
   "renews": "2026-12-27"
@@ -16,7 +16,18 @@
    "status": "ok",
    "results": 11
   },
+  "Month": {
+   "status": "off-day"
+  },
   "Mexico": {
+   "status": "starts",
+   "from": "2026-12-27"
+  },
+  "Caribbean": {
+   "status": "starts",
+   "from": "2026-12-27"
+  },
+  "Alaska": {
    "status": "starts",
    "from": "2026-12-27"
   },
@@ -31,10 +42,158 @@
  },
  "errors": [],
  "carry_on_estimated_until": null,
- "hub_lookups_used": 0,
  "deal_checks_used": 22,
  "deal_check_budget": 30,
  "deal_check_max_layover_min": 240,
+ "pvu_airlines": {
+  "allegiant": "PVU",
+  "breeze": "PVU",
+  "american": "SLC/PVU"
+ },
+ "schedule": {
+  "general": {
+   "days": [
+    "Mon",
+    "Tue",
+    "Wed",
+    "Thu",
+    "Fri",
+    "Sat",
+    "Sun"
+   ]
+  },
+  "SLC-Hawaii": {
+   "days": [
+    "Mon",
+    "Tue",
+    "Wed",
+    "Thu",
+    "Fri",
+    "Sat",
+    "Sun"
+   ]
+  },
+  "Month": {
+   "days": [
+    "Tue",
+    "Wed",
+    "Thu"
+   ],
+   "daily_from": "2026-12-27",
+   "evenings": true
+  },
+  "Deals": {
+   "days": [
+    "Mon",
+    "Wed",
+    "Fri"
+   ],
+   "once": true,
+   "trial": true
+  },
+  "Mexico": {
+   "days": [
+    "Mon",
+    "Wed",
+    "Fri"
+   ],
+   "from": "2026-12-27",
+   "once": true
+  },
+  "Caribbean": {
+   "days": [
+    "Tue"
+   ],
+   "from": "2026-12-27",
+   "once": true
+  },
+  "Alaska": {
+   "days": [
+    "Thu"
+   ],
+   "from": "2026-12-27",
+   "once": true
+  }
+ },
+ "recent_alerts": [
+  {
+   "sent_at": "2026-12-03T02:17:29.833322+00:00",
+   "title": "$351: Kauai",
+   "city": "Kauai",
+   "price": 351,
+   "url": null
+  },
+  {
+   "sent_at": "2026-11-30T16:17:39.269024+00:00",
+   "title": "$179: Santa Rosa",
+   "city": "Santa Rosa",
+   "price": 179,
+   "url": null
+  },
+  {
+   "sent_at": "2026-11-30T16:17:33.038869+00:00",
+   "title": "$399: Kauai",
+   "city": "Kauai",
+   "price": 399,
+   "url": null
+  },
+  {
+   "sent_at": "2026-11-30T16:17:22.384716+00:00",
+   "title": "$249: Pittsburgh",
+   "city": "Pittsburgh",
+   "price": 249,
+   "url": null
+  },
+  {
+   "sent_at": "2026-11-30T02:18:24.431224+00:00",
+   "title": "$130: Phoenix",
+   "city": "Phoenix",
+   "price": 130,
+   "url": null
+  },
+  {
+   "sent_at": "2026-11-30T02:18:15.609480+00:00",
+   "title": "$257: Detroit",
+   "city": "Detroit",
+   "price": 257,
+   "url": null
+  },
+  {
+   "sent_at": "2026-11-30T02:18:07.722957+00:00",
+   "title": "$257: Atlanta",
+   "city": "Atlanta",
+   "price": 257,
+   "url": null
+  },
+  {
+   "sent_at": "2026-11-30T02:17:57.560955+00:00",
+   "title": "$249: Pittsburgh",
+   "city": "Pittsburgh",
+   "price": 249,
+   "url": null
+  },
+  {
+   "sent_at": "2026-11-30T02:17:45.594026+00:00",
+   "title": "$249: Philadelphia",
+   "city": "Philadelphia",
+   "price": 249,
+   "url": null
+  },
+  {
+   "sent_at": "2026-11-30T02:17:36.816271+00:00",
+   "title": "$102: Las Vegas",
+   "city": "Las Vegas",
+   "price": 102,
+   "url": null
+  },
+  {
+   "sent_at": "2026-11-28T16:01:55.707702+00:00",
+   "title": "$189: Dallas",
+   "city": "Dallas",
+   "price": 189,
+   "url": null
+  }
+ ],
  "exceptional_discount_pct": 65,
  "deal_checks": {
   "SLC/PVU|Kauai|2027-01-25|2027-02-03": {
@@ -377,10 +536,8 @@
    ]
   }
  },
- "hub_lookup_budget": 36,
  "family_size": 4,
  "ceilings": {
-  "Hub to Hawaii": 300,
   "Hawaii": 400,
   "Alaska & territories": 430,
   "Florida & Gulf": 290,
@@ -457,16 +614,6 @@
   "direct|Kahului|United States": "Hawaii",
   "direct|Kapalua|United States": "Hawaii",
   "direct|Ho'olehua|United States": "Not watched",
-  "hub|Honolulu|United States": "Hub to Hawaii",
-  "hub|Kauai|United States": "Hub to Hawaii",
-  "hub|Kailua-Kona|United States": "Hub to Hawaii",
-  "hub|Hilo|United States": "Hub to Hawaii",
-  "hub|Lanai|United States": "Hub to Hawaii",
-  "hub|Kahului|United States": "Hub to Hawaii",
-  "hub|Waimea|United States": "Hub to Hawaii",
-  "hub|Hana|United States": "Hub to Hawaii",
-  "hub|Kapalua|United States": "Hub to Hawaii",
-  "hub|Ho'olehua|United States": "Hub to Hawaii",
   "direct|Palm Springs|United States": "West",
   "direct|Jackson|United States": "West",
   "direct|Rapid City|United States": "Central US",
@@ -486,5 +633,271 @@
   "direct|Santa Ana|United States": "West",
   "direct|Cincinnati|United States": "Eastern US",
   "direct|Fresno|United States": "West"
+ },
+ "places": {
+  "Las Vegas|United States": [
+   36.172,
+   -115.139
+  ],
+  "Los Angeles|United States": [
+   34.055,
+   -118.243
+  ],
+  "Seattle|United States": [
+   47.606,
+   -122.333
+  ],
+  "Denver|United States": [
+   39.739,
+   -104.99
+  ],
+  "San Diego|United States": [
+   32.716,
+   -117.161
+  ],
+  "San Francisco|United States": [
+   37.775,
+   -122.419
+  ],
+  "Boston|United States": [
+   42.356,
+   -71.057
+  ],
+  "New York|United States": [
+   40.713,
+   -74.006
+  ],
+  "New Orleans|United States": [
+   29.951,
+   -90.076
+  ],
+  "Chicago|United States": [
+   41.883,
+   -87.632
+  ],
+  "Portland|United States": [
+   45.515,
+   -122.678
+  ],
+  "Atlanta|United States": [
+   33.75,
+   -84.389
+  ],
+  "Washington, D.C.|United States": [
+   38.907,
+   -77.037
+  ],
+  "Miami|United States": [
+   25.762,
+   -80.192
+  ],
+  "Orlando|United States": [
+   28.538,
+   -81.379
+  ],
+  "Toronto|Canada": [
+   43.655,
+   -79.388
+  ],
+  "Philadelphia|United States": [
+   39.953,
+   -75.165
+  ],
+  "Austin|United States": [
+   30.267,
+   -97.743
+  ],
+  "Nashville|United States": [
+   36.163,
+   -86.782
+  ],
+  "Montreal|Canada": [
+   45.502,
+   -73.567
+  ],
+  "Houston|United States": [
+   29.76,
+   -95.37
+  ],
+  "Dallas|United States": [
+   32.777,
+   -96.797
+  ],
+  "Charleston|United States": [
+   32.783,
+   -79.932
+  ],
+  "San Antonio|United States": [
+   29.425,
+   -98.495
+  ],
+  "Phoenix|United States": [
+   33.448,
+   -112.073
+  ],
+  "Québec City|Canada": [
+   46.813,
+   -71.207
+  ],
+  "Tampa|United States": [
+   27.952,
+   -82.459
+  ],
+  "Savannah|United States": [
+   32.081,
+   -81.091
+  ],
+  "Fort Lauderdale|United States": [
+   26.122,
+   -80.137
+  ],
+  "Asheville|United States": [
+   35.598,
+   -82.546
+  ],
+  "St. Louis|United States": [
+   38.627,
+   -90.198
+  ],
+  "Palm Springs|United States": [
+   33.823,
+   -116.511
+  ],
+  "Ottawa|Canada": [
+   45.42,
+   -75.7
+  ],
+  "Key West|United States": [
+   24.555,
+   -81.78
+  ],
+  "Santa Barbara|United States": [
+   34.42,
+   -119.699
+  ],
+  "Baltimore|United States": [
+   39.291,
+   -76.61
+  ],
+  "Pittsburgh|United States": [
+   40.439,
+   -79.997
+  ],
+  "Detroit|United States": [
+   42.33,
+   -83.042
+  ],
+  "Minneapolis|United States": [
+   44.978,
+   -93.265
+  ],
+  "Santa Fe|United States": [
+   35.689,
+   -105.938
+  ],
+  "Charlotte|United States": [
+   35.227,
+   -80.841
+  ],
+  "Victoria|Canada": [
+   48.428,
+   -123.366
+  ],
+  "San Jose|United States": [
+   37.339,
+   -121.885
+  ],
+  "Albuquerque|United States": [
+   35.084,
+   -106.65
+  ],
+  "Milwaukee|United States": [
+   43.041,
+   -87.91
+  ],
+  "Oklahoma City|United States": [
+   35.469,
+   -97.52
+  ],
+  "Destin|United States": [
+   30.39,
+   -86.484
+  ],
+  "Jackson|United States": [
+   43.48,
+   -110.762
+  ],
+  "El Paso|United States": [
+   31.762,
+   -106.485
+  ],
+  "Des Moines|United States": [
+   41.59,
+   -93.616
+  ],
+  "Bozeman|United States": [
+   45.679,
+   -111.037
+  ],
+  "Mazatlán|Mexico": [
+   23.249,
+   -106.411
+  ],
+  "Monterrey|Mexico": [
+   25.687,
+   -100.316
+  ],
+  "Rapid City|United States": [
+   44.081,
+   -103.231
+  ],
+  "St. George|United States": [
+   37.097,
+   -113.568
+  ],
+  "San José del Cabo|Mexico": [
+   23.142,
+   -109.69
+  ],
+  "Loreto|Mexico": [
+   26.012,
+   -111.348
+  ],
+  "Bismarck|United States": [
+   46.804,
+   -100.788
+  ],
+  "Honolulu|United States": [
+   21.31,
+   -157.858
+  ],
+  "Kauai|United States": [
+   22.096,
+   -159.526
+  ],
+  "Kailua-Kona|United States": [
+   19.642,
+   -155.996
+  ],
+  "Hilo|United States": [
+   19.722,
+   -155.085
+  ],
+  "Lanai|United States": [
+   20.817,
+   -156.927
+  ],
+  "Kahului|United States": [
+   20.889,
+   -156.473
+  ],
+  "Kapalua|United States": [
+   20.999,
+   -156.664
+  ],
+  "Ho'olehua|United States": [
+   21.168,
+   -157.069
+  ]
  }
 }
