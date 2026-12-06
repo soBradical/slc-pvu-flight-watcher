@@ -6,7 +6,34 @@ What changed and why, newest first. Commits made in the GitHub web editor only s
 Each day has at most one of each section, in this order: **Added**, **Changed**,
 **Removed**, **Fixed**. Add new lines to the right section of today's date (start the
 date if it isn't there yet), for example under Changed:
-`- Raised HAWAII_MAX from $400 to $420.`
+`- **Hawaii ceiling:** raised HAWAII_MAX from $400 to $420.`
+
+Which section an entry goes in:
+
+- **Added:** a new search, setting, feature or file.
+- **Changed:** different behavior, including something turned off but still in the code.
+- **Removed:** code, settings or options deleted from the repo.
+- **Fixed:** something that didn't work as intended.
+
+Start each entry with a short bold label, then what changed, then why (with the evidence, if
+any). When an entry renames or replaces settings, name the old ones.
+
+## Upcoming: Dec 28 recheck
+
+Decisions waiting for the Dec 27 credit reset and about 4 weeks of price history. Move each
+item to that day's entry once it's done.
+
+- [ ] **Price ceilings:** recheck all of them against `data/history/prices-*.csv` and
+  shoulder-season Price research (set Nov 29).
+- [ ] **Deals trial:** if it still adds nothing the Explore searches missed, turn it off
+  (`DEALS_SCAN_DAYS = ""`) (since Dec 4).
+- [ ] **United carry-on estimate:** review `UNITED_NA_CARRY_ON_RT` ($45). One fare to Ottawa
+  showed +$120 (Nov 29).
+- [ ] **One-month baselines:** build per-city, per-month baselines from the `month-N` rows
+  (since Dec 5).
+- [ ] **Region searches and daily one-month search:** confirm they started on Dec 27
+  (`AREA_SCANS_FROM`, `MONTH_SCAN_DAILY_FROM`), then remove the pre-Dec 27 notes from the
+  README.
 
 ## 2026-12-06
 
@@ -31,15 +58,16 @@ date if it isn't there yet), for example under Changed:
 ## 2026-12-05
 
 ### Added
-- **Map arcs:** pointing at a pin draws a dashed arc from SLC · PVU to it, and the pin you open
-  gets a solid one, as on Google Flights Explore. For
-  Alaska and Hawaii the arc heads where the place really is, stops at the map's edge and picks up in
-  the box from the direction of Utah (east-northeast of Hawaii, southeast of Alaska). Lines pass under the Alaska and Hawaii boxes.
-- **Dashboard map** above the fare table's filters: pins colored by status with per-person
-  prices, ↓/★ for price drops and lowest seen, a home marker for SLC · PVU, tap for the price,
-  status and dates with "Show in table", and zoom (+/−, pinch, double-click, Ctrl/⌘ + scroll) with drag
-  to pan. Open by default on a computer, closed on a phone. The watcher now
-  saves each destination's coordinates from Explore (`places` table, `places` in `status.json`).
+- **Region searches for the Caribbean and Alaska**, alongside Mexico, in one setting
+  (`AREA_SCANS`, all from Dec 27, `AREA_SCANS_FROM`; replaces `MEXICO_SCAN_DAYS`,
+  `MEXICO_SCAN_FROM` and `MEXICO_MAX_FLIGHT_HOURS`). Mexico runs Monday, Wednesday and
+  Friday (11-hour limit), the Caribbean on Tuesday (14 hours) and Alaska on Thursday
+  (11 hours), 1 credit each. The everywhere search has never returned San Juan or
+  Anchorage, so the $430 Alaska & territories ceiling watched nothing, though both look
+  reachable: San Juan was $384 in the Nov 29 research and $420 in the Dec 4 Caribbean test;
+  Anchorage's typical low was $410. The Caribbean gets 14 hours because only 13 of its 56
+  places had a price at 11. Smaller Alaska towns (Kodiak, Nome, Juneau...) are listed so
+  they get the Alaska ceiling.
 - **One-month search on evening runs** (1 credit; Tuesday, Wednesday and Thursday until
   Dec 27, then every evening: `MONTH_SCAN_DAYS`, `MONTH_SCAN_DAILY_FROM`). The normal
   search picks each destination's cheapest dates in the next 6 months; on Dec 5 that was
@@ -50,56 +78,56 @@ date if it isn't there yet), for example under Changed:
   "month-N") for per-city, per-month baselines at the Dec 28 recheck. Its fares can
   alert, but the dashboard's tables and charts show only the normal search. Weekdays
   because airlines publish fare changes four times a weekday and once on weekends.
-- **Dashboard: Recent alerts** (the latest pushes, newest first, at the price they alerted
-  at; the watcher keeps the last 200 and filled in past alerts it already knew about),
-  a **vs. usual** column (the fare against its median over the last 30 days of our own
-  history, with "Price drop" and "Lowest seen" badges at 10% below usual and the cheapest
-  in 90 days; sortable, with details on hover), and **favorites** (a star that keeps a destination at the top; saved per browser).
-- **Dashboard Search link uses the number of travelers picked** and the trip's departure
-  airport.
-- **Dashboard: the Ceiling column is now a line under each status**, so the table has room
-  for vs. usual.
-- **Area test with Explore's beaches and outdoors interests** (Dec 5): both returned
-  mostly US cities (beaches: 57 of 71, led by Las Vegas, Phoenix and Denver; no Cancún,
-  Puerto Vallarta or Caribbean islands), so they aren't used.
+- **Dashboard map** above the fare table's filters: pins colored by status with per-person
+  prices, ↓/★ for price drops and lowest seen, a home marker for SLC · PVU, tap for the price,
+  status and dates with "Show in table", and zoom (+/−, pinch, double-click, Ctrl/⌘ + scroll)
+  with drag to pan. Open by default on a computer, closed on a phone. The watcher now saves
+  each destination's coordinates from Explore (`places` table, `places` in `status.json`).
+- **Map arcs:** pointing at a pin draws a dashed arc from SLC · PVU to it, and the pin you open
+  gets a solid one, as on Google Flights Explore. For Alaska and Hawaii the arc heads where the
+  place really is, stops at the map's edge and picks up in the box from the direction of Utah
+  (east-northeast of Hawaii, southeast of Alaska). Lines pass under the Alaska and Hawaii boxes.
+- **Dashboard: Recent alerts:** the latest pushes, newest first, at the price they alerted
+  at. The watcher keeps the last 200 and filled in past alerts it already knew about.
+- **Dashboard: vs. usual column:** the fare against its median over the last 30 days of our
+  own history, with "Price drop" and "Lowest seen" badges at 10% below usual and the cheapest
+  in 90 days; sortable, with details on hover.
+- **Dashboard: favorites:** a star that keeps a destination at the top; saved per browser.
 
 ### Changed
-- **The dashboard footer is one line** (the link to the data files is gone).
-- **The dashboard starts at 1 traveler on a first visit** (it was 4); each browser still
-  remembers what was picked.
-- **With 1 traveler, the dashboard hides the ×N Travelers column** (and the "Total for N"
-  sort option), since it would repeat the per-person price.
-- **Dashboard layout:** fares (map and table) come first, then Recent alerts, the charts and
-  Watcher health at the bottom. The header shows a status pill ("All OK · 130 credits") that
-  links to Watcher health, and the theme button says what it's set to (Auto, Light or Dark).
-- **Checked trips fold into one line** in the fare table; tap it for the flights and bags.
-- **One row and one alert when a fare serves two cities** (same airport, dates and price, e.g.
-  "Washington, D.C. / Baltimore" for PVU-IAD).
-- **Recent alerts are a small table** with the fare table's columns in the same order: city,
-  alert price, vs. its usual price at the time, status vs. the ceiling, and the trip and day sent; 5 at first, and a
-  city jumps to its row. Opening a checked trip no longer repeats the "Checked $X" line.
-- **"How to read these fares" has one short line per term** (Deal, Close, vs. usual, Price drop,
-  Lowest seen, Flight time, Flight back, Checked, Google Flights).
-- **Readable chart labels** (12 px), a destination's name opens its chart, and the phone
-  filters fit on two rows.
-- **Dashboard wording:** the fare section is "Fares from SLC & PVU" with a one-line summary and
-  a "How to read these fares" note you can open; "Search" links are now "Google Flights ↗"
-  (also on the map), and the map's "Show in table" is "Trip details ↓".
+- **Dashboard layout and wording:**
+  - Fares (map and table) come first, then Recent alerts, the charts and Watcher health at
+    the bottom. The header shows a status pill ("All OK · 130 credits") that links to Watcher
+    health, and the theme button says what it's set to (Auto, Light or Dark).
+  - The fare section is "Fares from SLC & PVU" with a one-line summary and a "How to read
+    these fares" note you can open, with one short line per term (Deal, Close, vs. usual,
+    Price drop, Lowest seen, Flight time, Flight back, Checked, Google Flights).
+  - "Search" links are now "Google Flights ↗" (also on the map) and use the number of
+    travelers picked and the trip's departure airport. The map's "Show in table" is
+    "Trip details ↓".
+  - The Ceiling column is now a line under each status, so the table has room for vs. usual.
+  - Checked trips fold into one line in the fare table; tap it for the flights and bags.
+  - Recent alerts are a small table with the fare table's columns in the same order: city,
+    alert price, vs. its usual price at the time, status vs. the ceiling, and the trip and
+    day sent; 5 at first, and a city jumps to its row. Opening a checked trip no longer
+    repeats the "Checked $X" line.
+  - Readable chart labels (12 px), a destination's name opens its chart, and the phone
+    filters fit on two rows.
+  - The footer is one line (the link to the data files is gone).
+- **Dashboard travelers:** a first visit starts at 1 traveler (it was 4); each browser still
+  remembers what was picked. With 1 traveler, the ×N Travelers column (and the "Total for N"
+  sort option) is hidden, since it would repeat the per-person price. With more, the heading
+  says how many ("×4 Travelers"). "of 250/mo" sits next to the number of credits left. The
+  Per person, total and Ceiling columns are centered under their headings (the sort arrow no
+  longer shifts the heading); phones are unchanged.
 - **Dashboard: Watcher health redesigned.** Three boxes (Last run with the next run; SerpAPI
   credits with deal checks; Searches with "All OK" or the problem, and what the next run will
   search and cost) and a Search schedule table with each search's last result, days and next
   run, open by itself when something fails. The feed is listed with the searches. The watcher
-  adds each search's days to `status.json` (`schedule`).
-- **"One month" on the dashboard says why it didn't run:** "Not a scan day", "Not this run"
-  (a morning run) or "Ran earlier today".
-- **Region searches: Caribbean and Alaska join Mexico** (`AREA_SCANS`, all from Dec 27,
-  `AREA_SCANS_FROM`): Mexico Monday, Wednesday and Friday (11-hour limit), the Caribbean on
-  Tuesday (14 hours) and Alaska on Thursday (11 hours), 1 credit each. The everywhere
-  search has never returned San Juan or Anchorage, so the $430 Alaska & territories
-  ceiling watched nothing, though both look reachable: San Juan was $384 in the Nov 29
-  research and $420 in the Dec 4 Caribbean test; Anchorage's typical low was $410. The
-  Caribbean gets 14 hours because only 13 of its 56 places had a price at 11. Smaller
-  Alaska towns (Kodiak, Nome, Juneau...) are listed so they get the Alaska ceiling.
+  adds each search's days to `status.json` (`schedule`). "One month" says why it didn't run:
+  "Not a scan day", "Not this run" (a morning run) or "Ran earlier today".
+- **One row and one alert when a fare serves two cities** (same airport, dates and price, e.g.
+  "Washington, D.C. / Baltimore" for PVU-IAD).
 - **Dashboard loads the last 3 months of price history** (`HISTORY_MONTHS`). Each month
   is about 500 KB, so loading every month would reach about 6 MB a visit after a year.
   The full history stays in `history/`.
@@ -108,11 +136,6 @@ date if it isn't there yet), for example under Changed:
   past deal-check budgets. Remembered alert prices are kept.
 - **Area test takes `everywhere` and `month=1`–`12`**, to compare one month with the
   normal search (which covers the next 6 months).
-- Dashboard: "of 250/mo" sits next to the number of credits left.
-- Dashboard: the Per person, total and Ceiling columns are centered under their
-  headings (the sort arrow no longer shifts the heading). Phones are unchanged.
-- Dashboard: the total column's heading says how many travelers ("×4 Travelers",
-  "×1 Traveler").
 - **Departure airport from the airline** (`PVU_AIRLINES`). Explore doesn't say whether a
   SLC,PVU fare leaves from SLC or PVU, so most rows said "SLC/PVU". Allegiant and Breeze
   fly only from Provo, American from both, and every other airline only from Salt Lake
@@ -123,13 +146,13 @@ date if it isn't there yet), for example under Changed:
 ### Removed
 - **Hub scan code** (LAX/SEA/SFO/PHX to Hawaii plus a separate SLC/PVU flight), its
   settings (`HUB_SCAN_DAYS`, `HUB_HAWAII_TOTAL_MAX`, `POSITIONING_*`, `HUB_CHECK_*`), the
-  Hub check manual run and the "Hub to Hawaii" ceiling. It was turned off on Dec 4: in
-  its first week hub totals ran $427–487 while direct Hawaii fares ran $351–516, and none
-  came near the $300 hub ceiling. The 20-credit reserve that deal checks keep is now
+  Hub check manual run and the "Hub to Hawaii" ceiling. It had been off since Dec 4 (see
+  that day for why). The 20-credit reserve that deal checks keep is now
   `CREDIT_RESERVE`. Old hub rows in the price history are ignored.
 - **Beaches and outdoors options in the Area test**, added earlier the same day. Both
-  interests returned mostly US cities (see Added), so the one-month search and the Mexico
-  search cover beach trips better.
+  interests returned mostly US cities (beaches: 57 of 71, led by Las Vegas, Phoenix and
+  Denver; no Cancún, Puerto Vallarta or Caribbean islands), so the one-month search and the
+  region searches cover beach trips better.
 
 ### Fixed
 - **"null" in chart tooltips** (after the date or city) and in the status pill when the credits
@@ -149,7 +172,7 @@ date if it isn't there yet), for example under Changed:
   typical lows for those are $355–425 and they dipped to $345–397 in the 61 days before
   the Nov 29 research, so the $400 ceiling catches real drops. It has its own 11-hour
   flight-out limit (`MEXICO_MAX_FLIGHT_HOURS`) and only adds places the everywhere search
-  didn't return. About 13 credits a month.
+  didn't return. About 13 credits a month. (Folded into `AREA_SCANS` on Dec 5.)
 - **"Slower than usual" note** (`SLOW_EXTRA_MIN`, 4 hours): when a fare's flight out is
   more than 4 hours slower than the fastest seen for that destination, the alert and the
   dashboard say so ("about 8h slower than the fastest seen (2h 49m): likely a long
@@ -166,12 +189,10 @@ date if it isn't there yet), for example under Changed:
   Caribbean and usual prices. The watcher now keeps trips of 5–10 nights
   (`DEALS_MIN_NIGHTS`, `DEALS_MAX_NIGHTS`) with up to 1 stop and a flight out of 16 hours
   or less. To be reviewed at the Dec 28 recheck: if it still adds nothing, turn Deals off.
-
-### Removed
 - **Hub scan turned off** (`HUB_SCAN_DAYS = ""`) and its table removed from the
   dashboard. In its first week hub totals (with the trip to the hub) ran $427–487, while
   direct Hawaii fares ran $351–516; nothing came near the $300 hub ceiling. Saves about
-  4 credits a month. The code stays; `"Tue"` turns it back on.
+  4 credits a month. (The code was removed on Dec 5.)
 - **Small airports not watched** (`NOT_WATCHED_CITIES`): Lanai, Ho'olehua and Hana
   (commuter flights around $800–950), and Elko, Twin Falls, Idaho Falls, Pocatello and
   Grand Junction. Still logged; hidden on the dashboard unless you pick "Not watched".
@@ -206,10 +227,8 @@ date if it isn't there yet), for example under Changed:
   Dallas fares hide, are still skipped.
 - **Western cities** like Santa Rosa, Monterey, Jackson, Twin Falls, Idaho Falls, Elko and
   Grand Junction get the West ceiling ($135); they were getting Central US ($195).
-
-### Removed
-- **Utah destinations** (`UTAH_CITIES`: St. George, Cedar City, Moab and others) are
-  "Not watched", since you'd drive.
+- **Utah destinations not watched** (`UTAH_CITIES`: St. George, Cedar City, Moab and others),
+  since you'd drive. Still logged.
 
 ## 2026-11-29
 
@@ -261,7 +280,7 @@ date if it isn't there yet), for example under Changed:
   cheapest fare that fits. It can't filter the flight back (those cheap fares came back
   in 16h 56m and 18h 21m); the deal check picks a sensible return, and the dashboard now
   says the flight back isn't known until a trip is checked.
-- Dashboard and alerts say "5h 24m out" instead of "total", and nonstop flights show
+- **Flight time wording:** dashboard and alerts say "5h 24m out" instead of "total", and nonstop flights show
   their flight time too ("nonstop · 1h 37m out").
 - **"Empty results" is a warning at first.** SerpAPI once returned no results for both
   Explore searches on a run, though the same searches worked hours earlier. It now only
@@ -315,7 +334,7 @@ date if it isn't there yet), for example under Changed:
 - **Carry-on fallback.** When SerpAPI returns "Empty results" for the everywhere search
   with a carry-on, the watcher repeats it without one, adds estimated fees, and tries
   carry-on pricing again after 7 days (`CARRY_ON_RETRY_DAYS`). No error push.
-- A `departure_airport` column in the price history.
+- **Departure airport column** (`departure_airport`) in the price history.
 
 ### Changed
 - **Fewer searches:** the hub scan runs on Tuesdays only (`HUB_SCAN_DAYS`), about 137
@@ -325,7 +344,7 @@ date if it isn't there yet), for example under Changed:
   are unchanged. Everything else abroad is logged as "Not watched".
 - **Flights only:** the everywhere, Hawaii and hub searches ask for flights only
   (`travel_mode=1`); by default they can include places reached by other ways of travel.
-- The everywhere search's departure airport shows as "SLC/PVU": SerpAPI's links cover
+- **"SLC/PVU" as the departure airport:** the everywhere search's departure airport shows as "SLC/PVU": SerpAPI's links cover
   the whole search, so they can't tell which airport a fare leaves from. The deal check
   finds it.
 - **Carry-on fee estimates** (round trip), checked against the bags test and airline
@@ -337,7 +356,7 @@ date if it isn't there yet), for example under Changed:
 ### Fixed
 - **Hana, Ho'olehua and Lanai** are treated as Hawaii; they had the $195 mainland
   ceiling instead of $360.
-- Caribbean and Central American countries got the $340 near-international ceiling (some
+- **Caribbean and Central America ceilings:** these countries got the $340 near-international ceiling (some
   fell through to $750), and Deals' "Saint Croix" and "Saint Thomas" count as US
   territories.
 
@@ -384,23 +403,23 @@ date if it isn't there yet), for example under Changed:
 ### Changed
 - **Schedule**, to save credits: every 3 hours, then every 2, then every 4, and finally
   twice a day at about 7:17 AM and 7:17 PM Mountain time.
-- Hub scan runs once a day (first run of the Utah day), not every run: about 150 credits
+- **Hub scan once a day:** it runs once a day (first run of the Utah day), not every run: about 150 credits
   a month instead of 180.
-- Minimum SLC/PVU hop used for hub deals raised from $90 to $170. Real hops cost about
+- **Hub hop estimate:** the minimum SLC/PVU hop used for hub deals raised from $90 to $170. Real hops cost about
   $190–$260 round trip, so the old value spent credits on fares that couldn't win.
-- A blocked deal feed only warns, and sends one error after 6 failed runs in a row.
-- Every search is counted against the credits-left estimate, so the hub-lookup reserve
+- **Blocked feeds:** a blocked deal feed only warns, and sends one error after 6 failed runs in a row.
+- **Credit tracking:** every search is counted against the credits-left estimate, so the hub-lookup reserve
   check is accurate.
-- Price ceilings were left as they were, to be reviewed once price history existed (done
+- **Ceilings unchanged:** price ceilings were left as they were, to be reviewed once price history existed (done
   Nov 29).
 
 ### Removed
-- Secret Flying feed (it blocks GitHub's servers).
-- School-break tags on alerts, added earlier in the day (not needed).
+- **Secret Flying feed** (it blocks GitHub's servers).
+- **School-break tags** on alerts, added earlier in the day (not needed).
 
 ### Fixed
-- Melbourne, Australia and Panama City, Panama no longer get US ceilings.
-- Itineraries like "Delta and United" no longer get the United Basic Economy carry-on
+- **Foreign cities with US names:** Melbourne, Australia and Panama City, Panama no longer get US ceilings.
+- **United carry-on fee:** itineraries like "Delta and United" no longer get the United Basic Economy carry-on
   fee; it applies only when United is the only airline.
-- The workflow saves `deals.db` even when a run has errors, pulls your web-editor commits
+- **Workflow safety:** the workflow saves `deals.db` even when a run has errors, pulls your web-editor commits
   before pushing, and never runs two scans at once.
