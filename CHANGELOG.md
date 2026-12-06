@@ -26,6 +26,14 @@ date if it isn't there yet), for example under Changed:
   Puerto Vallarta or Caribbean islands), so they aren't used.
 
 ### Changed
+- **Region searches: Caribbean and Alaska join Mexico** (`AREA_SCANS`, all from Dec 27,
+  `AREA_SCANS_FROM`): Mexico Monday, Wednesday and Friday (11-hour limit), the Caribbean on
+  Tuesday (14 hours) and Alaska on Thursday (11 hours), 1 credit each. The everywhere
+  search has never returned San Juan or Anchorage, so the $430 Alaska & territories
+  ceiling watched nothing, though both look reachable: San Juan was $384 in the Nov 29
+  research and $420 in the Dec 4 Caribbean test; Anchorage's typical low was $410. The
+  Caribbean gets 14 hours because only 13 of its 56 places had a price at 11. Smaller
+  Alaska towns (Kodiak, Nome, Juneau...) are listed so they get the Alaska ceiling.
 - **Dashboard loads the last 3 months of price history** (`HISTORY_MONTHS`). Each month
   is about 500 KB, so loading every month would reach about 6 MB a visit after a year.
   The full history stays in `history/`.
