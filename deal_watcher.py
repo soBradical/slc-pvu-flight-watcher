@@ -252,8 +252,47 @@ def init_db(dry_run: bool = False):
             data TEXT NOT NULL
         )
     """)
+    # Every alert sent, for the dashboard's "Recent alerts".
+    has_alerts = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'alerts'").fetchone()
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS alerts (
+            sent_at TEXT NOT NULL,
+            title TEXT NOT NULL,
+            city TEXT,
+            price INTEGER,
+            url TEXT
+        )
+    """)
+    if not has_alerts:
+        # Alerts sent before this table existed: only the destination, price and time are known.
+        for key, price, sent_at in conn.execute(
+                "SELECT deal_key, lowest_price, last_alerted FROM seen_deals").fetchall():
+            parts = key.split("|")
+            if parts[0] in ("SLC/PVU", "SLC", "PVU") and len(parts) >= 2:
+                conn.execute("INSERT INTO alerts VALUES (?, ?, ?, ?, NULL)",
+                             (sent_at, f"${price}: {parts[1]}", parts[1], price))
     conn.commit()
     return conn
+
+
+ALERTS_KEEP = 200  # alerts kept for the dashboard
+
+
+def log_alert(conn: sqlite3.Connection, title: str, city: str | None, price, url: str):
+    """Remember a sent alert (the newest ALERTS_KEEP are kept)."""
+    conn.execute("INSERT INTO alerts VALUES (?, ?, ?, ?, ?)",
+                 (datetime.now(timezone.utc).isoformat(), title, city,
+                  price if isinstance(price, (int, float)) else None, url))
+    conn.execute("DELETE FROM alerts WHERE rowid NOT IN "
+                 "(SELECT rowid FROM alerts ORDER BY sent_at DESC LIMIT ?)", (ALERTS_KEEP,))
+    conn.commit()
+
+
+def recent_alerts(conn: sqlite3.Connection, limit: int = 20) -> list[dict]:
+    rows = conn.execute("SELECT sent_at, title, city, price, url FROM alerts ORDER BY sent_at DESC LIMIT ?",
+                        (limit,)).fetchall()
+    return [{"sent_at": a, "title": t, "city": c, "price": p, "url": u} for a, t, c, p, u in rows]
 
 
 def country_name(country: str) -> str:
@@ -909,6 +948,7 @@ def check_rss_feeds(conn: sqlite3.Connection):
                 record_error(f"RSS push failed ('{title_text[:60]}'): {exc}")
                 continue
             print(f"RSS alert sent: {push_title}")
+            log_alert(conn, push_title, None, None, link_text or "")
 
             conn.execute(
                 """
@@ -1445,6 +1485,7 @@ def process_destinations(
             record_error(f"Push failed for {city}: {exc}")
             continue
         print(f"Alert sent: {title}")
+        log_alert(conn, title, city, checked_price if checked_price is not None else total_price, flights_url)
 
         conn.execute(
             """
@@ -1841,6 +1882,7 @@ def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
         "deal_check_budget": DEAL_CHECK_BUDGET,
         "deal_check_max_layover_min": DEAL_CHECK_MAX_LAYOVER_MIN,
         "pvu_airlines": PVU_AIRLINES,
+        "recent_alerts": recent_alerts(conn),
         "exceptional_discount_pct": EXCEPTIONAL_DISCOUNT_PCT,
         "deal_checks": recent_deal_checks(conn),
         "family_size": FAMILY_SIZE,
