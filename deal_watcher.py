@@ -1,2247 +1,369 @@
-import argparse
-import csv
-import collections
-import glob
-import hashlib
-import json
-import os
-import re
-import sqlite3
-import sys
-import xml.etree.ElementTree as ET
-from datetime import date, datetime, timedelta, timezone
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
-
-SERPAPI_KEY = os.environ.get("SERPAPI_KEY", "")
-NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "")
-
-# Set by --dry-run / --fixture: alerts are printed instead of pushed and the
-# database on disk is never modified.
-DRY_RUN = False
-# Problems found during this run; reported in one push at the end.
-ERRORS: list[str] = []
-# SerpAPI credits left, as last reported by the (free) Account API; None if unknown.
-CREDITS_LEFT: int | None = None
-# False when running from a fixture: no live lookups are made.
-ALLOW_LOOKUPS = True
-# From the free Account API: the plan's monthly allowance, usage and next reset date.
-PLAN: dict = {}
-# What happened this run, saved to status.json for the dashboard.
-STATUS: dict = {"searches": {}, "feeds": {}}
-
-# === 1. SEARCH SETTINGS ===
-DEPARTURE_AIRPORTS = "SLC,PVU"
-# Airlines that fly from Provo (checked Dec 5, 2026: Wikipedia's PVU table, SLC's airline list).
-# Allegiant and Breeze fly only from PVU, American from both; every other airline only from SLC.
-# Explore doesn't say which airport a SLC,PVU fare leaves from, so the airline decides the label.
-# Update this if an airline starts or stops flying from Provo.
-PVU_AIRLINES = {"allegiant": "PVU", "breeze": "PVU", "american": "SLC/PVU"}
-ADULTS = 1                    # Searches and ceilings are per person
-FAMILY_SIZE = 4               # Only used for the "family of N" estimate line in alerts
-MAX_STOPS = 2                 # 1 = nonstop only, 2 = up to 1 stop, 0 = any stops
-TRIP_DURATIONS = [2]          # 2 = 1 week (6-8 days)
-MAX_FLIGHT_HOURS = 11         # Longest flight out (layovers included) the searches accept. Explore then returns the
-                              # cheapest fare within it, not a 26-hour overnight layover that is $10 cheaper.
-                              # It limits the flight out only; deal checks pick a sensible flight back.
-DEALS_MAX_FLIGHT_HOURS = 16   # The same for the Deals search, which covers the Caribbean and the South Pacific
-# Deals is searched without its one-week and stops filters (trial from Dec 4, 2026: with them
-# it returned only US cities and no usual prices). The watcher keeps only these trips:
-DEALS_MIN_NIGHTS = 5
-DEALS_MAX_NIGHTS = 10
-MAX_DOMESTIC_HOURS = MAX_FLIGHT_HOURS  # Backstop: never alert on a longer US flight
-
-# === 2. REGIONAL ROUND-TRIP PRICE CEILINGS (USD, CARRY-ON INCLUDED) ===
-# Set Nov 29, 2026 from Google's typical price range (Price research, Mar 2-9, 2027) plus the
-# carry-on fee: about the cheapest 20% of fares. See CHANGELOG.md for the evidence.
-SHORT_HAUL_WEST_MAX = 135     # Vegas, Phoenix, Denver, California, Seattle, etc.
-CENTRAL_US_MAX = 195          # Rest of the mainland west of the Mississippi (Texas, Midwest, Plains)
-EASTERN_US_MAX = 270          # East of the Mississippi, except Florida & Gulf (Atlanta, Chicago, New York...)
-FLORIDA_GULF_MAX = 290        # Florida & Gulf Coast beach airports
-ALASKA_TERRITORY_MAX = 430    # Alaska, Puerto Rico, USVI
-HAWAII_MAX = 400              # Direct SLC/PVU -> Hawaii ceiling
-SEARCH_BAGS = 1               # Carry-on bags priced into every search (SerpAPI `bags`). Prices then already
-                              # include the carry-on fee and CARRY_ON_FEES_RT is not added. 0 = base fares +
-                              # the estimated fees below.
-CREDIT_RESERVE = 20           # Deal checks are skipped if they would leave fewer than this many credits
-MEXICO_BEACH_MAX = 400        # Mexico's beach towns (Cancún, Los Cabos, Puerto Vallarta...)
-CARIBBEAN_MAX = 500           # Caribbean islands and Central America
-NEAR_INTL_MAX = 340           # Canada and the rest of Mexico (not watched with WARM_BEACHES_ONLY_ABROAD)
-EUROPE_SA_MAX = 580           # Europe & South America
-LONG_HAUL_PACIFIC_MAX = 750   # Asia, Australia, New Zealand, Middle East, Africa
-RE_ALERT_DROP = 25            # Re-alert only if an already-seen fare drops $25+
-RE_ALERT_AFTER_DAYS = 14      # ...or, after this many days, if it's back at (or under) the last alert's price
-LOW_QUOTA_WARN = 20           # Push a warning (once a month) when SerpAPI credits left drop below this
-CARRY_ON_RETRY_DAYS = 7       # If the everywhere search can't price a carry-on, use fee estimates this many days
-# Which Utah weekdays the occasional searches run, on that day's first run (1 credit each).
-# Use day names like "Tue" or "Mon,Wed,Fri", "daily" for every day, or "" to turn one off.
-# There's no reliable "best day": airlines often launch sales early in the week, so Tuesday
-# is a reasonable pick, but prices change every day.
-# Region searches (1 credit each): Explore searched for one region, the way the Hawaii search
-# works. The everywhere search rarely or never returns these places (Cancún, Puerto Vallarta,
-# San Juan, St. Thomas, Anchorage). Each has its own days and flight-out limit; a search's
-# results only add places the everywhere search didn't return. "" days turns one off.
-AREA_SCANS = {
-    "Mexico": {"area": "/m/0b90_r", "days": "Mon,Wed,Fri", "max_hours": 11},  # beach towns 5-9h with a stop
-    "Caribbean": {"area": "/m/0261m", "days": "Tue", "max_hours": 14},         # islands 8-11h+ with a stop
-    "Alaska": {"area": "/m/0hjy", "days": "Thu", "max_hours": 11},
-}
-AREA_SCANS_FROM = "2026-12-27"    # They start when SerpAPI credits renew (not enough to spare before then)
-MONTH_SCAN_DAYS = "Tue,Wed,Thu"   # Evening runs: one extra everywhere search for a single month (1 credit).
-MONTH_SCAN_DAILY_FROM = "2026-12-27"  # ...every evening from when credits renew.
-# The normal search picks each destination's cheapest dates in the next 6 months, which in the
-# first week was January or February for 55 of 60 places; this one rotates through the months
-# after that (2-6 months ahead), so later trips and shoulder seasons get prices too.
-SLOW_EXTRA_MIN = 240              # A flight out this much slower than the fastest seen for that city is noted
-                                  # as a likely long layover (Explore doesn't say how long layovers are)
-DEALS_SCAN_DAYS = "Mon,Wed,Fri"  # Google Flights Deals search
-DEALS_DEPARTURE = "SLC"       # Deals finds nothing when given two airports, so it searches from SLC only
-DEAL_CHECK_BUDGET = 30        # SerpAPI credits per billing period for checking alerted fares (3 per deal)
-DEAL_CHECK_MAX_LAYOVER_MIN = 240  # A deal check prefers flights with no layover longer than this (or overnight)
-EXCEPTIONAL_DISCOUNT_PCT = 65 # A Deals fare this far below Google's usual price alerts even over its ceiling
-EMPTY_RESULTS_ALERT_RUNS = 3  # SerpAPI "Empty results" is usually a passing hiccup: only a warning until a
-                              # search has come back empty this many runs in a row (about 1.5 days)
-RSS_FAIL_ALERT_RUNS = 6       # A feed that fails this many runs in a row (~3 days) triggers one error push
-
-# === 3. ROUND-TRIP OVERHEAD CARRY-ON FEE SURCHARGES (USD) ===
-# Used only when a search can't price the carry-on itself (SEARCH_BAGS = 0, or the fallback).
-# Checked November 2026. Fees vary by route and date, so these are typical round-trip amounts.
-CARRY_ON_FEES_RT = {
-    "frontier": 80,           # Bags test: +$64 to +$80 round trip on 12 routes (median +$80)
-    "breeze": 90,             # Bags test: +$90 round trip on 3 routes (Nice fare has no carry-on)
-    "allegiant": 90,          # Allegiant lists $10-$75 per flight; about $45 each way when added at booking
-}
-# Spirit stopped flying in 2026, and JetBlue Blue Basic has included a carry-on since September 2024.
-UNITED_NA_CARRY_ON_RT = 45    # United Basic Economy allows no carry-on in the US; this is the typical extra
-                              # for a fare that includes one (bags test: +$4 and +$42)
-
-# === 4. FREE MISTAKE-FARE RSS FEEDS (0 SERPAPI CREDITS) ===
-RSS_FEEDS = [
-    ("The Flight Deal", "https://www.theflightdeal.com/feed/"),
-]
-RSS_ORIGIN_PATTERN = re.compile(r"\b(SLC|Salt Lake|PVU|Provo)\b", re.IGNORECASE)
-
-FLORIDA_GULF_CITIES = {
-    "Orlando", "Sanford", "Tampa", "St. Petersburg", "Clearwater",
-    "Miami", "Fort Lauderdale", "Fort Myers", "Sarasota", "Bradenton",
-    "Pensacola", "Panama City", "Fort Walton Beach", "Destin", "Valparaiso",
-    "West Palm Beach", "Key West", "Jacksonville", "Daytona Beach",
-    "Melbourne", "Punta Gorda", "Vero Beach", "Gulfport", "Biloxi", "Mobile"
-}
-
-SHORT_HAUL_WEST_CITIES = {
-    "Las Vegas", "Phoenix", "Denver", "Los Angeles", "San Diego",
-    "Burbank", "Santa Ana", "Ontario", "Long Beach", "San Francisco",
-    "Oakland", "San Jose", "Sacramento", "Seattle", "Portland",
-    "Boise", "Reno", "Spokane", "Palm Springs", "Tucson", "Albuquerque",
-    # Smaller western airports (added Nov 30, 2026: they were getting the Central US ceiling)
-    "Santa Rosa", "Monterey", "Fresno", "Bakersfield", "Santa Barbara", "San Luis Obispo",
-    "Redding", "Arcata", "Mammoth Lakes", "Eugene", "Medford", "Redmond", "Bend", "Bellingham",
-    "Pasco", "Wenatchee", "Yakima", "Walla Walla", "Pullman", "Lewiston", "Idaho Falls",
-    "Twin Falls", "Pocatello", "Sun Valley", "Hailey", "Missoula", "Bozeman", "Kalispell",
-    "Helena", "Butte", "Great Falls", "Billings", "Jackson", "Cody", "Casper", "Sheridan",
-    "Rock Springs", "Laramie", "Cheyenne", "Elko", "Grand Junction", "Aspen", "Vail", "Eagle",
-    "Steamboat Springs", "Hayden", "Montrose", "Gunnison", "Durango", "Telluride",
-    "Colorado Springs", "Flagstaff", "Prescott", "Yuma", "Mesa", "Sedona", "Santa Fe",
-}
-
-# Small airports you're not interested in (Dec 4, 2026): logged, never alert ("Not watched").
-NOT_WATCHED_CITIES = {
-    "Lanai", "Ho'olehua", "Hana",                                         # $800+ commuter flights
-    "Elko", "Twin Falls", "Idaho Falls", "Pocatello", "Grand Junction",   # Regional hops
-}
-
-# Utah destinations are close enough to drive, so they never alert ("Not watched").
-UTAH_CITIES = {
-    "Salt Lake City", "Provo", "Ogden", "Logan", "St. George", "Saint George", "Cedar City",
-    "Moab", "Vernal", "Canyonlands", "Kanab", "Bryce Canyon",
-}
-
-ALASKA_TERRITORY_CITIES = {
-    "Anchorage", "Fairbanks", "Juneau", "Ketchikan", "Sitka",
-    # Smaller Alaska airports the Alaska search may return (Explore only says "United States")
-    "Kodiak", "Homer", "Kenai", "Valdez", "Cordova", "Seward", "Talkeetna", "Denali", "Skagway",
-    "Haines", "Gustavus", "Petersburg", "Wrangell", "Yakutat", "King Salmon", "Dillingham",
-    "Bethel", "Nome", "Kotzebue", "Utqiagvik", "Barrow", "Deadhorse", "Prudhoe Bay",
-    "Unalaska", "Dutch Harbor", "Aniak", "Galena", "McGrath",
-    "San Juan", "Aguadilla", "Ponce", "Charlotte Amalie", "Christiansted",
-    "Saint Croix", "St. Croix", "Saint Thomas", "St. Thomas", "Saint John", "St. John"
-}
-
-# East of the Mississippi (Florida & Gulf cities have their own list). Ambiguous names
-# like Jackson (usually Jackson Hole from Utah) or Columbia are left to Central US.
-EASTERN_US_CITIES = {
-    "Atlanta", "Savannah", "Augusta", "Columbus", "Macon", "Birmingham", "Huntsville", "Montgomery",
-    "Nashville", "Memphis", "Knoxville", "Chattanooga", "Tri-Cities", "Louisville", "Lexington",
-    "Charlotte", "Raleigh", "Asheville", "Greensboro", "Wilmington", "Charleston", "Greenville",
-    "Myrtle Beach", "Hilton Head", "Richmond", "Norfolk", "Roanoke", "Washington, D.C.", "Washington",
-    "Baltimore", "Philadelphia", "Pittsburgh", "Harrisburg", "Allentown", "New York", "Newark",
-    "Albany", "Buffalo", "Rochester", "Syracuse", "Ithaca", "Boston", "Providence", "Hartford",
-    "Burlington", "Manchester", "Bangor", "Chicago", "Milwaukee", "Madison",
-    "Green Bay", "Detroit", "Grand Rapids", "Lansing", "Traverse City", "Indianapolis", "Cincinnati",
-    "Cleveland", "Dayton", "Akron", "Toledo", "Fort Wayne", "South Bend", "Atlantic City",
-}
-
-HAWAII_CITIES = {
-    "Honolulu", "Oahu", "Kahului", "Maui", "Kailua-Kona", "Kona",
-    "Big Island", "Lihue", "Kauai", "Hilo", "Kapalua", "Waimea", "Lanai City",
-    "Lanai", "Hana", "Ho'olehua", "Molokai", "Kaunakakai"
-}
-
-# Warm-beach places abroad (Caribbean, Central America, South Pacific). With
-# WARM_BEACHES_ONLY_ABROAD, these and the Mexican beach towns below are the only
-# international destinations that alert; everything abroad is still logged.
-WARM_BEACHES_ONLY_ABROAD = True
-CARIBBEAN_CENTRAL_AMERICA = {
-    "Bahamas", "The Bahamas", "Jamaica", "Dominican Republic", "Puerto Rico", "U.S. Virgin Islands",
-    "British Virgin Islands", "Cayman Islands", "Turks and Caicos", "Turks and Caicos Islands",
-    "Aruba", "Curaçao", "Curacao", "Bonaire", "Caribbean Netherlands", "Sint Maarten",
-    "Saint Martin", "Anguilla", "Antigua and Barbuda", "Saint Kitts and Nevis", "St. Kitts and Nevis",
-    "Montserrat", "Guadeloupe", "Martinique", "Dominica", "Saint Lucia", "St. Lucia",
-    "Saint Vincent and the Grenadines", "St. Vincent and the Grenadines", "Grenada", "Barbados",
-    "Trinidad and Tobago", "Bermuda", "Belize", "Costa Rica", "Honduras", "Panama", "Nicaragua",
-    "El Salvador",
-}
-SOUTH_PACIFIC = {"Fiji", "French Polynesia", "Cook Islands", "Samoa", "Tonga", "Vanuatu", "Guam"}
-WARM_BEACH_COUNTRIES = CARIBBEAN_CENTRAL_AMERICA | SOUTH_PACIFIC
-MEXICO_BEACH_CITIES = {
-    "Cancún", "Cancun", "San José del Cabo", "San Jose del Cabo", "Cabo San Lucas", "Los Cabos",
-    "Puerto Vallarta", "Nuevo Vallarta", "Mazatlán", "Mazatlan", "Cozumel", "Huatulco",
-    "Ixtapa", "Zihuatanejo", "Acapulco", "Loreto", "La Paz", "Manzanillo", "Tulum",
-    "Puerto Escondido", "Playa del Carmen",
-}
-
-NEAR_INTL_COUNTRIES = {"Mexico", "Canada", "Guatemala"} | CARIBBEAN_CENTRAL_AMERICA
-
-EUROPE_SA_COUNTRIES = {
-    "United Kingdom", "France", "Germany", "Italy", "Spain", "Netherlands",
-    "Ireland", "Portugal", "Switzerland", "Austria", "Belgium", "Denmark",
-    "Sweden", "Norway", "Finland", "Iceland", "Greece", "Poland", "Czechia",
-    "Hungary", "Croatia", "Scotland", "Colombia", "Peru", "Ecuador",
-    "Brazil", "Argentina", "Chile"
-}
-
-US_TERRITORIES = {"Puerto Rico", "U.S. Virgin Islands"}
-
-DB_PATH = "deals.db"
-UTAH_TIME = timezone(timedelta(hours=-7))  # Mountain Standard Time; close enough for picking "today"
-
-
-def init_db(dry_run: bool = False):
-    if dry_run:
-        # Work on an in-memory copy so a dry run never touches deals.db.
-        conn = sqlite3.connect(":memory:")
-        if os.path.exists(DB_PATH):
-            disk = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
-            disk.backup(conn)
-            disk.close()
-    else:
-        conn = sqlite3.connect(DB_PATH)
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS seen_deals (
-            deal_key TEXT PRIMARY KEY,
-            lowest_price INTEGER NOT NULL,
-            last_alerted TEXT NOT NULL
-        )
-    """)
-    # Results of deal checks (JSON), shown on the dashboard.
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS deal_checks (
-            deal_key TEXT PRIMARY KEY,
-            checked_at TEXT NOT NULL,
-            data TEXT NOT NULL
-        )
-    """)
-    # Every alert sent, for the dashboard's "Recent alerts".
-    has_alerts = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'alerts'").fetchone()
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS alerts (
-            sent_at TEXT NOT NULL,
-            title TEXT NOT NULL,
-            city TEXT,
-            price INTEGER,
-            url TEXT
-        )
-    """)
-    # Where each destination is (Explore returns its coordinates), for the dashboard's map.
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS places (
-            city TEXT NOT NULL,
-            country TEXT NOT NULL,
-            lat REAL NOT NULL,
-            lon REAL NOT NULL,
-            PRIMARY KEY (city, country)
-        )
-    """)
-    if not has_alerts:
-        # Alerts sent before this table existed: only the destination, price and time are known.
-        for key, price, sent_at in conn.execute(
-                "SELECT deal_key, lowest_price, last_alerted FROM seen_deals").fetchall():
-            parts = key.split("|")
-            if parts[0] in ("SLC/PVU", "SLC", "PVU") and len(parts) >= 2:
-                conn.execute("INSERT INTO alerts VALUES (?, ?, ?, ?, NULL)",
-                             (sent_at, f"${price}: {parts[1]}", parts[1], price))
-    conn.commit()
-    return conn
-
-
-ALERTS_KEEP = 200  # alerts kept for the dashboard
-
-
-def remember_places(conn: sqlite3.Connection, destinations: list[dict]):
-    """Save each destination's coordinates (Explore's gps_coordinates) for the dashboard's map."""
-    if DRY_RUN:
-        return
-    for d in destinations:
-        gps = d.get("gps_coordinates") or {}
-        lat, lon, city = gps.get("latitude"), gps.get("longitude"), d.get("name")
-        if city and isinstance(lat, (int, float)) and isinstance(lon, (int, float)):
-            conn.execute("INSERT OR REPLACE INTO places VALUES (?, ?, ?, ?)",
-                         (city, d.get("country", "United States"), round(lat, 3), round(lon, 3)))
-    conn.commit()
-
-
-def places_for(conn: sqlite3.Connection, keys) -> dict:
-    """Coordinates by "city|country" for the destinations on the dashboard."""
-    wanted = {tuple(k.split("|")[1:3]) for k in keys}
-    return {f"{c}|{n}": [lat, lon] for c, n, lat, lon in conn.execute("SELECT city, country, lat, lon FROM places")
-            if (c, n) in wanted}
-
-
-def log_alert(conn: sqlite3.Connection, title: str, city: str | None, price, url: str):
-    """Remember a sent alert (the newest ALERTS_KEEP are kept)."""
-    conn.execute("INSERT INTO alerts VALUES (?, ?, ?, ?, ?)",
-                 (datetime.now(timezone.utc).isoformat(), title, city,
-                  price if isinstance(price, (int, float)) else None, url))
-    conn.execute("DELETE FROM alerts WHERE rowid NOT IN "
-                 "(SELECT rowid FROM alerts ORDER BY sent_at DESC LIMIT ?)", (ALERTS_KEEP,))
-    conn.commit()
-
-
-def recent_alerts(conn: sqlite3.Connection, limit: int = 20) -> list[dict]:
-    rows = conn.execute("SELECT sent_at, title, city, price, url FROM alerts ORDER BY sent_at DESC LIMIT ?",
-                        (limit,)).fetchall()
-    return [{"sent_at": a, "title": t, "city": c, "price": p, "url": u} for a, t, c, p, u in rows]
-
-
-def country_name(country: str) -> str:
-    """Google writes some countries with "&" ("St. Kitts & Nevis", "Turks & Caicos Islands");
-    the lists here use "and"."""
-    country = (country or "").replace(" & ", " and ")
-    return {"St. Vincent and Grenadines": "St. Vincent and the Grenadines"}.get(country, country)
-
-
-def get_region(city: str, country: str) -> str:
-    """The ceiling region a destination belongs to (also used by the dashboard)."""
-    country = country_name(country)
-    # The city lists below are US-only. Without the country check, "Melbourne,
-    # Australia" or "Panama City, Panama" would match the Florida lists.
-    in_us = country == "United States"
-    if in_us and city in HAWAII_CITIES:
-        return "Hawaii"
-    if (in_us or country in US_TERRITORIES) and city in ALASKA_TERRITORY_CITIES:
-        return "Alaska & territories"
-    if in_us and city in FLORIDA_GULF_CITIES:
-        return "Florida & Gulf"
-    if in_us and city in SHORT_HAUL_WEST_CITIES:
-        return "West"
-    if in_us and city in EASTERN_US_CITIES:
-        return "Eastern US"
-    if in_us:
-        return "Central US"
-    if country == "Mexico" and city in MEXICO_BEACH_CITIES:
-        return "Mexico beaches"
-    if country in CARIBBEAN_CENTRAL_AMERICA:
-        return "Caribbean & Central America"
-    if country in NEAR_INTL_COUNTRIES:
-        return "Near international"
-    if country in EUROPE_SA_COUNTRIES:
-        return "Europe & South America"
-    return "Long haul"
-
-
-def is_watched(city: str, country: str) -> bool:
-    """Whether this destination can alert. Everything in the US (and its territories)
-    can, except Utah (UTAH_CITIES: you'd drive); abroad, only warm beaches when
-    WARM_BEACHES_ONLY_ABROAD is on."""
-    country = country_name(country)
-    if country in ("United States", "") and (city in UTAH_CITIES or city in NOT_WATCHED_CITIES):
-        return False
-    if country == "United States" or country in US_TERRITORIES or not WARM_BEACHES_ONLY_ABROAD:
-        return True
-    if country == "Mexico":
-        return city in MEXICO_BEACH_CITIES
-    return country in WARM_BEACH_COUNTRIES
-
-
-def region_ceilings() -> dict[str, int]:
-    # Built on each call so edited (or test-pinned) settings are always used.
-    return {
-        "Hawaii": HAWAII_MAX,
-        "Alaska & territories": ALASKA_TERRITORY_MAX,
-        "Florida & Gulf": FLORIDA_GULF_MAX,
-        "West": SHORT_HAUL_WEST_MAX,
-        "Central US": CENTRAL_US_MAX,
-        "Eastern US": EASTERN_US_MAX,
-        "Mexico beaches": MEXICO_BEACH_MAX,
-        "Caribbean & Central America": CARIBBEAN_MAX,
-        "Near international": NEAR_INTL_MAX,
-        "Europe & South America": EUROPE_SA_MAX,
-        "Long haul": LONG_HAUL_PACIFIC_MAX,
-    }
-
-
-def get_threshold(city: str, country: str) -> int:
-    return region_ceilings()[get_region(city, country)]
-
-
-def get_carry_on_surcharge(airline: str, country: str) -> int:
-    if not airline:
-        return 0
-    lower = airline.lower()
-    surcharge = 0
-    for carrier, fee in CARRY_ON_FEES_RT.items():
-        if carrier in lower:
-            surcharge = max(surcharge, fee)
-    # United Basic excludes a carry-on, but an itinerary like "Delta and United"
-    # is sold by another airline, so only charge when United is the only carrier.
-    only_united = all("united" in part for part in re.split(r",| and ", lower) if part.strip())
-    if only_united and country in {"United States", "Canada", "Mexico"}:
-        surcharge = max(surcharge, UNITED_NA_CARRY_ON_RT)
-    return surcharge
-
-
-def fetch_explore_deals(
-    travel_duration: int,
-    departure_id: str = DEPARTURE_AIRPORTS,
-    arrival_area_id: str | None = None,
-    bags: int = 0,
-    max_duration: int | None = None,
-    month: int = 0,
-) -> list[dict]:
-    """One Travel Explore search (1 credit). max_duration is in minutes for the flight
-    out; None uses MAX_FLIGHT_HOURS, 0 means no limit. month 1-12 searches only that month
-    (0: the next 6 months)."""
-    if max_duration is None:
-        max_duration = MAX_FLIGHT_HOURS * 60
-    params = {
-        "engine": "google_travel_explore",
-        "departure_id": departure_id,
-        "adults": ADULTS,
-        "stops": MAX_STOPS,
-        "travel_duration": travel_duration,
-        "travel_mode": 1,  # flights only; by default Explore also lists places reached by other ways of travel
-        "currency": "USD",
-        "gl": "us",
-        "hl": "en",
-        "api_key": SERPAPI_KEY,
-    }
-    if month:
-        params["month"] = month
-    if arrival_area_id:
-        params["arrival_area_id"] = arrival_area_id
-    if bags:
-        params["bags"] = bags
-    if max_duration:
-        params["max_duration"] = max_duration  # minutes
-
-    query = urlencode(params)
-    req = Request(f"https://serpapi.com/search?{query}")
-    with urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    if "error" in data:
-        raise RuntimeError(data["error"])
-    return data.get("destinations", [])
-
-
-def send_push(
-    title: str,
-    body: str,
-    click_url: str,
-    priority: str = "high",
-    tags: str = "airplane,money_with_wings",
-):
-    if DRY_RUN:
-        print(f"[DRY RUN] push: {title}\n{body}\n(click: {click_url})\n")
-        return
-    headers = {
-        "Title": title,
-        "Priority": priority,
-        "Tags": tags,
-        "Click": click_url,
-    }
-    req = Request(
-        f"https://ntfy.sh/{NTFY_TOPIC}",
-        data=body.encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    with urlopen(req, timeout=15):
-        pass
-
-
-def redact(text: str) -> str:
-    # Logs on a public repo and ntfy are both public, so never let a secret through.
-    for secret in (SERPAPI_KEY, NTFY_TOPIC):
-        if secret:
-            text = text.replace(secret, "***")
-    return text
-
-
-def record_error(message: str):
-    message = redact(message)
-    print(f"ERROR: {message}")
-    ERRORS.append(message)
-
-
-def guarded(label: str, fn, *args, **kwargs):
-    """Run one stage; a failure is recorded and the remaining stages still run."""
-    try:
-        return fn(*args, **kwargs)
-    except Exception as exc:
-        record_error(f"{label} failed: {exc}")
-
-
-def new_errors_today(conn: sqlite3.Connection, errors: list[str]) -> list[str]:
-    """Errors not already pushed today (Utah time). Each one is remembered for the rest of the day."""
-    today = f"{datetime.now(UTAH_TIME):%Y-%m-%d}"
-    conn.execute(
-        "DELETE FROM seen_deals WHERE deal_key LIKE 'error|%' AND deal_key NOT LIKE ?",
-        (f"error|{today}|%",),
-    )
-    fresh = []
-    for message in errors:
-        key = f"error|{today}|{hashlib.sha1(message.encode('utf-8')).hexdigest()[:16]}"
-        if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (key,)).fetchone():
-            continue
-        fresh.append(message)
-        conn.execute(
-            "INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, 0, ?)",
-            (key, datetime.now(timezone.utc).isoformat()),
-        )
-    conn.commit()
-    return fresh
-
-
-def report_errors(conn: sqlite3.Connection | None = None):
-    """One push listing this run's errors. With conn, an error already pushed today is left out
-    (it is still in the log, and the run is still marked failed)."""
-    errors = ERRORS
-    if conn is not None and errors:
-        errors = new_errors_today(conn, errors)
-        if not errors:
-            print("Errors were already reported today; no new error push.")
-    if not errors:
-        return
-    server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
-    repo = os.environ.get("GITHUB_REPOSITORY", "soBradical/slc-pvu-flight-watcher")
-    lines = errors[:10]
-    if len(errors) > len(lines):
-        lines.append(f"...and {len(errors) - len(lines)} more (see the Actions log)")
-    try:
-        send_push(
-            "Flight watcher error",
-            "\n".join(lines),
-            f"{server}/{repo}/actions",
-            priority="high",
-            tags="warning",
-        )
-    except Exception as exc:
-        # The run still exits non-zero, so GitHub's own failure email covers this.
-        print(f"Could not send error push: {redact(str(exc))}")
-
-
-def billing_cycle() -> str:
-    """Names the current SerpAPI billing period, for once-per-period counters.
-
-    Uses the plan's next renewal date when the Account API gives one, so budgets
-    reset when your credits do; otherwise the calendar month.
-    """
-    renews = PLAN.get("renews")
-    return f"until-{renews}" if renews else f"{datetime.now(timezone.utc):%Y-%m}"
-
-
-def check_quota(conn: sqlite3.Connection):
-    """Read credits left, the monthly allowance and the reset date (the Account API is
-    free), and warn once per billing period when credits run low."""
-    global CREDITS_LEFT
-    if not SERPAPI_KEY:
-        return
-    try:
-        req = Request(
-            f"https://serpapi.com/account.json?{urlencode({'api_key': SERPAPI_KEY})}"
-        )
-        with urlopen(req, timeout=15) as resp:
-            # Never print this response: it contains the API key and account email.
-            account = json.loads(resp.read().decode("utf-8"))
-    except Exception as exc:
-        print(f"Quota check skipped: {redact(str(exc))}")
-        return
-    left = account.get("total_searches_left")
-    if not isinstance(left, int):
-        return
-    # Keep only the few numbers the watcher needs; nothing identifying.
-    renewal = re.match(r"\d{4}-\d{2}-\d{2}", str(account.get("plan_renewal_date") or ""))
-    PLAN.clear()
-    PLAN.update({
-        "per_month": account.get("searches_per_month") if isinstance(account.get("searches_per_month"), int) else None,
-        "used": account.get("this_month_usage") if isinstance(account.get("this_month_usage"), int) else None,
-        "renews": renewal.group(0) if renewal else None,
-    })
-    renew_note = f", resets {PLAN['renews']}" if PLAN["renews"] else ""
-    print(f"SerpAPI credits left: {left}{renew_note}")
-    CREDITS_LEFT = left
-    if left >= LOW_QUOTA_WARN:
-        return
-
-    warn_key = f"quota-warning|{billing_cycle()}"
-    if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (warn_key,)).fetchone():
-        return
-    try:
-        send_push(
-            "Flight watcher: SerpAPI credits low",
-            f"Only {left} SerpAPI credits left"
-            f"{' until ' + PLAN['renews'] if PLAN.get('renews') else ' this month'}. "
-            f"Each month uses about {monthly_scan_credits()}.",
-            "https://serpapi.com/dashboard",
-            priority="default",
-            tags="warning",
-        )
-    except Exception as exc:
-        record_error(f"Low-quota push failed: {exc}")
-        return
-    conn.execute(
-        "INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, ?, ?)",
-        (warn_key, left, datetime.now(timezone.utc).isoformat()),
-    )
-    conn.commit()
-
-
-def out_of_credits(conn: sqlite3.Connection) -> bool:
-    """True when the free credit check says 0 searches are left.
-
-    Searches would only fail, so the run skips them and sends one push a month
-    instead of an error push (and a failed run) twice a day until the reset.
-    """
-    if CREDITS_LEFT is None or CREDITS_LEFT > 0:
-        return False
-    print("SerpAPI credits used up: skipping flight searches this run.")
-    key = f"quota-empty|{billing_cycle()}"
-    if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (key,)).fetchone():
-        return True
-    try:
-        send_push(
-            "Flight watcher: out of SerpAPI credits",
-            "No credits left, so flight searches are paused until your SerpAPI plan resets"
-            f"{' on ' + PLAN['renews'] if PLAN.get('renews') else ''}. "
-            "The deal feed is still checked.",
-            "https://serpapi.com/dashboard",
-            priority="default",
-            tags="warning",
-        )
-    except Exception as exc:
-        record_error(f"Out-of-credits push failed: {exc}")
-        return True
-    if not DRY_RUN:
-        remember_price(conn, key, 0)
-    return True
-
-
-WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-
-
-def scan_days(setting: str) -> set[str]:
-    """Weekday names from a setting like "Tue", "Mon,Wed,Fri", "daily" or ""."""
-    text = (setting or "").strip().lower()
-    if text in ("daily", "every day", "all"):
-        return set(WEEKDAYS)
-    return {d for d in WEEKDAYS if d.lower() in {p.strip()[:3] for p in text.split(",")}}
-
-
-def scan_day_today(setting: str) -> bool:
-    return WEEKDAYS[datetime.now(UTAH_TIME).weekday()] in scan_days(setting)
-
-
-def monthly_scan_credits() -> int:
-    """Rough credits a month for the scheduled searches (not counting deal checks)."""
-    per_week = 7 * 2 * 2 * len(TRIP_DURATIONS)  # 2 runs a day: everywhere + Hawaii
-    per_week += len(scan_days(DEALS_SCAN_DAYS)) + sum(len(scan_days(a["days"])) for a in AREA_SCANS.values())
-    per_week += 7 if f"{datetime.now(UTAH_TIME):%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else len(scan_days(MONTH_SCAN_DAYS))
-    return round(per_week * 30 / 7)
-
-
-def month_scan_key() -> str:
-    return f"month-scan|{datetime.now(UTAH_TIME):%Y-%m-%d}"
-
-
-def month_scan_due(conn: sqlite3.Connection) -> bool:
-    """True on an evening run (after 3 PM Utah time) of a month-search day, once a day.
-    Daily from MONTH_SCAN_DAILY_FROM."""
-    now = datetime.now(UTAH_TIME)
-    days = "daily" if f"{now:%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else MONTH_SCAN_DAYS
-    if now.hour < 15 or not scan_day_today(days):
-        return False
-    return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (month_scan_key(),)).fetchone() is None
-
-
-def month_scan_state(conn: sqlite3.Connection) -> str:
-    """Why the month search didn't run, for status.json: not a month-search day, a morning run,
-    or it already ran today."""
-    now = datetime.now(UTAH_TIME)
-    days = "daily" if f"{now:%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else MONTH_SCAN_DAYS
-    if not scan_day_today(days):
-        return "off-day"
-    return "evenings" if now.hour < 15 else "skipped"
-
-
-def month_to_scan(today: date | None = None) -> int:
-    """The month (1-12) for today's month search: 2 to 6 months ahead, taking turns by date
-    (Explore only lets you pick a month within the next 6)."""
-    today = today or datetime.now(UTAH_TIME).date()
-    ahead = 2 + today.toordinal() % 5
-    return (today.month - 1 + ahead) % 12 + 1
-
-
-def area_scan_key(name: str) -> str:
-    return f"area-scan|{name}|{datetime.now(UTAH_TIME):%Y-%m-%d}"
-
-
-def area_scans_started() -> bool:
-    return f"{datetime.now(UTAH_TIME):%Y-%m-%d}" >= AREA_SCANS_FROM
-
-
-def area_scan_due(conn: sqlite3.Connection, name: str) -> bool:
-    """True if region searches have started, today is one of this one's days, and it hasn't run today."""
-    if not (area_scans_started() and scan_day_today(AREA_SCANS[name]["days"])):
-        return False
-    return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (area_scan_key(name),)).fetchone() is None
-
-
-def run_area_scans(conn: sqlite3.Connection, dur: int) -> dict[str, list[dict]]:
-    """The region searches due today (AREA_SCANS), by name."""
-    batches: dict[str, list[dict]] = {}
-    for name, cfg in AREA_SCANS.items():
-        if not cfg.get("days"):
-            continue
-        if area_scan_due(conn, name):
-            batches[name] = safe_fetch(name, dur, arrival_area_id=cfg["area"], bags=SEARCH_BAGS,
-                                       max_duration=cfg["max_hours"] * 60, conn=conn)
-            if STATUS["searches"].get(name, {}).get("status") == "ok" and not DRY_RUN:
-                remember_price(conn, area_scan_key(name), 0)
-        elif area_scans_started() and scan_day_today(cfg["days"]):
-            print(f"{name} search skipped: already ran today.")
-            STATUS["searches"][name] = {"status": "skipped"}
-        else:
-            STATUS["searches"][name] = ({"status": "off-day"} if area_scans_started()
-                                        else {"status": "starts", "from": AREA_SCANS_FROM})
-    return batches
-
-
-def deals_scan_key() -> str:
-    return f"deals-scan|{datetime.now(UTAH_TIME):%Y-%m-%d}"
-
-
-def deals_scan_due(conn: sqlite3.Connection) -> bool:
-    """True if today is a Deals day and its Deals search hasn't run yet."""
-    if not scan_day_today(DEALS_SCAN_DAYS):
-        return False
-    return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (deals_scan_key(),)).fetchone() is None
-
-
-def deals_as_destinations(deals: list[dict]) -> list[dict]:
-    """Reshape Google Flights Deals results to look like Travel Explore destinations,
-    so they go through the same ceilings, fee estimates, alerts and price history."""
-    out = []
-    for d in deals:
-        out.append({
-            "name": d.get("name"),
-            "country": d.get("country") or "",
-            "flight_price": d.get("price"),
-            "start_date": d.get("outbound_date") or d.get("start_date"),
-            "end_date": d.get("return_date") or d.get("end_date"),
-            "airline": d.get("airline") or "Multiple airlines",
-            "number_of_stops": d.get("stops"),
-            "flight_duration": d.get("flight_duration"),
-            "destination_airport": {"code": d.get("arrival_airport_code", "")},
-            "link": d.get("flight_link"),
-            "_departure": d.get("departure_airport_code") or DEALS_DEPARTURE,
-            "_source": "deals",
-            "_usual": d.get("average_price") or "",
-            "_discount": d.get("discount_percentage") or "",
-        })
-    return out
-
-
-def fetch_deal_destinations(conn: sqlite3.Connection) -> list[dict]:
-    """Today's Deals search (1 credit), counted against credits left. [] on failure."""
-    global CREDITS_LEFT
-    if CREDITS_LEFT is not None:
-        CREDITS_LEFT -= 1
-    try:
-        data = fetch_deals(DEALS_DEPARTURE)
-    except Exception as exc:
-        if is_empty_results(exc):
-            note_empty_results(conn, "Deals", exc)
-        else:
-            record_error(f"SerpAPI 'Deals' call failed: {exc}")
-            STATUS["searches"]["Deals"] = {"status": "failed"}
-        return []
-    clear_empty_results(conn, "Deals")
-    deals = data.get("deals") or []
-    kept = [d for d in deals if deal_trip_fits(d)]
-    print(f"Deals: kept {len(kept)} of {len(deals)} ({DEALS_MIN_NIGHTS}-{DEALS_MAX_NIGHTS} nights, "
-          f"up to 1 stop, flight out {DEALS_MAX_FLIGHT_HOURS}h or less).")
-    STATUS["searches"]["Deals"] = {"status": "ok", "results": len(deals), "kept": len(kept)}
-    if not DRY_RUN:
-        remember_price(conn, deals_scan_key(), 0)
-    return deals_as_destinations(kept)
-
-
-def deal_trip_fits(d: dict) -> bool:
-    """A Deals result worth considering: DEALS_MIN_NIGHTS-DEALS_MAX_NIGHTS nights, up to 1
-    stop and a flight out of DEALS_MAX_FLIGHT_HOURS or less (when the result says)."""
-    try:
-        nights = (date.fromisoformat(d.get("return_date") or "")
-                  - date.fromisoformat(d.get("outbound_date") or "")).days
-    except ValueError:
-        return False
-    if not DEALS_MIN_NIGHTS <= nights <= DEALS_MAX_NIGHTS:
-        return False
-    stops = d.get("stops")
-    if isinstance(stops, int) and stops > 1:
-        return False
-    minutes = d.get("flight_duration")
-    if isinstance(minutes, (int, float)) and minutes > DEALS_MAX_FLIGHT_HOURS * 60:
-        return False
-    return True
-
-
-def counted_fetch(*args, **kwargs) -> list[dict]:
-    """fetch_explore_deals, counted against the credits-left estimate. Raises on errors."""
-    global CREDITS_LEFT
-    # Keep the running count honest so the deal-check reserve check sees this run's searches too.
-    if CREDITS_LEFT is not None:
-        CREDITS_LEFT -= 1
-    return fetch_explore_deals(*args, **kwargs)
-
-
-def is_empty_results(exc: Exception) -> bool:
-    return "empty results" in str(exc).lower()
-
-
-def note_empty_results(conn: sqlite3.Connection | None, label: str, exc: Exception):
-    """SerpAPI found nothing. Usually it clears by itself, so this is only a warning;
-    one error is raised once the same search has been empty EMPTY_RESULTS_ALERT_RUNS
-    runs in a row."""
-    if conn is None:  # manual tests: just report it
-        record_error(f"SerpAPI '{label}' call failed: {exc}")
-        STATUS["searches"][label] = {"status": "failed"}
-        return
-    key = f"empty|{label}"
-    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (key,)).fetchone()
-    count = (row[0] if row else 0) + 1
-    if not DRY_RUN:
-        remember_price(conn, key, count)
-    print(f"Warning: SerpAPI '{label}' returned no results ({redact(str(exc))}); {count} run(s) in a row.")
-    STATUS["searches"][label] = {"status": "empty", "runs_in_a_row": count}
-    if count == EMPTY_RESULTS_ALERT_RUNS:
-        record_error(f"SerpAPI '{label}' has returned no results {count} runs in a row ({exc}).")
-
-
-def clear_empty_results(conn: sqlite3.Connection | None, label: str):
-    if conn is not None:
-        conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (f"empty|{label}",))
-        conn.commit()
-
-
-def safe_fetch(label: str, *args, conn: sqlite3.Connection | None = None, **kwargs) -> list[dict]:
-    """One Explore search; errors are recorded and [] returned. With conn, "Empty
-    results" counts toward EMPTY_RESULTS_ALERT_RUNS instead of being an error."""
-    try:
-        results = counted_fetch(*args, **kwargs)
-    except Exception as exc:
-        if is_empty_results(exc):
-            note_empty_results(conn, label, exc)
-            return []
-        record_error(f"SerpAPI '{label}' call failed: {exc}")
-        STATUS["searches"][label] = {"status": "failed"}
-        return []
-    clear_empty_results(conn, label)
-    STATUS["searches"][label] = {"status": "ok", "results": len(results)}
-    return results
-
-
-CARRY_ON_PAUSE_KEY = "carry-on-paused|general"
-
-
-def carry_on_paused_until(conn: sqlite3.Connection) -> str | None:
-    """The Utah date until which the everywhere search skips carry-on pricing, or None."""
-    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (CARRY_ON_PAUSE_KEY,)).fetchone()
-    if row is None:
-        return None
-    until = datetime.fromordinal(row[0]).date()
-    return until.isoformat() if datetime.now(UTAH_TIME).date() < until else None
-
-
-def fetch_general(conn: sqlite3.Connection, dur: int) -> tuple[list[dict], bool]:
-    """The SLC/PVU -> everywhere search. Returns (results, carry_on_included).
-
-    SerpAPI has returned "Empty results" for this search with a carry-on priced in,
-    while the same search without one works. When that happens, search again
-    without the carry-on (fee estimates are added instead) and skip carry-on
-    pricing here for CARRY_ON_RETRY_DAYS, so a broken option costs about one
-    extra credit a week rather than one a run.
-    """
-    if SEARCH_BAGS and carry_on_paused_until(conn) is None:
-        try:
-            results = counted_fetch(dur, bags=SEARCH_BAGS)
-        except Exception as exc:
-            if not is_empty_results(exc):
-                record_error(f"SerpAPI 'general' call failed: {exc}")
-                STATUS["searches"]["general"] = {"status": "failed"}
-                return [], True
-            until = datetime.now(UTAH_TIME).date() + timedelta(days=CARRY_ON_RETRY_DAYS)
-            print(
-                "Carry-on pricing unavailable for the everywhere search; using fee estimates "
-                f"until {until.isoformat()}."
-            )
-            if not DRY_RUN:
-                remember_price(conn, CARRY_ON_PAUSE_KEY, until.toordinal())
-        else:
-            conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (CARRY_ON_PAUSE_KEY,))
-            conn.commit()
-            clear_empty_results(conn, "general")
-            STATUS["searches"]["general"] = {"status": "ok", "results": len(results)}
-            return results, True
-    results = safe_fetch("general", dur, conn=conn)
-    if STATUS["searches"].get("general", {}).get("status") == "ok":
-        STATUS["searches"]["general"]["carry_on"] = "estimated"
-    return results, False
-
-
-def note_feed_failure(conn: sqlite3.Connection, source_name: str, exc: Exception):
-    """Feeds are a bonus and some sites block GitHub's servers, so one failure is
-    only a warning. Raise a real error once, after RSS_FAIL_ALERT_RUNS in a row."""
-    key = f"rss-fail|{source_name}"
-    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (key,)).fetchone()
-    count = (row[0] if row else 0) + 1
-    conn.execute(
-        """
-        INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, ?, ?)
-        ON CONFLICT(deal_key) DO UPDATE SET
-            lowest_price = excluded.lowest_price, last_alerted = excluded.last_alerted
-        """,
-        (key, count, datetime.now(timezone.utc).isoformat()),
-    )
-    conn.commit()
-    print(f"RSS warning ({source_name}): {redact(str(exc))} (failed {count} run(s) in a row)")
-    STATUS["feeds"][source_name] = {"status": "failing", "runs_in_a_row": count}
-    if count == RSS_FAIL_ALERT_RUNS:
-        record_error(
-            f"RSS feed '{source_name}' has failed {count} runs in a row ({exc}). "
-            f"If it stays blocked, remove it from RSS_FEEDS."
-        )
-
-
-def check_rss_feeds(conn: sqlite3.Connection):
-    for source_name, feed_url in RSS_FEEDS:
-        try:
-            req = Request(feed_url, headers={"User-Agent": "Mozilla/5.0"})
-            with urlopen(req, timeout=15) as resp:
-                xml_bytes = resp.read()
-            root = ET.fromstring(xml_bytes)
-        except Exception as exc:
-            note_feed_failure(conn, source_name, exc)
-            continue
-        # Feed is reachable again: reset its failure streak.
-        conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (f"rss-fail|{source_name}",))
-        conn.commit()
-        STATUS["feeds"][source_name] = {"status": "ok"}
-
-        for item in root.findall(".//item"):
-            title_text = (item.findtext("title") or "").strip()
-            link_text = (item.findtext("link") or "").strip()
-            desc_text = (item.findtext("description") or "").strip()
-            combined = f"{title_text} {desc_text}"
-
-            if not title_text or not RSS_ORIGIN_PATTERN.search(combined):
-                continue
-
-            rss_key = f"rss|{link_text or title_text}"
-            already_seen = conn.execute(
-                "SELECT 1 FROM seen_deals WHERE deal_key = ?", (rss_key,)
-            ).fetchone()
-            if already_seen:
-                continue
-
-            push_title = f"[{source_name}] {title_text[:90]}"
-            push_body = f"{title_text}\nTap to view deal details"
-            try:
-                send_push(
-                    push_title,
-                    push_body,
-                    link_text or "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD",
-                )
-            except Exception as exc:
-                # Not saved as seen, so it is retried on the next run.
-                record_error(f"RSS push failed ('{title_text[:60]}'): {exc}")
-                continue
-            print(f"RSS alert sent: {push_title}")
-            log_alert(conn, push_title, None, None, link_text or "")
-
-            conn.execute(
-                """
-                INSERT INTO seen_deals (deal_key, lowest_price, last_alerted)
-                VALUES (?, 0, ?)
-                """,
-                (rss_key, datetime.now(timezone.utc).isoformat()),
-            )
-            conn.commit()
-
-
-HISTORY_DIR = "history"
-HISTORY_COLUMNS = [
-    "observed_at", "scan", "origin", "city", "country", "airport", "start_date",
-    "end_date", "airline", "stops", "flight_duration_min", "base_price", "bag_fee",
-    "total_price", "ceiling", "departure_airport", "source", "usual_price", "discount_pct",
-]
-def airline_names(text: str) -> list[str]:
-    """ "Alaska, Delta, and WestJet" -> ["alaska", "delta", "westjet"]."""
-    parts = re.split(r",\s*(?:and\s+)?|\s+and\s+", (text or "").strip().lower())
-    return [p.strip() for p in parts if p.strip()]
-
-
-def departure_airport(dest: dict, allowed: list[str]) -> str:
-    """Which airport this fare leaves from, or "" when it can't be told.
-
-    Travel Explore results don't name the departure airport, and their links point to
-    the whole search. Searches from one airport mark it ("_departure"). For SLC,PVU the
-    airline tells: Allegiant and Breeze fly only from PVU, most airlines only from SLC,
-    American from both (PVU_AIRLINES).
-    """
-    code = dest.get("_departure", "")
-    if code:
-        return code if code in allowed else ""
-    if sorted(allowed) != ["PVU", "SLC"]:
-        return ""
-    names = airline_names(dest.get("airline", ""))
-    if not names or "multiple airlines" in names:
-        return ""
-    labels = set()
-    for name in names:
-        match = next((v for k, v in PVU_AIRLINES.items() if name.startswith(k)), "SLC")
-        labels.add(match)
-    return labels.pop() if len(labels) == 1 and "SLC/PVU" not in labels else ""
-
-
-def upgrade_history_file(path: str):
-    """Add any new columns to an existing monthly file (old rows get blanks)."""
-    with open(path, newline="", encoding="utf-8") as fh:
-        rows = list(csv.reader(fh))
-    if not rows or rows[0] == HISTORY_COLUMNS:
-        return
-    old = rows[0]
-    with open(path, "w", newline="", encoding="utf-8") as fh:
-        writer = csv.writer(fh)
-        writer.writerow(HISTORY_COLUMNS)
-        for row in rows[1:]:
-            values = dict(zip(old, row))
-            writer.writerow([values.get(col, "") for col in HISTORY_COLUMNS])
-
-
-def log_prices(destinations: list[dict], origin_label: str, bags_included: bool = False):
-    """Append every fare seen (not just alerts) to a monthly CSV.
-
-    Used later to set the price ceilings from real data. total_price includes
-    the carry-on fee; ceiling is the
-    limit that applied to that fare at the time. When the search already priced
-    in a carry-on (bags_included), base_price holds that price and bag_fee is 0.
-    """
-    if DRY_RUN:
-        return
-    now = datetime.now(timezone.utc)
-    rows = []
-    for dest in destinations:
-        base_price = dest.get("flight_price")
-        city = dest.get("name")
-        start_date = dest.get("start_date")
-        end_date = dest.get("end_date")
-        if not all([base_price, city, start_date, end_date]):
-            continue
-        country = dest.get("country", "United States")
-        airline = dest.get("airline", "Multiple airlines")
-        bag_fee = 0 if bags_included else get_carry_on_surcharge(airline, country)
-        total_price = base_price + bag_fee
-        rows.append([
-            now.isoformat(timespec="seconds"),
-            "direct",
-            origin_label,
-            city,
-            country,
-            (dest.get("destination_airport") or {}).get("code", ""),
-            start_date,
-            end_date,
-            airline,
-            dest.get("number_of_stops", ""),
-            dest.get("flight_duration", ""),
-            base_price,
-            bag_fee,
-            total_price,
-            get_threshold(city, country),
-            departure_airport(dest, DEPARTURE_AIRPORTS.split(",")),
-            dest.get("_source", "explore"),
-            dest.get("_usual", ""),
-            dest.get("_discount", ""),
-        ])
-    if not rows:
-        return
-    path = os.path.join(HISTORY_DIR, f"prices-{now:%Y-%m}.csv")
-    try:
-        os.makedirs(HISTORY_DIR, exist_ok=True)
-        is_new = not os.path.exists(path)
-        if not is_new:
-            upgrade_history_file(path)
-        with open(path, "a", newline="", encoding="utf-8") as fh:
-            writer = csv.writer(fh)
-            if is_new:
-                writer.writerow(HISTORY_COLUMNS)
-            writer.writerows(rows)
-    except Exception as exc:
-        # Logging is a nice-to-have; never let it break alerts.
-        print(f"Price history not saved: {redact(str(exc))}")
-
-
-def fetch_flights(params: dict) -> dict:
-    """One SerpAPI Google Flights search (uses 1 credit). Raises on API errors."""
-    query = urlencode({
-        **params,
-        "engine": "google_flights",
-        "adults": ADULTS,
-        "currency": "USD",
-        "gl": "us",
-        "hl": "en",
-        "api_key": SERPAPI_KEY,
-    })
-    req = Request(f"https://serpapi.com/search?{query}")
-    with urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    if "error" in data:
-        raise RuntimeError(data["error"])
-    return data
-
-
-def flight_options(data: dict) -> list[dict]:
-    return (data.get("best_flights") or []) + (data.get("other_flights") or [])
-
-
-def parse_flight_time(text) -> datetime | None:
-    # Flight times are local to their airport, e.g. "2027-01-07 10:15".
-    try:
-        return datetime.strptime(text, "%Y-%m-%d %H:%M")
-    except (TypeError, ValueError):
-        return None
-
-
-def fmt_clock(moment: datetime) -> str:
-    return moment.strftime("%I:%M %p").lstrip("0")
-
-
-def fmt_gap(minutes: int) -> str:
-    return f"{minutes // 60}h {minutes % 60:02d}m"
-
-
-def remember_price(conn: sqlite3.Connection, key: str, price: int):
-    conn.execute(
-        """
-        INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, ?, ?)
-        ON CONFLICT(deal_key) DO UPDATE SET
-            lowest_price = excluded.lowest_price, last_alerted = excluded.last_alerted
-        """,
-        (key, price, datetime.now(timezone.utc).isoformat()),
-    )
-    conn.commit()
-
-
-# ---------- deal check: the exact trip, before an alert goes out (about 3 credits) ----------
-def deal_budget_key() -> str:
-    return f"deal-credits|{billing_cycle()}"
-
-
-def deal_credits_used(conn: sqlite3.Connection) -> int:
-    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (deal_budget_key(),)).fetchone()
-    return row[0] if row else 0
-
-
-def spend_deal_credit(conn: sqlite3.Connection):
-    """Count one deal-check search (before the call, so failures count too)."""
-    global CREDITS_LEFT
-    conn.execute(
-        """
-        INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, 1, ?)
-        ON CONFLICT(deal_key) DO UPDATE SET
-            lowest_price = lowest_price + 1, last_alerted = excluded.last_alerted
-        """,
-        (deal_budget_key(), datetime.now(timezone.utc).isoformat()),
-    )
-    conn.commit()
-    if CREDITS_LEFT is not None:
-        CREDITS_LEFT -= 1
-
-
-def can_afford_deal_check(conn: sqlite3.Connection) -> bool:
-    if not ALLOW_LOOKUPS or not SERPAPI_KEY or not DEAL_CHECK_BUDGET:
-        return False
-    if DEAL_CHECK_BUDGET - deal_credits_used(conn) < 3:
-        print("  Deal check skipped: this period's deal-check budget is used up.")
-        return False
-    if CREDITS_LEFT is not None and CREDITS_LEFT - 3 < CREDIT_RESERVE:
-        print("  Deal check skipped: SerpAPI credits too low.")
-        return False
-    return True
-
-
-def sensible(option: dict) -> bool:
-    """No layover longer than DEAL_CHECK_MAX_LAYOVER_MIN, and none overnight."""
-    return all(
-        isinstance(l.get("duration"), int) and l["duration"] <= DEAL_CHECK_MAX_LAYOVER_MIN and not l.get("overnight")
-        for l in option.get("layovers") or []
-    )
-
-
-def pick_option(options: list[dict], token: str) -> dict | None:
-    """Cheapest sensible option that has the token needed for the next step, else the cheapest."""
-    usable = sorted((o for o in options if o.get(token) and isinstance(o.get("price"), (int, float))),
-                    key=lambda o: o["price"])
-    return next((o for o in usable if sensible(o)), usable[0] if usable else None)
-
-
-def trip_summary(option: dict) -> dict:
-    legs = option.get("flights") or []
-    first, last = (legs[0] if legs else {}), (legs[-1] if legs else {})
-    return {
-        "from": (first.get("departure_airport") or {}).get("id", ""),
-        "to": (last.get("arrival_airport") or {}).get("id", ""),
-        "depart": (first.get("departure_airport") or {}).get("time", ""),
-        "arrive": (last.get("arrival_airport") or {}).get("time", ""),
-        "airline": " / ".join(dict.fromkeys(l.get("airline", "") for l in legs if l.get("airline"))),
-        "layovers": [[l.get("id", ""), l.get("duration")] for l in option.get("layovers") or []],
-        "total_min": option.get("total_duration"),
-    }
-
-
-def describe_trip(t: dict) -> str:
-    def clock(text):
-        moment = parse_flight_time(text)
-        return fmt_clock(moment) if moment else "?"
-    stops = (f"{len(t['layovers'])} stop ("
-             + ", ".join(f"{fmt_gap(d)} in {a}" for a, d in t["layovers"] if isinstance(d, int)) + ")"
-             ) if t["layovers"] else "nonstop"
-    total = f", {fmt_gap(t['total_min'])}" if isinstance(t.get("total_min"), int) else ""
-    return f"{t['from']} {clock(t['depart'])} -> {t['to']} {clock(t['arrive'])}, {stops}{total} ({t['airline']})"
-
-
-def check_deal(conn: sqlite3.Connection, deal_key: str, airport_code: str, start_date: str, end_date: str) -> dict | None:
-    """Look up the exact trip from SLC/PVU with a carry-on: outbound, return and booking
-    options (3 credits). Returns a summary, or None when no check was made."""
-    if not airport_code or not can_afford_deal_check(conn):
-        return None
-    base = {
-        "departure_id": DEPARTURE_AIRPORTS, "arrival_id": airport_code,
-        "outbound_date": start_date, "return_date": end_date,
-        "type": 1, "stops": MAX_STOPS, "bags": SEARCH_BAGS,
-    }
-    result: dict = {"status": "partial", "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-    try:
-        spend_deal_credit(conn)
-        options = flight_options(fetch_flights(base))
-        outbound = pick_option(options, "departure_token")
-        if outbound is None:
-            result["status"] = "no-flights"
-            return result
-        result["out"] = trip_summary(outbound)
-        result["price"] = outbound["price"]
-        priced = [o for o in options if isinstance(o.get("price"), (int, float))]
-        cheapest = min(priced, key=lambda o: o["price"]) if priced else None
-        if cheapest is not None and cheapest["price"] < outbound["price"]:
-            # Google's round-trip price for its cheapest outbound, skipped because of a long
-            # or overnight layover (its return isn't looked up).
-            result["cheapest"] = {"price": cheapest["price"], "out": trip_summary(cheapest)}
-        spend_deal_credit(conn)
-        ret = pick_option(flight_options(fetch_flights({**base, "departure_token": outbound["departure_token"]})),
-                          "booking_token")
-        if ret is not None:
-            result["back"] = trip_summary(ret)
-            result["price"] = ret.get("price", result["price"])
-            airlines = f"{result['out']['airline']} / {result['back']['airline']}".lower()
-            if not (any(a in airlines for a in CARRY_ON_FEES_RT) or "united" in airlines):
-                # These airlines include a carry-on on every fare, and the price above already
-                # has one, so the booking options would only repeat it: save the credit.
-                result["fares"] = []
-                result["bags_note"] = "carry-on included on every fare"
-                result["status"] = "ok"
-                return result
-            spend_deal_credit(conn)
-            booking = fetch_flights({**base, "booking_token": ret["booking_token"]})
-            fares = []
-            for opt in (booking.get("booking_options") or [])[:4]:
-                t = opt.get("together") or {}
-                bags = t.get("baggage_prices") or []
-                fares.append({"seller": t.get("book_with", ""), "title": t.get("option_title", ""),
-                              "price": t.get("price"), "bags": bags[:3]})
-            result["fares"] = fares
-            result["status"] = "ok"
-    except Exception as exc:
-        print(f"  Deal check incomplete: {redact(str(exc))}")
-        result["error"] = redact(str(exc))[:200]
-    finally:
-        if "out" in result:
-            conn.execute(
-                """
-                INSERT INTO deal_checks (deal_key, checked_at, data) VALUES (?, ?, ?)
-                ON CONFLICT(deal_key) DO UPDATE SET checked_at = excluded.checked_at, data = excluded.data
-                """,
-                (deal_key, result["checked_at"], json.dumps(result)),
-            )
-            conn.commit()
-    return result
-
-
-def deal_check_lines(check: dict | None, ceiling: int, exceptional: bool) -> str:
-    """The alert lines for a deal check."""
-    if not check or "out" not in check:
-        return ""
-    lines = []
-    cheap = check.get("cheapest")
-    if cheap and isinstance(check.get("price"), (int, float)):
-        lines.append(f"Cheapest: ${cheap['price']}, flight out {describe_trip(cheap['out'])}. "
-                     f"Without layovers over {DEAL_CHECK_MAX_LAYOVER_MIN / 60:g} hours: ${check['price']}:")
-    lines.append("Out: " + describe_trip(check["out"]))
-    if check.get("back"):
-        lines.append("Back: " + describe_trip(check["back"]))
-    fares = [f for f in check.get("fares") or [] if f.get("price") is not None]
-    if check.get("bags_note"):
-        lines.append(f"Bags: {check['bags_note']}")
-    if fares:
-        lines.append("Fares: " + "; ".join(
-            f"{f['title'] or f['seller']} ${f['price']}"
-            + (f" ({', '.join(f['bags'])})" if f["bags"] else " (bags not listed)") for f in fares))
-    return "\n".join(lines) + "\n"
-
-
-FASTEST_OUT: dict[tuple[str, str], int] = {}
-
-
-def fastest_flight_out(city: str, country: str) -> int | None:
-    """The fastest flight out (minutes, layovers included) seen for this destination in the
-    price history, read once per run. None if there's none."""
-    if not FASTEST_OUT:
-        FASTEST_OUT[("", "")] = 0  # marks the history as read
-        for path in glob.glob(os.path.join(HISTORY_DIR, "prices-*.csv")):
-            try:
-                with open(path, newline="", encoding="utf-8") as fh:
-                    for row in csv.DictReader(fh):
-                        try:
-                            mins = int(float(row.get("flight_duration_min") or 0))
-                        except ValueError:
-                            continue
-                        key = (row.get("city") or "", row.get("country") or "")
-                        if mins > 0 and (key not in FASTEST_OUT or mins < FASTEST_OUT[key]):
-                            FASTEST_OUT[key] = mins
-            except OSError:
-                continue
-    return FASTEST_OUT.get((city, country))
-
-
-def slow_note(city: str, country: str, minutes) -> str:
-    """ "about 8h slower than the fastest seen (2h 49m): likely a long layover", or ""."""
-    if not isinstance(minutes, (int, float)) or minutes <= 0:
-        return ""
-    fastest = fastest_flight_out(city, country)
-    if not fastest or minutes - fastest <= SLOW_EXTRA_MIN:
-        return ""
-    return (f"about {round((minutes - fastest) / 60)}h slower than the fastest seen ({fmt_gap(fastest)}): "
-            "likely a long layover")
-
-
-def metro_twins(destinations: list[dict]) -> tuple[dict, set]:
-    """Explore lists every city an airport serves, so one fare can show up twice (Washington, D.C.
-    and Baltimore are both PVU-IAD). Same airport, dates and price = one destination, named
-    "First / Second" in the order Explore returned them. Returns (names by id, ids to skip)."""
-    groups: dict = {}
-    for d in destinations:
-        code = (d.get("destination_airport") or {}).get("code")
-        if code and d.get("name") and isinstance(d.get("flight_price"), (int, float)):
-            groups.setdefault((code, d.get("start_date"), d.get("end_date"), d["flight_price"]), []).append(d)
-    shown, skip = {}, set()
-    for group in groups.values():
-        names = list(dict.fromkeys(d["name"] for d in group))
-        if len(names) > 1:
-            shown[id(group[0])] = " / ".join(names)
-            skip.update(id(d) for d in group[1:])
-    return shown, skip
-
-
-def process_destinations(
-    conn: sqlite3.Connection,
-    destinations: list[dict],
-    origin_label: str,
-    bags_included: bool = False,
-):
-    log_prices(destinations, origin_label, bags_included)
-    remember_places(conn, destinations)
-
-    def priority(dest: dict):
-        """Best deals first, so limited deal-check credits go to them: fares under their
-        ceiling by how far under, then bargains over the ceiling by discount."""
-        price = dest.get("flight_price")
-        if not isinstance(price, (int, float)):
-            return (2, 0)
-        city, country = dest.get("name") or "", dest.get("country", "United States")
-        est = price + (0 if bags_included else get_carry_on_surcharge(dest.get("airline", ""), country))
-        ratio = est / get_threshold(city, country)
-        discount = dest.get("_discount") if isinstance(dest.get("_discount"), (int, float)) else 0
-        return (0, ratio) if ratio <= 1 else (1, -discount)
-
-    shown_as, merged_away = metro_twins(destinations)
-
-    for dest in sorted(destinations, key=priority):
-        if id(dest) in merged_away:
-            continue  # the same flight as a city listed before it (e.g. Baltimore under Washington, D.C.)
-        base_price = dest.get("flight_price")
-        city = dest.get("name")
-        country = dest.get("country", "United States")
-        start_date = dest.get("start_date")
-        end_date = dest.get("end_date")
-        airline = dest.get("airline", "Multiple airlines")
-        stops = dest.get("number_of_stops")
-        duration_mins = dest.get("flight_duration")
-        airport_code = (dest.get("destination_airport") or {}).get("code", "")
-
-        if not all([base_price, city, start_date, end_date]):
-            continue
-
-        if country == "United States" and duration_mins and duration_mins > (MAX_DOMESTIC_HOURS * 60):
-            continue
-
-        # With bags_included the search already priced a carry-on, so nothing is added.
-        bag_fee = 0 if bags_included else get_carry_on_surcharge(airline, country)
-        effective_price = base_price + bag_fee
-        total_price = effective_price
-        ceiling = get_threshold(city, country)
-
-        if city in HAWAII_CITIES or city in FLORIDA_GULF_CITIES:
-            fee_note = f" (${base_price}+${bag_fee} bag)" if bag_fee else ""
-            print(
-                f"  Beach watch -> {city}: ${effective_price}{fee_note} "
-                f"({start_date} to {end_date}, {airline})"
-            )
-
-        if not is_watched(city, country):
-            continue  # logged above, but not a place you'd go (see WARM_BEACHES_ONLY_ABROAD)
-
-        discount = dest.get("_discount") if isinstance(dest.get("_discount"), (int, float)) else 0
-        exceptional = discount >= EXCEPTIONAL_DISCOUNT_PCT and total_price > ceiling
-        if total_price > ceiling and not exceptional:
-            continue
-
-        # One alert per destination: a fare re-alerts only when it drops $25 below the last
-        # one, whatever its dates. Keys with dates (before Nov 30, 2026) still count.
-        deal_key = f"{origin_label}|{city}"
-        trip_key = f"{origin_label}|{city}|{start_date}|{end_date}"
-        row = conn.execute(
-            "SELECT MIN(lowest_price), MAX(last_alerted) FROM seen_deals WHERE deal_key = ? OR deal_key LIKE ?",
-            (deal_key, deal_key.replace("%", "") + "|%"),
-        ).fetchone()
-        row = row if row is not None and row[0] is not None else None
-        stale = False
-        if row is not None and row[1]:
-            try:
-                age = datetime.now(timezone.utc) - datetime.fromisoformat(row[1])
-                stale = age >= timedelta(days=RE_ALERT_AFTER_DAYS) and effective_price <= row[0]
-            except ValueError:
-                pass
-        seen_prices = [row[0]] if row is not None else []
-        if seen_prices and effective_price > (min(seen_prices) - RE_ALERT_DROP) and not stale:
-            continue
-
-        check = check_deal(conn, trip_key, airport_code, start_date, end_date)
-        check_text = deal_check_lines(check, ceiling, exceptional)
-        checked_prices = [p for p in ((check or {}).get("price"), ((check or {}).get("cheapest") or {}).get("price"))
-                          if isinstance(p, (int, float))]
-        best_checked = min(checked_prices) if checked_prices else None
-        if best_checked is not None and best_checked > ceiling + RE_ALERT_DROP and not exceptional:
-            # The real trip costs well over the ceiling: no push. Remembered at the search
-            # price, so it's checked again only after a $25 drop.
-            print(f"  Alert skipped: {city} checked at ${best_checked}, over the ${ceiling} ceiling "
-                  f"(search showed ${effective_price}).")
-            remember_price(conn, deal_key, effective_price)
-            continue
-        rose = best_checked is not None and best_checked > ceiling and not exceptional
-
-        flights_url = dest.get("link") or (
-            "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD"
-        )
-
-        code_label = f" ({airport_code})" if airport_code else ""
-        stop_label = "Nonstop" if stops == 0 else (f"{stops} stop" if stops else "1 stop or less")
-        if isinstance(duration_mins, int):
-            stop_label += f", {fmt_gap(duration_mins)} flight out"
-        drop_note = ""
-        if row:
-            if effective_price > row[0] - RE_ALERT_DROP:
-                drop_note = f" (back at ${row[0]} or less)"
-            else:
-                drop_note = f" (down from ${row[0]})"
-        tag = f"[{discount}% OFF] " if exceptional else ""
-        usual = dest.get("_usual")
-        usual_line = f"Google's usual price: ${usual} ({discount}% below)\n" if usual and discount else ""
-        if exceptional:
-            usual_line += f"Over your ${ceiling} ceiling, but an exceptional bargain\n"
-        if bag_fee:
-            bag_label = f" w/ carry-on (${base_price} + ${bag_fee} est. bag fee)"
-        else:
-            bag_label = " w/ carry-on" if bags_included else ""
-
-        route_label = departure_airport(dest, DEPARTURE_AIRPORTS.split(",")) or origin_label
-        price_label = f"${total_price}"
-        total_line = f"Total: ${effective_price}{bag_label}"
-        checked_price = best_checked
-        if checked_price is not None:
-            # The check priced this exact trip with a carry-on, so it leads; the search price
-            # (often with an estimated bag fee) is shown for comparison.
-            verdict = "under" if checked_price <= ceiling else "over"
-            price_label = f"${checked_price}"
-            total_line = (
-                f"Checked: ${checked_price} with a carry-on ({verdict} your ${ceiling} ceiling); "
-                f"search showed ${effective_price}{bag_label}"
-            )
-        headline_price = checked_price if checked_price is not None else total_price
-        family_line = (
-            f"Family of {FAMILY_SIZE}: ~${headline_price * FAMILY_SIZE} "
-            f"(if {FAMILY_SIZE} seats are available at this fare)"
-        )
-
-        if check and check.get("out", {}).get("from"):
-            route_label = check["out"]["from"]
-        rose_note = f" (up from ${effective_price})" if rose else ""
-        title = (
-            f"{tag}{price_label} RT/person: {route_label} -> "
-            f"{shown_as.get(id(dest), city)}{code_label}{drop_note}{rose_note}"
-        )
-        body = (
-            f"{shown_as.get(id(dest), city)}, {country}\n"
-            f"{total_line}\n"
-            f"{usual_line}"
-            f"{family_line}\n"
-            f"Dates: {start_date} to {end_date}\n"
-            f"Carrier: {airline} ({stop_label})\n"
-            f"{('Flight out ' + slow + chr(10)) if (slow := slow_note(city, country, duration_mins)) else ''}"
-            f"{check_text}"
-            f"Tap to view flights"
-        )
-
-        try:
-            send_push(title, body, flights_url)
-        except Exception as exc:
-            # Not saved as seen, so it is retried on the next run.
-            record_error(f"Push failed for {city}: {exc}")
-            continue
-        print(f"Alert sent: {title}")
-        log_alert(conn, title, shown_as.get(id(dest), city), checked_price if checked_price is not None else total_price, flights_url)
-
-        conn.execute(
-            """
-            INSERT INTO seen_deals (deal_key, lowest_price, last_alerted)
-            VALUES (?, ?, ?)
-            ON CONFLICT(deal_key) DO UPDATE SET
-                lowest_price = excluded.lowest_price,
-                last_alerted = excluded.last_alerted
-            """,
-            (deal_key, effective_price, datetime.now(timezone.utc).isoformat()),
-        )
-        conn.commit()
-
-
-AREA_IDS = {  # Google's IDs for regions, used as Explore's arrival_area_id (Hawaii is /m/03gh4)
-    "caribbean": "/m/0261m",
-    "mexico": "/m/0b90_r",
-    "alaska": "/m/0hjy",
-    "central-america": "/m/01tzh",
-}
-AREA_SEARCHES = set(AREA_IDS) | {"everywhere"}
-
-
-def run_area_test(areas: list[str], month: int = 0):
-    """Manual test (1 SerpAPI credit per search): what Explore returns from SLC/PVU for a
-    region or for "everywhere", optionally for one month only. No alerts."""
-    for area in areas:
-        name = area.lower()
-        kwargs = {"bags": SEARCH_BAGS}
-        if month:
-            kwargs["month"] = month
-        if name == "everywhere":
-            area_id = "no area"
-        else:
-            area_id = AREA_IDS.get(name, area)
-            kwargs["arrival_area_id"] = area_id
-        label = f"{area} ({area_id}{f', month {month}' if month else ''})"
-        try:
-            dests = fetch_explore_deals(TRIP_DURATIONS[0], **kwargs)
-        except Exception as exc:
-            print(f"{label}: failed - {redact(str(exc))[:150]}")
-            continue
-        priced = sorted((d for d in dests if isinstance(d.get("flight_price"), (int, float))),
-                        key=lambda d: d["flight_price"])
-        countries = collections.Counter(d.get("country") or "?" for d in dests)
-        watched = sum(1 for d in priced if is_watched(d.get("name") or "", d.get("country") or ""))
-        print(f"{label}: {len(dests)} destinations, {len(priced)} with a price ({watched} watched); "
-              + ", ".join(f"{c} {n}" for c, n in countries.most_common()))
-        for d in priced[:40]:
-            watched = "" if is_watched(d.get("name") or "", d.get("country") or "") else "  [not watched]"
-            print(f"  {d.get('name')}, {d.get('country')}: ${d['flight_price']} {d.get('airline') or '?'}"
-                  f", {d.get('number_of_stops')} stop(s), {fmt_gap(d.get('flight_duration') or 0)} out, "
-                  f"{d.get('start_date')} to {d.get('end_date')}; ceiling ${get_threshold(d.get('name') or '', d.get('country') or '')}"
-                  + watched)
-
-
-def run_bags_test():
-    """Spend 2 SerpAPI credits to see what the `bags` option does to Explore prices.
-
-    Prints the cheapest fare per destination without and with one carry-on bag.
-    If prices rise by about the fees in CARRY_ON_FEES_RT, `bags=1` can replace
-    the fee table. If the cheapest airline changes, it also shows carry-on-friendly
-    fares that the normal search hides behind a cheaper budget fare.
-
-    If the carry-on search works while the scan is using fee estimates (see
-    fetch_general), the pause ends, so the next scan prices carry-ons directly.
-    """
-    dur = TRIP_DURATIONS[0]
-    plain = safe_fetch("no bags", dur)
-    with_bag = safe_fetch("1 carry-on bag", dur, bags=1)
-    if with_bag and not DRY_RUN and os.path.exists(DB_PATH):
-        conn = init_db()
-        paused = carry_on_paused_until(conn)
-        if paused:
-            conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (CARRY_ON_PAUSE_KEY,))
-            conn.commit()
-            print(f"Carry-on pricing works again: the fee-estimate pause (until {paused}) is over, "
-                  "so the next scan prices carry-ons directly.")
-        conn.close()
-
-    def cheapest_by_city(batch):
-        best = {}
-        for d in batch:
-            price, city = d.get("flight_price"), d.get("name")
-            if price and city and (city not in best or price < best[city]["flight_price"]):
-                best[city] = d
-        return best
-
-    a, b = cheapest_by_city(plain), cheapest_by_city(with_bag)
-    both = sorted(set(a) & set(b))
-    print(
-        f"Bags test: {len(a)} destinations without bags, {len(b)} with 1 carry-on, "
-        f"{len(both)} in both. (Dates can differ between the two searches.)"
-    )
-    changed = 0
-    deltas: dict[str, list[int]] = {}
-    for city in both:
-        x, y = a[city], b[city]
-        delta = y["flight_price"] - x["flight_price"]
-        if x.get("airline") == y.get("airline"):
-            deltas.setdefault(x.get("airline", "?"), []).append(delta)
-        else:
-            changed += 1
-        dates = "" if x.get("start_date") == y.get("start_date") else f" [dates {x.get('start_date')} vs {y.get('start_date')}]"
-        print(
-            f"  {city}: {x.get('airline')} ${x['flight_price']} -> "
-            f"{y.get('airline')} ${y['flight_price']} ({delta:+d}){dates}"
-        )
-    print(f"Cheapest airline changed for {changed} of {len(both)} destinations.")
-    for airline, vals in sorted(deltas.items()):
-        vals.sort()
-        print(f"  Same airline, price change with 1 carry-on: {airline}: median {vals[len(vals) // 2]:+d} (n={len(vals)})")
-    report_errors()
-
-
-def fetch_deals(departure_id: str | None = None, week: bool = False, one_stop: bool = False,
-                max_hours: int | None = None) -> dict:
-    """One SerpAPI Google Flights Deals search (uses 1 credit). Raises on errors.
-
-    With no departure_id: SLC/PVU, one-week trips, up to 1 stop. With one: only the
-    filters asked for (week = one-week trips, one_stop = up to 1 stop).
-    """
-    params = {"engine": "google_flights_deals", "departure_id": departure_id or DEPARTURE_AIRPORTS}
-    if not departure_id:
-        week = one_stop = True
-    if week:
-        params["travel_duration"] = 1  # Deals numbers these differently from Explore: 1 = one week
-    if one_stop:
-        params["stops"] = MAX_STOPS
-    if max_hours:
-        params["max_duration"] = max_hours * 60
-    query = urlencode({
-        **params,
-        "adults": ADULTS,
-        "currency": "USD",
-        "gl": "us",
-        "hl": "en",
-        "api_key": SERPAPI_KEY,
-    })
-    with urlopen(Request(f"https://serpapi.com/search?{query}"), timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    if "error" in data:
-        raise RuntimeError(data["error"])
-    return data
-
-
-def describe_option(option: dict) -> str:
-    """One Google Flights itinerary on a line: price, legs with airports and times, layovers."""
-    legs = option.get("flights") or []
-    parts = []
-    for leg in legs:
-        dep, arr = leg.get("departure_airport") or {}, leg.get("arrival_airport") or {}
-        parts.append(
-            f"{dep.get('id', '?')} {str(dep.get('time', ''))[11:]} -> {arr.get('id', '?')} "
-            f"{str(arr.get('time', ''))[11:]} ({leg.get('airline', '?')} {leg.get('flight_number', '')})".rstrip()
-        )
-    layovers = ", ".join(
-        f"{fmt_gap(l['duration'])} in {l.get('id', '?')}{' overnight' if l.get('overnight') else ''}"
-        for l in option.get("layovers") or [] if isinstance(l.get("duration"), int)
-    )
-    total = option.get("total_duration")
-    first_day = str(((legs[0] if legs else {}).get("departure_airport") or {}).get("time", ""))[:10]
-    return (
-        f"${option.get('price', '?')} {first_day}: " + " | ".join(parts)
-        + (f" | layover {layovers}" if layovers else " | nonstop")
-        + (f" | total {fmt_gap(total)}" if isinstance(total, int) else "")
-        + (f" | {'; '.join(option['extensions'])}" if option.get("extensions") else "")
-    )
-
-
-def run_deal_check(airport: str, start_date: str, end_date: str):
-    """Manual test (up to 3 SerpAPI credits): look up one fare in full. Sends no alerts, saves nothing.
-
-    1. The round trip SLC/PVU -> AIRPORT on these dates with a carry-on: outbound
-       options, departure airport, times, layovers, Google's typical price range.
-    2. The return flights for the cheapest outbound option.
-    3. Booking options for that pair, including baggage prices.
-    """
-    base = {
-        "departure_id": DEPARTURE_AIRPORTS,
-        "arrival_id": airport,
-        "outbound_date": start_date,
-        "return_date": end_date,
-        "type": 1,
-        "stops": MAX_STOPS,
-        "bags": SEARCH_BAGS,
-    }
-    try:
-        data = fetch_flights(base)
-        insights = data.get("price_insights") or {}
-        if insights:
-            low, high = (insights.get("typical_price_range") or [None, None])[:2]
-            print(
-                f"Price insights: lowest ${insights.get('lowest_price')}, level "
-                f"'{insights.get('price_level')}', typical ${low}-${high}, "
-                f"{len(insights.get('price_history') or [])} days of history"
-            )
-        else:
-            print("Price insights: none in this response")
-        outbound = sorted(flight_options(data), key=lambda o: o.get("price") or 10**9)
-        print(f"Outbound options with a carry-on ({len(outbound)}), cheapest first:")
-        for option in outbound[:6]:
-            print("  " + describe_option(option))
-        pick = next((o for o in outbound if o.get("departure_token")), None)
-        if pick is None:
-            print("No departure_token on the outbound options; can't look up returns.")
-            return
-        returns_data = fetch_flights({**base, "departure_token": pick["departure_token"]})
-        returns = sorted(flight_options(returns_data), key=lambda o: o.get("price") or 10**9)
-        print(f"Return options for the cheapest outbound ({len(returns)}), cheapest first:")
-        for option in returns[:6]:
-            print("  " + describe_option(option))
-        ret = next((o for o in returns if o.get("booking_token")), None)
-        if ret is None:
-            print("No booking_token on the return options; skipping booking options.")
-            return
-        booking = fetch_flights({**base, "booking_token": ret["booking_token"]})
-        top_bags = booking.get("baggage_prices")
-        if top_bags:
-            print(f"Baggage (whole trip): {top_bags}")
-        options = booking.get("booking_options") or []
-        print(f"Booking options ({len(options)}):")
-        for opt in options[:8]:
-            together = opt.get("together") or {}
-            print(
-                f"  {together.get('book_with', '?')}: ${together.get('price', '?')} "
-                f"{together.get('option_title', '')} | bags: {together.get('baggage_prices') or 'not listed'}"
-                f"{' | separate tickets' if opt.get('separate_tickets') else ''}"
-            )
-    except Exception as exc:
-        record_error(f"Deal check failed: {exc}")
-    finally:
-        report_errors()
-
-
-PRICE_RESEARCH_PATH = os.path.join(HISTORY_DIR, "price-research.csv")
-PRICE_RESEARCH_MAX_AIRPORTS = 15
-PRICE_RESEARCH_COLUMNS = [
-    "checked_at", "departure", "airport", "start_date", "end_date", "cheapest", "cheapest_from",
-    "cheapest_airline", "cheapest_stops", "lowest_price", "price_level", "typical_low", "typical_high",
-    "history_days", "history_min", "history_median", "history_max",
-]
-
-
-def price_research_row(departure: str, airport: str, start_date: str, end_date: str, data: dict) -> dict:
-    """One line of price research: the cheapest fare found and Google's price insights."""
-    options = sorted((o for o in flight_options(data) if isinstance(o.get("price"), int)),
-                     key=lambda o: o["price"])
-    cheapest = options[0] if options else {}
-    airlines = sorted({leg.get("airline", "?") for leg in cheapest.get("flights") or []})
-    insights = data.get("price_insights") or {}
-    low, high = (list(insights.get("typical_price_range") or []) + [None, None])[:2]
-    prices = sorted(p[1] for p in insights.get("price_history") or []
-                    if isinstance(p, (list, tuple)) and len(p) > 1 and isinstance(p[1], (int, float)))
-    return {
-        "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "departure": departure,
-        "airport": airport,
-        "start_date": start_date,
-        "end_date": end_date,
-        "cheapest": cheapest.get("price", ""),
-        "cheapest_from": (((cheapest.get("flights") or [{}])[0].get("departure_airport") or {}).get("id", "")
-                          if cheapest else ""),
-        "cheapest_airline": " and ".join(airlines),
-        "cheapest_stops": max(len(cheapest.get("flights") or []) - 1, 0) if cheapest else "",
-        "lowest_price": insights.get("lowest_price", ""),
-        "price_level": insights.get("price_level", ""),
-        "typical_low": low if low is not None else "",
-        "typical_high": high if high is not None else "",
-        "history_days": len(prices),
-        "history_min": prices[0] if prices else "",
-        "history_median": prices[len(prices) // 2] if prices else "",
-        "history_max": prices[-1] if prices else "",
-    }
-
-
-def run_price_research(airports: list[str], start_date: str, end_date: str, departure: str = "SLC"):
-    """Manual research (1 SerpAPI credit per airport): Google's typical price range for each route.
-
-    Searches a round trip from DEPARTURE (SLC by default; "SLC,PVU" includes Provo's budget
-    flights, though Google may then leave out its price insights) on these dates, up to 1 stop, with no
-    bags, so the prices are comparable with Google Flights and fare sites (add the carry-on fee
-    yourself for budget airlines). Prints each result and adds it to
-    history/price-research.csv, which the workflow saves. Sends no alerts; deals.db is untouched.
-    """
-    rows = []
-    for airport in airports:
-        try:
-            data = fetch_flights({
-                "departure_id": departure,
-                "arrival_id": airport,
-                "outbound_date": start_date,
-                "return_date": end_date,
-                "type": 1,
-                "stops": MAX_STOPS,
-            })
-        except Exception as exc:
-            record_error(f"Price research for {airport} failed: {exc}")
-            continue
-        row = price_research_row(departure, airport, start_date, end_date, data)
-        rows.append(row)
-        if row["typical_low"] != "":
-            insight = (f"Google typical ${row['typical_low']}-${row['typical_high']}, "
-                       f"level '{row['price_level']}'")
-            if row["history_days"]:
-                insight += (f", last {row['history_days']} days ${row['history_min']}-"
-                            f"${row['history_max']} (median ${row['history_median']})")
-        else:
-            insight = "no price insights in this response"
-        cheapest = (f"${row['cheapest']} {row['cheapest_airline']} from {row['cheapest_from'] or '?'}"
-                    f" ({'nonstop' if row['cheapest_stops'] == 0 else '1 stop'})"
-                    if row["cheapest"] != "" else "no fares")
-        print(f"{departure}-{airport} {start_date} to {end_date}: cheapest {cheapest}; {insight}")
-    if rows and not DRY_RUN:
-        try:
-            os.makedirs(HISTORY_DIR, exist_ok=True)
-            new_file = not os.path.exists(PRICE_RESEARCH_PATH)
-            with open(PRICE_RESEARCH_PATH, "a", newline="", encoding="utf-8") as fh:
-                writer = csv.DictWriter(fh, fieldnames=PRICE_RESEARCH_COLUMNS)
-                if new_file:
-                    writer.writeheader()
-                writer.writerows(rows)
-            print(f"Saved {len(rows)} line(s) to {PRICE_RESEARCH_PATH}.")
-        except Exception as exc:
-            print(f"Price research not saved: {redact(str(exc))}")
-    report_errors()
-
-
-STATUS_PATH = "status.json"
-
-
-def recent_deal_checks(conn: sqlite3.Connection, limit: int = 30) -> dict:
-    """The latest deal checks by deal key ("SLC/PVU|City|start|end"), for the dashboard."""
-    out = {}
-    for key, data in conn.execute(
-        "SELECT deal_key, data FROM deal_checks ORDER BY checked_at DESC LIMIT ?", (limit,)
-    ):
-        try:
-            out[key] = json.loads(data)
-        except ValueError:
-            continue
-    return out
-
-
-BOOKKEEPING_KEEP_DAYS = 45
-BOOKKEEPING_PREFIXES = ("deals-scan|", "area-scan|", "mexico-scan|", "month-scan|", "hub-scan|", "hub-credits|",
-                        "hubcheck|", "error|", "quota-empty|", "quota-warning|", "deal-credits|",
-                        "rss-fail|", "rss|")
-
-
-def prune_bookkeeping(conn: sqlite3.Connection) -> int:
-    """Delete the watcher's own day-to-day notes ("Deals ran today", error and quota pushes
-    sent, deal-check credits of past periods, feed posts already seen) older than
-    BOOKKEEPING_KEEP_DAYS. Alerts (the prices remembered per destination) are kept."""
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=BOOKKEEPING_KEEP_DAYS)).isoformat()
-    removed = 0
-    for prefix in BOOKKEEPING_PREFIXES:
-        removed += conn.execute(
-            "DELETE FROM seen_deals WHERE substr(deal_key, 1, ?) = ? AND last_alerted < ?",
-            (len(prefix), prefix, cutoff),
-        ).rowcount
-    conn.commit()
-    return removed
-
-
-def search_schedule() -> dict:
-    """When each search runs, for the dashboard's search schedule (the run times themselves are
-    set in cron-job.org). Days are weekday names; "once" searches run on the first run of the day."""
-    sched = {
-        "general": {"days": "daily"},
-        "SLC-Hawaii": {"days": "daily"},
-        "Month": {"days": MONTH_SCAN_DAYS, "daily_from": MONTH_SCAN_DAILY_FROM, "evenings": True},
-        "Deals": {"days": DEALS_SCAN_DAYS, "once": True, "trial": True},
-    }
-    for name, cfg in AREA_SCANS.items():
-        sched[name] = {"days": cfg["days"], "from": AREA_SCANS_FROM, "once": True}
-    return {k: {**v, "days": sorted(scan_days(v["days"]), key=WEEKDAYS.index)} for k, v in sched.items()
-            if scan_days(v["days"])}
-
-
-def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
-    """Save what happened this run for the dashboard. Public, so never anything secret:
-    the only free text is the error list, and each error goes through redact() again."""
-    files = sorted(glob.glob(os.path.join(HISTORY_DIR, "prices-*.csv")))
-    regions: dict[str, str] = {}
-    for path in files:
-        try:
-            with open(path, newline="", encoding="utf-8") as fh:
-                for row in csv.DictReader(fh):
-                    if row["scan"] == "hub":
-                        continue  # the hub scan (LAX/SEA/SFO/PHX -> Hawaii) was removed on Dec 5, 2026
-                    key = f"{row['scan']}|{row['city']}|{row['country']}"
-                    if key not in regions:
-                        regions[key] = (get_region(row["city"], row["country"])
-                                        if is_watched(row["city"], row["country"]) else "Not watched")
-        except Exception as exc:
-            print(f"Status: could not read {path}: {redact(str(exc))}")
-    status = {
-        "schema": 1,
-        "last_run": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "credits_left": CREDITS_LEFT,
-        "plan": {"searches_per_month": PLAN.get("per_month"), "renews": PLAN.get("renews")},
-        "out_of_credits": out_of_credits_now,
-        "searches": STATUS["searches"],
-        "feeds": STATUS["feeds"],
-        "errors": [redact(e) for e in ERRORS[:20]],
-        "carry_on_estimated_until": carry_on_paused_until(conn),
-        "deal_checks_used": deal_credits_used(conn),
-        "deal_check_budget": DEAL_CHECK_BUDGET,
-        "deal_check_max_layover_min": DEAL_CHECK_MAX_LAYOVER_MIN,
-        "pvu_airlines": PVU_AIRLINES,
-        "schedule": search_schedule(),
-        "recent_alerts": recent_alerts(conn),
-        "exceptional_discount_pct": EXCEPTIONAL_DISCOUNT_PCT,
-        "deal_checks": recent_deal_checks(conn),
-        "family_size": FAMILY_SIZE,
-        "ceilings": region_ceilings(),
-        "history_files": [p.replace(os.sep, "/") for p in files],
-        "regions": regions,
-        "places": places_for(conn, regions),
-    }
-    try:
-        with open(STATUS_PATH, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(status, indent=1, ensure_ascii=False) + "\n")
-    except Exception as exc:
-        print(f"Status not saved: {redact(str(exc))}")
-
-
-def run(fixture: dict | None = None, save_fixture: str | None = None):
-    global ALLOW_LOOKUPS, STATUS
-    STATUS = {"searches": {}, "feeds": {}}
-    FASTEST_OUT.clear()
-    if fixture is not None:
-        ALLOW_LOOKUPS = False  # offline run: no live deal checks
-    conn = init_db(dry_run=DRY_RUN)
-    recorded: dict[str, dict] = {}
-
-    if fixture is None:
-        guarded("SerpAPI quota check", check_quota, conn)
-    skip_searches = fixture is None and out_of_credits(conn)
-
-    for dur in ([] if skip_searches else TRIP_DURATIONS):
-        if fixture is not None:
-            entry = fixture.get(str(dur), {})
-            general_batch = entry.get("general", [])
-            hawaii_batch = entry.get("hawaii", [])
-            area_batches = entry.get("areas") or ({"Mexico": entry["mexico"]} if entry.get("mexico") else {})
-            month_batch = entry.get("month", [])
-            bags_included = bool(entry.get("bags", 0))  # older fixtures have base fares
-            general_bags = bool(entry.get("general_bags", bags_included))
-        else:
-            # Each call is independent: one failure doesn't stop the others.
-            bags_included = bool(SEARCH_BAGS)
-            general_batch, general_bags = fetch_general(conn, dur)
-            hawaii_batch = safe_fetch(
-                "SLC-Hawaii", dur, departure_id="SLC", arrival_area_id="/m/03gh4", bags=SEARCH_BAGS, conn=conn
-            )
-            for d in hawaii_batch:
-                d["_departure"] = "SLC"  # this search only leaves from SLC
-            month_batch = []
-            if month_scan_due(conn):
-                month = month_to_scan()
-                month_batch = safe_fetch("Month", dur, bags=SEARCH_BAGS, month=month, conn=conn)
-                for d in month_batch:
-                    d["_source"] = f"month-{month}"
-                if STATUS["searches"].get("Month", {}).get("status") == "ok":
-                    STATUS["searches"]["Month"]["month"] = month
-                    if not DRY_RUN:
-                        remember_price(conn, month_scan_key(), 0)
-            elif MONTH_SCAN_DAYS:
-                STATUS["searches"]["Month"] = {"status": month_scan_state(conn)}
-            area_batches = run_area_scans(conn, dur)
-        deals_batch: list[dict] = []
-        if fixture is not None:
-            deals_batch = entry.get("deals", [])
-        elif deals_scan_due(conn):
-            deals_batch = fetch_deal_destinations(conn)
-        elif scan_day_today(DEALS_SCAN_DAYS):
-            print("Deals search skipped: already ran today.")
-            STATUS["searches"]["Deals"] = {"status": "skipped"}
-        elif DEALS_SCAN_DAYS:
-            STATUS["searches"]["Deals"] = {"status": "off-day"}
-        recorded[str(dur)] = {
-            "deals": list(deals_batch),
-            "general": general_batch,
-            "hawaii": hawaii_batch,
-            "areas": area_batches,
-            "month": month_batch,
-            "bags": SEARCH_BAGS if fixture is None else int(bags_included),
-            "general_bags": int(general_bags),
-        }
-        area_batch: list[dict] = []
-        seen = {d.get("name") for d in general_batch}
-        for name, batch in area_batches.items():
-            # Only what the everywhere search (or an earlier region search) didn't already return.
-            new = [d for d in batch if d.get("name") not in seen]
-            seen |= {d.get("name") for d in new}
-            print(f"{name}: {len(new)} destinations not in the everywhere search.")
-            area_batch += new
-        if deals_batch:
-            covered = {d.get("name") for d in general_batch + hawaii_batch + area_batch} | {
-                (d.get("destination_airport") or {}).get("code") for d in general_batch + hawaii_batch + area_batch}
-            covered.discard(None)
-            covered.discard("")
-            with_usual = sum(1 for d in deals_batch if d.get("_usual"))
-            new = [d for d in deals_batch
-                   if d.get("name") not in covered and (d.get("destination_airport") or {}).get("code") not in covered]
-            abroad = sorted({d.get("country") for d in new if d.get("country") not in ("", "United States")})
-            print(f"Deals: {len(deals_batch)} results, {with_usual} with Google's usual price; "
-                  f"{len(new)} not in the Explore searches"
-                  + (f" (abroad: {', '.join(abroad)})" if abroad else "") + ".")
-            if "Deals" in STATUS["searches"]:
-                STATUS["searches"]["Deals"].update({"new": len(new), "with_usual": with_usual})
-            deals_batch = new
-        print(
-            f"Explore scan (duration={dur}) returned "
-            f"{len(general_batch)} general + {len(hawaii_batch)} SLC-Hawaii + "
-            f"{len(area_batch)} region-search + {len(month_batch)} one-month destinations, "
-            f"plus {len(deals_batch)} Deals."
-        )
-
-        guarded(
-            "Processing general results",
-            process_destinations, conn, general_batch, "SLC/PVU",
-            bags_included=general_bags,
-        )
-        guarded(
-            "Processing SLC-Hawaii results",
-            process_destinations, conn, hawaii_batch, "SLC/PVU",
-            bags_included=bags_included,
-        )
-        guarded(
-            "Processing one-month results",
-            process_destinations, conn, month_batch, "SLC/PVU",
-            bags_included=bags_included,
-        )
-        guarded(
-            "Processing region-search results",
-            process_destinations, conn, area_batch, "SLC/PVU",
-            bags_included=bags_included,
-        )
-        guarded(
-            "Processing Deals results",
-            process_destinations, conn, deals_batch, "SLC/PVU",
-            bags_included=False,
-        )
-
-    # Check free RSS feeds for SLC/PVU mistake fares (0 API credits)
-    guarded("RSS check", check_rss_feeds, conn)
-
-    if save_fixture and fixture is None:
-        if ERRORS:
-            print("Not saving fixture: this run had errors.")
-        else:
-            with open(save_fixture, "w", encoding="utf-8") as fh:
-                json.dump(recorded, fh)
-            print(f"Saved SerpAPI responses to {save_fixture}")
-
-    report_errors(conn)
-    if not DRY_RUN:
-        removed = prune_bookkeeping(conn)
-        if removed:
-            print(f"Removed {removed} old bookkeeping row(s) from deals.db.")
-    if fixture is None and not DRY_RUN:
-        write_status(conn, skip_searches)
-    conn.close()
-
-
-def main() -> int:
-    global DRY_RUN
-    parser = argparse.ArgumentParser(description="SLC/PVU flight deal watcher")
-    parser.add_argument(
-        "--dry-run", action="store_true",
-        help="print alerts instead of sending them; deals.db is not modified",
-    )
-    parser.add_argument(
-        "--fixture", metavar="FILE",
-        help="read SerpAPI responses from FILE instead of calling the API "
-             "(uses no credits; implies --dry-run)",
-    )
-    parser.add_argument(
-        "--test-push", action="store_true",
-        help="send one test notification and exit (uses no SerpAPI credits)",
-    )
-    parser.add_argument(
-        "--deal-check", nargs=3, metavar=("AIRPORT", "START", "END"),
-        help="look up one fare in full, e.g. --deal-check DFW 2027-01-30 2027-02-08 "
-             "(uses up to 3 SerpAPI credits; sends no alerts)",
-    )
-    parser.add_argument(
-        "--price-research", nargs="+", metavar="ARG",
-        help="Google's typical price range per route: AIRPORTS START END [FROM], e.g. "
-             "--price-research LAS,MCO,OGG 2027-02-09 2027-02-16 (1 SerpAPI credit per airport; "
-             "FROM defaults to SLC)",
-    )
-    parser.add_argument(
-        "--area-test", nargs="*", metavar="AREA",
-        help="what Explore returns from SLC/PVU: caribbean, mexico, alaska, central-america, a /m/ ID, "
-             "or everywhere, optionally month=1-12 "
-             "(default caribbean; 1 SerpAPI credit each)",
-    )
-    parser.add_argument(
-        "--bags-test", action="store_true",
-        help="compare Explore prices with and without 1 carry-on bag (uses 2 SerpAPI credits)",
-    )
-    parser.add_argument(
-        "--save-fixture", metavar="FILE",
-        help="after an error-free live run, save the raw SerpAPI responses to FILE "
-             "for later --fixture runs",
-    )
-    args = parser.parse_args()
-
-    DRY_RUN = args.dry_run or bool(args.fixture)
-    if args.test_push:
-        if not DRY_RUN and not NTFY_TOPIC:
-            sys.exit("NTFY_TOPIC is not set.")
-        server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
-        repo = os.environ.get("GITHUB_REPOSITORY", "soBradical/slc-pvu-flight-watcher")
-        try:
-            send_push(
-                "Flight watcher test",
-                "Notifications are working. Real deal alerts will look like this.",
-                f"{server}/{repo}/actions",
-                priority="default",
-                tags="white_check_mark",
-            )
-        except Exception as exc:
-            print(f"Test push FAILED: {redact(str(exc))}")
-            return 1
-        print("Test push sent.")
-        return 0
-    if args.area_test is not None:
-        words = args.area_test or []
-        months = [w for w in words if re.fullmatch(r"month=\d{1,2}", w.lower())]
-        areas = [w for w in words if w not in months] or ["caribbean"]
-        month = int(months[-1].split("=")[1]) if months else 0
-        if (len(areas) > 3 or not 0 <= month <= 12
-                or not all(a.lower() in AREA_SEARCHES or re.fullmatch(r"/[mg]/[0-9a-z_]+", a) for a in areas)):
-            sys.exit("Use --area-test with up to 3 of: " + ", ".join(sorted(AREA_SEARCHES))
-                     + " (or a /m/ ID), and optionally month=1-12.")
-        if not SERPAPI_KEY:
-            sys.exit("SERPAPI_KEY is not set.")
-        run_area_test(areas, month)
-        return 0
-    if args.bags_test:
-        if not SERPAPI_KEY:
-            sys.exit("SERPAPI_KEY is not set.")
-        run_bags_test()
-        return 1 if ERRORS else 0
-    if args.price_research is not None:
-        words = [w.upper() for w in args.price_research]
-        codes = r"[A-Z]{3}(,[A-Z]{3})*"
-        if not (len(words) in (3, 4)
-                and re.fullmatch(codes, words[0])
-                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", words[1])
-                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", words[2])
-                and (len(words) == 3 or re.fullmatch(codes, words[3]))):
-            sys.exit("Use --price-research AIRPORTS START END [FROM], "
-                     "e.g. --price-research LAS,MCO,OGG 2027-02-09 2027-02-16")
-        airports = list(dict.fromkeys(words[0].split(",")))
-        if len(airports) > PRICE_RESEARCH_MAX_AIRPORTS:
-            sys.exit(f"At most {PRICE_RESEARCH_MAX_AIRPORTS} airports per run (1 credit each).")
-        if not SERPAPI_KEY:
-            sys.exit("SERPAPI_KEY is not set.")
-        run_price_research(airports, words[1], words[2], words[3] if len(words) == 4 else "SLC")
-        return 1 if ERRORS else 0
-    for flag, value, fn, example in (
-        ("--deal-check", args.deal_check, run_deal_check, "DFW 2027-01-30 2027-02-08"),
-    ):
-        if not value:
-            continue
-        airport, start_date, end_date = value
-        if not (re.fullmatch(r"[A-Z]{3}", airport)
-                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", start_date)
-                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", end_date)):
-            sys.exit(f"Use {flag} AIRPORT START END, e.g. {flag} {example}")
-        if not SERPAPI_KEY:
-            sys.exit("SERPAPI_KEY is not set.")
-        fn(airport, start_date, end_date)
-        return 1 if ERRORS else 0
-    fixture = None
-    if args.fixture:
-        with open(args.fixture, encoding="utf-8") as fh:
-            fixture = json.load(fh)
-    elif not SERPAPI_KEY:
-        sys.exit("SERPAPI_KEY is not set (or use --fixture FILE to run offline).")
-    if not DRY_RUN and not NTFY_TOPIC:
-        sys.exit("NTFY_TOPIC is not set (or use --dry-run to print alerts instead).")
-
-    run(fixture, args.save_fixture)
-    # Non-zero exit makes the workflow fail visibly (GitHub emails you as well).
-    return 1 if ERRORS else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+# Changelog
+
+What changed and why, newest first. Commits made in the GitHub web editor only say
+"Update <file>", so this file is the record.
+
+Each day has at most one of each section, in this order: **Added**, **Changed**,
+**Removed**, **Fixed**. Add new lines to the right section of today's date (start the
+date if it isn't there yet), for example under Changed:
+`- Raised HAWAII_MAX from $400 to $420.`
+
+## 2026-12-05
+
+### Added
+- **Dashboard map** above the fare table's filters: pins colored by status with per-person
+  prices, ↓/★ for price drops and lowest seen, a home marker for SLC · PVU, tap for the price,
+  status and dates with "Show in table", and zoom (+/−, pinch, double-click, Ctrl/⌘ + scroll) with drag
+  to pan. Open by default on a computer, closed on a phone. The watcher now
+  saves each destination's coordinates from Explore (`places` table, `places` in `status.json`).
+- **One-month search on evening runs** (1 credit; Tuesday, Wednesday and Thursday until
+  Dec 27, then every evening: `MONTH_SCAN_DAYS`, `MONTH_SCAN_DAILY_FROM`). The normal
+  search picks each destination's cheapest dates in the next 6 months; on Dec 5 that was
+  January or February for 55 of 60 places, so later trips never showed up. An April-only
+  Area test found the same places at a median $62 more, with Breeze nonstops from Provo
+  cheapest to Las Vegas, Phoenix, San Francisco, Dallas and Washington. This search takes
+  a different month each time, 2 to 6 months ahead, and saves its prices (`source`
+  "month-N") for per-city, per-month baselines at the Dec 28 recheck. Its fares can
+  alert, but the dashboard's tables and charts show only the normal search. Weekdays
+  because airlines publish fare changes four times a weekday and once on weekends.
+- **Dashboard: Recent alerts** (the latest pushes, newest first, at the price they alerted
+  at; the watcher keeps the last 200 and filled in past alerts it already knew about),
+  a **vs. usual** column (the fare against its median over the last 30 days of our own
+  history, with "Price drop" and "Lowest seen" badges at 10% below usual and the cheapest
+  in 90 days; sortable, with details on hover), and **favorites** (a star that keeps a destination at the top; saved per browser).
+- **Dashboard Search link uses the number of travelers picked** and the trip's departure
+  airport.
+- **Dashboard: the Ceiling column is now a line under each status**, so the table has room
+  for vs. usual.
+- **Area test with Explore's beaches and outdoors interests** (Dec 5): both returned
+  mostly US cities (beaches: 57 of 71, led by Las Vegas, Phoenix and Denver; no Cancún,
+  Puerto Vallarta or Caribbean islands), so they aren't used.
+
+### Changed
+- **Dashboard layout:** fares (map and table) come first, then Recent alerts, the charts and
+  Watcher health at the bottom. The header shows a status pill ("All OK · 130 credits") that
+  links to Watcher health, and the theme button says what it's set to (Auto, Light or Dark).
+- **Checked trips fold into one line** in the fare table; tap it for the flights and bags.
+- **One row and one alert when a fare serves two cities** (same airport, dates and price, e.g.
+  "Washington, D.C. / Baltimore" for PVU-IAD).
+- **Recent alerts are one line each** (city, price, day), 5 at first; a city jumps to its row.
+- **Readable chart labels** (12 px), a destination's name opens its chart, and the phone
+  filters fit on two rows.
+- **Dashboard wording:** the fare section is "Fares from SLC & PVU" with a one-line summary and
+  a "How to read these fares" note you can open; "Search" links are now "Google Flights ↗"
+  (also on the map), and the map's "Show in table" is "Trip details ↓".
+- **Dashboard: Watcher health redesigned.** Three boxes (Last run with the next run; SerpAPI
+  credits with deal checks; Searches with "All OK" or the problem, and what the next run will
+  search and cost) and a Search schedule table with each search's last result, days and next
+  run, open by itself when something fails. The feed is listed with the searches. The watcher
+  adds each search's days to `status.json` (`schedule`).
+- **"One month" on the dashboard says why it didn't run:** "Not a scan day", "Not this run"
+  (a morning run) or "Ran earlier today".
+- **Region searches: Caribbean and Alaska join Mexico** (`AREA_SCANS`, all from Dec 27,
+  `AREA_SCANS_FROM`): Mexico Monday, Wednesday and Friday (11-hour limit), the Caribbean on
+  Tuesday (14 hours) and Alaska on Thursday (11 hours), 1 credit each. The everywhere
+  search has never returned San Juan or Anchorage, so the $430 Alaska & territories
+  ceiling watched nothing, though both look reachable: San Juan was $384 in the Nov 29
+  research and $420 in the Dec 4 Caribbean test; Anchorage's typical low was $410. The
+  Caribbean gets 14 hours because only 13 of its 56 places had a price at 11. Smaller
+  Alaska towns (Kodiak, Nome, Juneau...) are listed so they get the Alaska ceiling.
+- **Dashboard loads the last 3 months of price history** (`HISTORY_MONTHS`). Each month
+  is about 500 KB, so loading every month would reach about 6 MB a visit after a year.
+  The full history stays in `history/`.
+- **Old bookkeeping in `deals.db` is deleted after 45 days** (`BOOKKEEPING_KEEP_DAYS`):
+  which searches ran on a given day, error and quota pushes sent, feed posts seen and
+  past deal-check budgets. Remembered alert prices are kept.
+- **Area test takes `everywhere` and `month=1`–`12`**, to compare one month with the
+  normal search (which covers the next 6 months).
+- Dashboard: "of 250/mo" sits next to the number of credits left.
+- Dashboard: the Per person, total and Ceiling columns are centered under their
+  headings (the sort arrow no longer shifts the heading). Phones are unchanged.
+- Dashboard: the total column's heading says how many travelers ("×4 Travelers",
+  "×1 Traveler").
+- **Departure airport from the airline** (`PVU_AIRLINES`). Explore doesn't say whether a
+  SLC,PVU fare leaves from SLC or PVU, so most rows said "SLC/PVU". Allegiant and Breeze
+  fly only from Provo, American from both, and every other airline only from Salt Lake
+  (checked Dec 5, 2026), so fares now show PVU or SLC, and "SLC/PVU" only for American.
+  Deal checks still show the airport they found. Sun Country starts SLC–Mesa on April 15,
+  2027 (an SLC airline); update the list if an airline starts or stops flying from Provo.
+
+### Removed
+- **Hub scan code** (LAX/SEA/SFO/PHX to Hawaii plus a separate SLC/PVU flight), its
+  settings (`HUB_SCAN_DAYS`, `HUB_HAWAII_TOTAL_MAX`, `POSITIONING_*`, `HUB_CHECK_*`), the
+  Hub check manual run and the "Hub to Hawaii" ceiling. It was turned off on Dec 4: in
+  its first week hub totals ran $427–487 while direct Hawaii fares ran $351–516, and none
+  came near the $300 hub ceiling. The 20-credit reserve that deal checks keep is now
+  `CREDIT_RESERVE`. Old hub rows in the price history are ignored.
+- **Beaches and outdoors options in the Area test**, added earlier the same day. Both
+  interests returned mostly US cities (see Added), so the one-month search and the Mexico
+  search cover beach trips better.
+
+## 2026-12-04
+
+### Added
+- **Area test** in the Run workflow menu (1 credit per area): what Explore returns from
+  SLC/PVU when searched by region (Caribbean, Mexico, Central America), the way the Hawaii
+  search works. The everywhere search has never returned Cancún, Puerto Vallarta, San Juan
+  or any Caribbean island; this shows whether a beach search would.
+- **Mexico search** (1 credit, Monday, Wednesday and Friday from Dec 27, when credits
+  renew: `MEXICO_SCAN_DAYS`, `MEXICO_SCAN_FROM`). The Area test showed the everywhere
+  search misses most of Mexico's beach towns; searched on its own, Mexico returned 47
+  places, including Cancún ($583), Puerto Vallarta ($621), Tulum and Cozumel. Google's
+  typical lows for those are $355–425 and they dipped to $345–397 in the 61 days before
+  the Nov 29 research, so the $400 ceiling catches real drops. It has its own 11-hour
+  flight-out limit (`MEXICO_MAX_FLIGHT_HOURS`) and only adds places the everywhere search
+  didn't return. About 13 credits a month.
+- **"Slower than usual" note** (`SLOW_EXTRA_MIN`, 4 hours): when a fare's flight out is
+  more than 4 hours slower than the fastest seen for that destination, the alert and the
+  dashboard say so ("about 8h slower than the fastest seen (2h 49m): likely a long
+  layover"). Explore doesn't report layover length; in the first week 20 of 535 fares
+  (4%) were that much slower, none under its ceiling.
+- **Re-alert at the same price after 14 days** (`RE_ALERT_AFTER_DAYS`). A destination
+  that alerted and went back up (Kauai: $351 on Dec 2, $605 on Dec 4) alerts again if
+  it's back at that price or lower two weeks later. A $25 drop still re-alerts any time.
+
+### Changed
+- **Deals trial without its own filters.** With the one-week and 1-stop filters, the
+  first three Deals searches returned only US cities (mostly small western airports),
+  nothing abroad and no usual prices; without them, the Nov 28 test returned the
+  Caribbean and usual prices. The watcher now keeps trips of 5–10 nights
+  (`DEALS_MIN_NIGHTS`, `DEALS_MAX_NIGHTS`) with up to 1 stop and a flight out of 16 hours
+  or less. To be reviewed at the Dec 28 recheck: if it still adds nothing, turn Deals off.
+
+### Removed
+- **Hub scan turned off** (`HUB_SCAN_DAYS = ""`) and its table removed from the
+  dashboard. In its first week hub totals (with the trip to the hub) ran $427–487, while
+  direct Hawaii fares ran $351–516; nothing came near the $300 hub ceiling. Saves about
+  4 credits a month. The code stays; `"Tue"` turns it back on.
+- **Small airports not watched** (`NOT_WATCHED_CITIES`): Lanai, Ho'olehua and Hana
+  (commuter flights around $800–950), and Elko, Twin Falls, Idaho Falls, Pocatello and
+  Grand Junction. Still logged; hidden on the dashboard unless you pick "Not watched".
+
+### Fixed
+- **Caribbean countries written with "&"** (St. Kitts & Nevis, Turks & Caicos Islands,
+  Antigua & Barbuda, Trinidad & Tobago, St. Vincent & Grenadines) got the $750 long-haul
+  ceiling and "Not watched"; the lists used "and". Found by the first Area test, which
+  returned 56 Caribbean destinations (13 with a price). Cuba and Haiti stay not watched.
+
+## 2026-11-30
+
+### Changed
+- **One alert per destination.** Alerts were remembered by destination and dates, so
+  Pittsburgh alerted again at the same $249 when its dates moved from Jan 30 to Jan 23,
+  spending another deal check. Now a destination re-alerts only when its fare drops $25
+  below the last alert, whatever the dates. Alerts remembered the old way still count.
+- **Deal checks show the cheapest trip too.** For Kauai the search showed $399 and the
+  check reported $497, because the $399 trip has layovers of about 4 hours (3h 58m in LAX,
+  3h 55m in SEA) and the check picks trips without layovers over 3 hours. The alert and
+  dashboard now lead with the cheapest checked price and also show the shorter-layover
+  price. If even the cheapest checked price is more than $25 over the ceiling, no alert
+  is sent (it's checked again only after a $25 drop).
+- **Deals only adds what Explore missed.** Monday's first scheduled Deals search returned
+  30 US destinations, all also in the everywhere search and none with Google's usual
+  price. Deals can't price a carry-on, so its estimates replaced real prices on the
+  dashboard (Las Vegas showed $118 with an estimated bag instead of $102). The log and
+  `status.json` now show how many Deals results had a usual price and how many were new.
+- **Deal checks accept layovers up to 4 hours** (`DEAL_CHECK_MAX_LAYOVER_MIN` 180 → 240),
+  so trips like Kauai's $399 (3h 58m in LAX, 3h 55m in SEA) are looked up in full,
+  including the flight back. Longer layovers, like the 8 hours in Denver that cheap
+  Dallas fares hide, are still skipped.
+- **Western cities** like Santa Rosa, Monterey, Jackson, Twin Falls, Idaho Falls, Elko and
+  Grand Junction get the West ceiling ($135); they were getting Central US ($195).
+
+### Removed
+- **Utah destinations** (`UTAH_CITIES`: St. George, Cedar City, Moab and others) are
+  "Not watched", since you'd drive.
+
+## 2026-11-29
+
+### Added
+- **Price research** in the Run workflow menu (1 credit per airport, 15 at most): the
+  cheapest round trip from SLC (or `SLC,PVU`), which airport it leaves from, and Google's
+  typical price range and recent price history for those dates. Saved to
+  `history/price-research.csv`. Used to set the new ceilings below.
+- **Travelers on the dashboard** (1–9, default 4): the total column shows the per-person
+  fare times the number chosen. Each browser remembers its choice. Alerts still use
+  `FAMILY_SIZE` (4). Nine is the most Google Flights and most airlines book at once.
+- **Runs started by cron-job.org** at 9:17 AM and 7:17 PM Mountain time
+  (`17 9,19 * * *`, America/Denver). GitHub's own schedule skipped both morning runs
+  (Nov 28 and 29) and ran evening ones up to 8 hours late, so it's removed from
+  `watch.yml`. A fine-grained token that can only run this repository's workflows lets
+  cron-job.org start the scan. Airlines publish US fare changes on weekdays at about
+  8 AM, 11 AM, 2 PM and 6 PM Mountain time (3 PM on weekends), so each run comes after a
+  batch; the first schedule's 7:17 AM run saw almost the same fares as the night before.
+  The dashboard's "next scheduled" time follows, including daylight saving time.
+
+### Changed
+- **New price ceilings and groups**, set from Google's typical price range for one week
+  (Mar 2–9, 2027, from SLC or PVU) plus the carry-on fee where the cheapest airline
+  charges one: about the cheapest 20% of fares. Kayak's 12-month route pages for SLC and
+  PVU and the watcher's own history agreed. Most old ceilings were below the cheapest
+  fares seen, so they could almost never alert. To be rechecked after the Dec 27 credit
+  reset with 4 weeks of history and shoulder-season research.
+
+  | Group | Old | New | Evidence (typical low, base fare) |
+  |---|---|---|---|
+  | West | $110 | $135 | Las Vegas $55, Phoenix $55, LAX $65 (Frontier, +$80 carry-on) |
+  | Central US (was Mainland US) | $195 | $195 | Dallas $110 (+$80); lowest in 61 days $116 |
+  | Eastern US (new) | $195 | $270 | Atlanta $190 (+$80); Philadelphia/Pittsburgh $249 Delta nonstop seen |
+  | Florida & Gulf | $230 | $290 | Orlando $185 (+$80), 61-day low $265; Allegiant PVU–Sanford $196 (+$90) |
+  | Hawaii | $360 | $400 | Maui $385, Kauai $400, Honolulu $405 (Alaska, carry-on included) |
+  | Alaska & territories | $340 | $430 | Anchorage $410, San Juan $470 (today $384, "low") |
+  | Mexico beaches (new) | $340 | $400 | Cancún $355, Puerto Vallarta $415, Los Cabos $425 |
+  | Caribbean & Central America (new) | $340 | $500 | Kayak about $500+; the 65% bargain alert covers the rest |
+
+  Eastern US is everything east of the Mississippi except Florida and the Gulf
+  (`EASTERN_US_CITIES`, e.g. Atlanta, Chicago, Nashville, New York, Boston). Canada and the
+  rest of Mexico keep the $340 "Near international" ceiling but stay not watched. Hub to
+  Hawaii ($300) and South Pacific ($750) are unchanged.
+- **Limit on the flight out: 11 hours** (`MAX_FLIGHT_HOURS`; 16 for Deals). Explore's
+  travel time turned out to be the flight out only, layovers included, and its cheapest
+  fare often hid an overnight layover: Dallas $123 with 21h 58m in Las Vegas became $133
+  at 5h 24m; Houston $134 at 18h 44m became $195 at 7h 26m; San Francisco $115 at 18h 15m
+  became $255 at 4h 24m. The limit is applied in the search, so Explore returns the
+  cheapest fare that fits. It can't filter the flight back (those cheap fares came back
+  in 16h 56m and 18h 21m); the deal check picks a sensible return, and the dashboard now
+  says the flight back isn't known until a trip is checked.
+- Dashboard and alerts say "5h 24m out" instead of "total", and nonstop flights show
+  their flight time too ("nonstop · 1h 37m out").
+- **"Empty results" is a warning at first.** SerpAPI once returned no results for both
+  Explore searches on a run, though the same searches worked hours earlier. It now only
+  logs a warning and keeps the run green; one error push comes after 3 empty runs in a
+  row for the same search (`EMPTY_RESULTS_ALERT_RUNS`). Other errors still alert right
+  away. An empty hub or Deals search is retried on the next run that day.
+- **Bags test ends the carry-on pause** when its carry-on search works, so the scan
+  doesn't have to wait for its own 7-day retry.
+
+### Removed
+- **Deals test** and the short-lived **Duration test** from the Run workflow menu. They
+  answered their questions (Deals works from SLC only, one week, up to 1 stop; Explore's
+  travel time is the flight out), and both answers are built into the scan.
+
+### Fixed
+- **Carry-on pricing works again** for the everywhere search (it failed from Nov 28; the
+  Bags test returned 54 destinations with a carry-on). Real carry-on prices matter: the
+  cheapest airline changed for 16 of 51 destinations, e.g. Detroit $257 on American
+  instead of about $335 estimated for Frontier, and Dallas $199 instead of $213. Fees
+  seen: Frontier +$64 to +$85, Breeze +$90, Delta/American/Alaska/Southwest +$0, United
+  +$120 (one fare to Ottawa; `UNITED_NA_CARRY_ON_RT` is $45, review at the recheck).
+
+## 2026-11-28
+
+### Added
+- **Dashboard** (`dashboard/index.html`, published with GitHub Pages): watcher health,
+  the latest fare for each destination against its ceiling (SLC/PVU and hub tables), a
+  chart per region and a chart for any one destination. Each row shows the route, region
+  and flight time. Click a column heading (or use Sort by on a phone) to sort. A `*`
+  marks any price that includes an estimate (a carry-on fee or the SLC/PVU hop for hub
+  fares). It updates itself after each run and asks search engines not to list it.
+- **`status.json`**, saved after each run for the dashboard: run time, credits left,
+  how each search went, the deal feed, and errors scrubbed of secrets.
+- **Deals search** (1 credit, Monday, Wednesday and Friday, `DEALS_SCAN_DAYS`). Travel
+  Explore's everywhere search only returns the US, Canada and Mexico, so the Europe,
+  Caribbean and long-haul ceilings never applied. Google Flights Deals from SLC (one
+  week, up to 1 stop) covers those and gives Google's usual price and discount. A fare
+  65%+ below usual (`EXCEPTIONAL_DISCOUNT_PCT`) alerts even over its ceiling and gets a
+  "Bargain" badge on the dashboard. Price history gains `source`, `usual_price` and
+  `discount_pct` columns.
+- **Deal check on alerts** (2–3 credits per alert, 30 per billing period): the exact trip
+  with a carry-on, out and back, with SLC or PVU, times, layovers and the fares' bag
+  rules. The checked price leads the alert, best deals are checked first, and the details
+  show on the dashboard. The Dallas test showed why: the $189 alert's fare had risen to
+  $210, and a PVU nonstop on American was $239.
+- **Deal check** and **Deals test** in the Run workflow menu.
+- **Billing cycle from your SerpAPI account.** The low-credit warning, the
+  out-of-credits push and the 36-credit hub-lookup budget reset when your SerpAPI credits
+  do (the plan's renewal date), not on the 1st of the month. The dashboard shows your
+  monthly allowance and reset date.
+- **Carry-on fallback.** When SerpAPI returns "Empty results" for the everywhere search
+  with a carry-on, the watcher repeats it without one, adds estimated fees, and tries
+  carry-on pricing again after 7 days (`CARRY_ON_RETRY_DAYS`). No error push.
+- A `departure_airport` column in the price history.
+
+### Changed
+- **Fewer searches:** the hub scan runs on Tuesdays only (`HUB_SCAN_DAYS`), about 137
+  credits a month for the scheduled searches instead of about 180.
+- **Abroad, only warm beaches alert** (`WARM_BEACHES_ONLY_ABROAD`): the Caribbean,
+  Central America, the South Pacific and Mexico's beach towns. The US and its territories
+  are unchanged. Everything else abroad is logged as "Not watched".
+- **Flights only:** the everywhere, Hawaii and hub searches ask for flights only
+  (`travel_mode=1`); by default they can include places reached by other ways of travel.
+- The everywhere search's departure airport shows as "SLC/PVU": SerpAPI's links cover
+  the whole search, so they can't tell which airport a fare leaves from. The deal check
+  finds it.
+- **Carry-on fee estimates** (round trip), checked against the bags test and airline
+  sites: Frontier $95 → $80, Breeze $85 → $90, Allegiant $85 → $90, United Basic Economy
+  $90 → $45. Removed Spirit (stopped flying in 2026) and JetBlue (Blue Basic has included
+  a carry-on since September 2024). Only used when a search can't price the carry-on
+  itself.
+
+### Fixed
+- **Hana, Ho'olehua and Lanai** are treated as Hawaii; they had the $195 mainland
+  ceiling instead of $360.
+- Caribbean and Central American countries got the $340 near-international ceiling (some
+  fell through to $750), and Deals' "Saint Croix" and "Saint Thomas" count as US
+  territories.
+
+## 2026-11-27
+
+### Added
+- **The watcher** (`deal_watcher.py`, Python with no extra packages) and a GitHub Actions
+  workflow (`watch.yml`) that runs it on a schedule. It searches SerpAPI's Google Travel
+  Explore from SLC and PVU and sends an ntfy push, with a Google Flights link, for each
+  fare under its price ceiling. `deals.db` remembers what has been alerted, so a fare
+  re-alerts only after dropping $25 more (`RE_ALERT_DROP`). The SerpAPI key and ntfy topic
+  are GitHub secrets.
+- **Regional price ceilings**, replacing the first three (US $140, near international
+  $320, everywhere else $550): West $110, rest of the mainland $195, Florida & Gulf $230,
+  Alaska & territories $340, Hawaii $360, Mexico/Canada/Caribbean $340, Europe & South
+  America $580, long haul $750, with city and country lists to sort destinations.
+- **Searches:** one-week trips with up to 1 stop (`TRIP_DURATIONS`, `MAX_STOPS`), plus SLC
+  to Hawaii and the hubs LAX, SEA, SFO and PHX to Hawaii.
+- **Verified hub deals.** When a hub fare to Hawaii could beat `HUB_HAWAII_TOTAL_MAX`
+  ($300, including the trip to the hub), the watcher spends 2 credits to find the real
+  same-day SLC/PVU hop that lands 3+ hours early. Capped at 36 credits a month and never
+  below 20 credits left. This replaced a $215 ceiling on the hub fare alone.
+- **No US fares over 11 hours** (`MAX_DOMESTIC_HOURS`), to skip overnight layovers. Fares
+  over the limit were dropped after the search (since Nov 29 the limit is part of the
+  search).
+- **Carry-on pricing.** Searches ask SerpAPI for prices with one carry-on included, so
+  bag fees are already in the fare and the cheapest carry-on-friendly airline shows up.
+  The bags test found the cheapest airline changed for 15 of 47 destinations. Fee
+  estimates (`CARRY_ON_FEES_RT`) cover fares the search can't price.
+- **Free deal feeds** (0 credits): The Flight Deal and Secret Flying, alerting on posts
+  that mention SLC, Salt Lake, PVU or Provo.
+- **Manual runs menu**: Normal scan, Test notification, Bags test and Hub check.
+- **Price history** (`history/prices-YYYY-MM.csv`): every fare seen, with its ceiling.
+- **Family of 4 estimate** in alerts.
+- **Error and credit warnings**: one "Flight watcher error" push per problem per day, a
+  low-credit push under 20 credits, and searches pause cleanly at 0 credits with one push
+  a month.
+- **Offline tests** (`tests/test_deal_watcher.py`) and a **Tests** workflow that runs them
+  whenever the code or a workflow changes. Uses no credits.
+- **Dry run and saved-run replay** (`--dry-run`, `--fixture`, `--save-fixture`) for
+  testing without credits or pushes.
+- **README.**
+
+### Changed
+- **Schedule**, to save credits: every 3 hours, then every 2, then every 4, and finally
+  twice a day at about 7:17 AM and 7:17 PM Mountain time.
+- Hub scan runs once a day (first run of the Utah day), not every run: about 150 credits
+  a month instead of 180.
+- Minimum SLC/PVU hop used for hub deals raised from $90 to $170. Real hops cost about
+  $190–$260 round trip, so the old value spent credits on fares that couldn't win.
+- A blocked deal feed only warns, and sends one error after 6 failed runs in a row.
+- Every search is counted against the credits-left estimate, so the hub-lookup reserve
+  check is accurate.
+- Price ceilings were left as they were, to be reviewed once price history existed (done
+  Nov 29).
+
+### Removed
+- Secret Flying feed (it blocks GitHub's servers).
+- School-break tags on alerts, added earlier in the day (not needed).
+
+### Fixed
+- Melbourne, Australia and Panama City, Panama no longer get US ceilings.
+- Itineraries like "Delta and United" no longer get the United Basic Economy carry-on
+  fee; it applies only when United is the only airline.
+- The workflow saves `deals.db` even when a run has errors, pulls your web-editor commits
+  before pushing, and never runs two scans at once.
