@@ -46,7 +46,9 @@ date if it isn't there yet), for example under Changed:
 - **Checked trips fold into one line** in the fare table; tap it for the flights and bags.
 - **One row and one alert when a fare serves two cities** (same airport, dates and price, e.g.
   "Washington, D.C. / Baltimore" for PVU-IAD).
-- **Recent alerts are one line each** (city, price, day), 5 at first; a city jumps to its row.
+- **Recent alerts are a small table** with the fare table's columns in the same order: city,
+  alert price, vs. its usual price at the time, status vs. the ceiling, and the trip and day sent; 5 at first, and a
+  city jumps to its row. Opening a checked trip no longer repeats the "Checked $X" line.
 - **Readable chart labels** (12 px), a destination's name opens its chart, and the phone
   filters fit on two rows.
 - **Dashboard wording:** the fare section is "Fares from SLC & PVU" with a one-line summary and
