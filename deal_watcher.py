@@ -1,1127 +1,2193 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
-<title>Flight Deal Watcher</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23257de0' d='M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z'/%3E%3C/svg%3E">
-<style>
-/* Dashboard for deal_watcher.py. Reads ../status.json and ../history/prices-*.csv
-   from the same GitHub Pages site, so it updates after every run. No external
-   scripts, fonts or trackers. */
-:root {
-  color-scheme: light;
-  --page: #f9f9f9;
-  --surface: #ffffff;
-  --ink: #191919;
-  --ink-2: #666666;
-  --grid: #e7e7e7;
-  --axis: #c2c2c2;
-  --border: rgba(11, 11, 11, 0.10);
-  --series: #257de0;
-  --series-wash: rgba(37, 125, 224, 0.10);
-  --deal-zone: rgba(10, 172, 35, 0.08);
-  --good: #0aac23;
-  --good-ink: #006c10;
-  --warning: #fbb315;
-  --warning-ink: #8a5a00;
-  --critical: #dc3c3d;
-  --critical-ink: #b42526;
-  --chip: #f1f1f1;
-  --drop-bg: #e3f0fd;
-  --drop-ink: #1a5fae;
-  --low-bg: #ece8fb;
-  --low-ink: #5b46b8;
+import argparse
+import csv
+import collections
+import glob
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import sys
+import xml.etree.ElementTree as ET
+from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+SERPAPI_KEY = os.environ.get("SERPAPI_KEY", "")
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "")
+
+# Set by --dry-run / --fixture: alerts are printed instead of pushed and the
+# database on disk is never modified.
+DRY_RUN = False
+# Problems found during this run; reported in one push at the end.
+ERRORS: list[str] = []
+# SerpAPI credits left, as last reported by the (free) Account API; None if unknown.
+CREDITS_LEFT: int | None = None
+# False when running from a fixture: no live lookups are made.
+ALLOW_LOOKUPS = True
+# From the free Account API: the plan's monthly allowance, usage and next reset date.
+PLAN: dict = {}
+# What happened this run, saved to status.json for the dashboard.
+STATUS: dict = {"searches": {}, "feeds": {}}
+
+# === 1. SEARCH SETTINGS ===
+DEPARTURE_AIRPORTS = "SLC,PVU"
+# Airlines that fly from Provo (checked Dec 5, 2026: Wikipedia's PVU table, SLC's airline list).
+# Allegiant and Breeze fly only from PVU, American from both; every other airline only from SLC.
+# Explore doesn't say which airport a SLC,PVU fare leaves from, so the airline decides the label.
+# Update this if an airline starts or stops flying from Provo.
+PVU_AIRLINES = {"allegiant": "PVU", "breeze": "PVU", "american": "SLC/PVU"}
+ADULTS = 1                    # Searches and ceilings are per person
+FAMILY_SIZE = 4               # Only used for the "family of N" estimate line in alerts
+MAX_STOPS = 2                 # 1 = nonstop only, 2 = up to 1 stop, 0 = any stops
+TRIP_DURATIONS = [2]          # 2 = 1 week (6-8 days)
+MAX_FLIGHT_HOURS = 11         # Longest flight out (layovers included) the searches accept. Explore then returns the
+                              # cheapest fare within it, not a 26-hour overnight layover that is $10 cheaper.
+                              # It limits the flight out only; deal checks pick a sensible flight back.
+DEALS_MAX_FLIGHT_HOURS = 16   # The same for the Deals search, which covers the Caribbean and the South Pacific
+# Deals is searched without its one-week and stops filters (trial from Dec 4, 2026: with them
+# it returned only US cities and no usual prices). The watcher keeps only these trips:
+DEALS_MIN_NIGHTS = 5
+DEALS_MAX_NIGHTS = 10
+MAX_DOMESTIC_HOURS = MAX_FLIGHT_HOURS  # Backstop: never alert on a longer US flight
+
+# === 2. REGIONAL ROUND-TRIP PRICE CEILINGS (USD, CARRY-ON INCLUDED) ===
+# Set Nov 29, 2026 from Google's typical price range (Price research, Mar 2-9, 2027) plus the
+# carry-on fee: about the cheapest 20% of fares. See CHANGELOG.md for the evidence.
+SHORT_HAUL_WEST_MAX = 135     # Vegas, Phoenix, Denver, California, Seattle, etc.
+CENTRAL_US_MAX = 195          # Rest of the mainland west of the Mississippi (Texas, Midwest, Plains)
+EASTERN_US_MAX = 270          # East of the Mississippi, except Florida & Gulf (Atlanta, Chicago, New York...)
+FLORIDA_GULF_MAX = 290        # Florida & Gulf Coast beach airports
+ALASKA_TERRITORY_MAX = 430    # Alaska, Puerto Rico, USVI
+HAWAII_MAX = 400              # Direct SLC/PVU -> Hawaii ceiling
+SEARCH_BAGS = 1               # Carry-on bags priced into every search (SerpAPI `bags`). Prices then already
+                              # include the carry-on fee and CARRY_ON_FEES_RT is not added. 0 = base fares +
+                              # the estimated fees below.
+CREDIT_RESERVE = 20           # Deal checks are skipped if they would leave fewer than this many credits
+MEXICO_BEACH_MAX = 400        # Mexico's beach towns (Cancún, Los Cabos, Puerto Vallarta...)
+CARIBBEAN_MAX = 500           # Caribbean islands and Central America
+NEAR_INTL_MAX = 340           # Canada and the rest of Mexico (not watched with WARM_BEACHES_ONLY_ABROAD)
+EUROPE_SA_MAX = 580           # Europe & South America
+LONG_HAUL_PACIFIC_MAX = 750   # Asia, Australia, New Zealand, Middle East, Africa
+RE_ALERT_DROP = 25            # Re-alert only if an already-seen fare drops $25+
+RE_ALERT_AFTER_DAYS = 14      # ...or, after this many days, if it's back at (or under) the last alert's price
+LOW_QUOTA_WARN = 20           # Push a warning (once a month) when SerpAPI credits left drop below this
+CARRY_ON_RETRY_DAYS = 7       # If the everywhere search can't price a carry-on, use fee estimates this many days
+# Which Utah weekdays the occasional searches run, on that day's first run (1 credit each).
+# Use day names like "Tue" or "Mon,Wed,Fri", "daily" for every day, or "" to turn one off.
+# There's no reliable "best day": airlines often launch sales early in the week, so Tuesday
+# is a reasonable pick, but prices change every day.
+# Region searches (1 credit each): Explore searched for one region, the way the Hawaii search
+# works. The everywhere search rarely or never returns these places (Cancún, Puerto Vallarta,
+# San Juan, St. Thomas, Anchorage). Each has its own days and flight-out limit; a search's
+# results only add places the everywhere search didn't return. "" days turns one off.
+AREA_SCANS = {
+    "Mexico": {"area": "/m/0b90_r", "days": "Mon,Wed,Fri", "max_hours": 11},  # beach towns 5-9h with a stop
+    "Caribbean": {"area": "/m/0261m", "days": "Tue", "max_hours": 14},         # islands 8-11h+ with a stop
+    "Alaska": {"area": "/m/0hjy", "days": "Thu", "max_hours": 11},
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --page: #0b0b0b;
-    --surface: #191919;
-    --ink: #efefef;
-    --ink-2: #9c9c9c;
-    --grid: #303030;
-    --axis: #474747;
-    --border: rgba(255, 255, 255, 0.10);
-    --series: #338ced;
-    --series-wash: rgba(51, 140, 237, 0.14);
-    --deal-zone: rgba(10, 172, 35, 0.12);
-    --good: #0aac23;
-    --good-ink: #53c556;
-    --warning: #fbb315;
-    --warning-ink: #fbb315;
-    --critical: #dc3c3d;
-    --critical-ink: #f07a7b;
-    --chip: #262626;
-    --drop-bg: #13283d;
-    --drop-ink: #7cc0ff;
-    --low-bg: #241d40;
-    --low-ink: #b9a8ff;
-  }
+AREA_SCANS_FROM = "2026-12-27"    # They start when SerpAPI credits renew (not enough to spare before then)
+MONTH_SCAN_DAYS = "Tue,Wed,Thu"   # Evening runs: one extra everywhere search for a single month (1 credit).
+MONTH_SCAN_DAILY_FROM = "2026-12-27"  # ...every evening from when credits renew.
+# The normal search picks each destination's cheapest dates in the next 6 months, which in the
+# first week was January or February for 55 of 60 places; this one rotates through the months
+# after that (2-6 months ahead), so later trips and shoulder seasons get prices too.
+SLOW_EXTRA_MIN = 240              # A flight out this much slower than the fastest seen for that city is noted
+                                  # as a likely long layover (Explore doesn't say how long layovers are)
+DEALS_SCAN_DAYS = "Mon,Wed,Fri"  # Google Flights Deals search
+DEALS_DEPARTURE = "SLC"       # Deals finds nothing when given two airports, so it searches from SLC only
+DEAL_CHECK_BUDGET = 30        # SerpAPI credits per billing period for checking alerted fares (3 per deal)
+DEAL_CHECK_MAX_LAYOVER_MIN = 240  # A deal check prefers flights with no layover longer than this (or overnight)
+EXCEPTIONAL_DISCOUNT_PCT = 65 # A Deals fare this far below Google's usual price alerts even over its ceiling
+EMPTY_RESULTS_ALERT_RUNS = 3  # SerpAPI "Empty results" is usually a passing hiccup: only a warning until a
+                              # search has come back empty this many runs in a row (about 1.5 days)
+RSS_FAIL_ALERT_RUNS = 6       # A feed that fails this many runs in a row (~3 days) triggers one error push
+
+# === 3. ROUND-TRIP OVERHEAD CARRY-ON FEE SURCHARGES (USD) ===
+# Used only when a search can't price the carry-on itself (SEARCH_BAGS = 0, or the fallback).
+# Checked November 2026. Fees vary by route and date, so these are typical round-trip amounts.
+CARRY_ON_FEES_RT = {
+    "frontier": 80,           # Bags test: +$64 to +$80 round trip on 12 routes (median +$80)
+    "breeze": 90,             # Bags test: +$90 round trip on 3 routes (Nice fare has no carry-on)
+    "allegiant": 90,          # Allegiant lists $10-$75 per flight; about $45 each way when added at booking
 }
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --page: #0b0b0b;
-  --surface: #191919;
-  --ink: #efefef;
-  --ink-2: #9c9c9c;
-  --grid: #303030;
-  --axis: #474747;
-  --border: rgba(255, 255, 255, 0.10);
-  --series: #338ced;
-  --series-wash: rgba(51, 140, 237, 0.14);
-  --deal-zone: rgba(10, 172, 35, 0.12);
-  --good: #0aac23;
-  --good-ink: #53c556;
-  --warning: #fbb315;
-  --warning-ink: #fbb315;
-  --critical: #dc3c3d;
-  --critical-ink: #f07a7b;
-  --chip: #262626;
-  --drop-bg: #13283d;
-  --drop-ink: #7cc0ff;
-  --low-bg: #241d40;
-  --low-ink: #b9a8ff;
+# Spirit stopped flying in 2026, and JetBlue Blue Basic has included a carry-on since September 2024.
+UNITED_NA_CARRY_ON_RT = 45    # United Basic Economy allows no carry-on in the US; this is the typical extra
+                              # for a fare that includes one (bags test: +$4 and +$42)
+
+# === 4. FREE MISTAKE-FARE RSS FEEDS (0 SERPAPI CREDITS) ===
+RSS_FEEDS = [
+    ("The Flight Deal", "https://www.theflightdeal.com/feed/"),
+]
+RSS_ORIGIN_PATTERN = re.compile(r"\b(SLC|Salt Lake|PVU|Provo)\b", re.IGNORECASE)
+
+FLORIDA_GULF_CITIES = {
+    "Orlando", "Sanford", "Tampa", "St. Petersburg", "Clearwater",
+    "Miami", "Fort Lauderdale", "Fort Myers", "Sarasota", "Bradenton",
+    "Pensacola", "Panama City", "Fort Walton Beach", "Destin", "Valparaiso",
+    "West Palm Beach", "Key West", "Jacksonville", "Daytona Beach",
+    "Melbourne", "Punta Gorda", "Vero Beach", "Gulfport", "Biloxi", "Mobile"
 }
 
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body {
-  margin: 0;
-  background: var(--page);
-  color: var(--ink);
-  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-.wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px; }
-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 16px; }
-h1 { font-size: 22px; margin: 0; font-weight: 650; }
-.sub { color: var(--ink-2); font-size: 13px; }
-h2 { font-size: 17px; margin: 32px 0 4px; font-weight: 650; }
-h2 + .sub { margin: 0 0 12px; }
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-.muted { color: var(--ink-2); }
-.num { font-variant-numeric: tabular-nums; }
-a { color: var(--series); }
-button, select {
-  font: inherit; color: var(--ink); background: var(--surface);
-  border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
-}
-button { cursor: pointer; }
-.notice { padding: 12px 14px; margin: 12px 0; font-size: 14px; }
-
-/* Health */
-.health { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-@media (max-width: 680px) { .health { grid-template-columns: 1fr 1fr; } .health .tile:nth-child(3) { grid-column: 1 / -1; } }
-@media (max-width: 340px) { .health { grid-template-columns: 1fr; } }
-details.schedule { margin-top: 10px; }
-details.schedule summary { padding: 10px 14px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
-details.schedule summary:hover { color: var(--ink); }
-details.schedule table { font-size: 13px; }
-details.schedule th, details.schedule td { padding: 6px 14px; }
-details.schedule td.muted { white-space: nowrap; }
-details.schedule .note { padding: 8px 14px; border-top: 1px solid var(--grid); }
-@media (max-width: 680px) {
-  /* The schedule stays a table on phones (fare tables turn into cards); "Runs" is dropped to fit. */
-  details.schedule table { display: table; } details.schedule thead { display: table-header-group; }
-  details.schedule tbody { display: table-row-group; } details.schedule tr { display: table-row; padding: 0; }
-  details.schedule td, details.schedule th { display: table-cell; padding: 6px 10px; border-bottom: 1px solid var(--grid); }
-  details.schedule .runs { display: none; }
-}
-.tile { padding: 12px 14px; min-width: 0; }
-.tile .label { font-size: 13px; color: var(--ink-2); }
-.tile .value { font-size: 22px; font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
-.tile .value .of { font-size: 13px; font-weight: 400; color: var(--ink-2); margin-left: 6px; }
-.tile .detail { font-size: 13px; color: var(--ink-2); margin-top: 2px; }
-.meter { height: 6px; border-radius: 3px; background: var(--grid); margin-top: 8px; overflow: hidden; }
-.meter > span { display: block; height: 100%; border-radius: 3px; background: var(--series); }
-.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; white-space: nowrap; }
-.badge .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-.badge.good { color: var(--good-ink); } .badge.good .dot { background: var(--good); }
-.badge.warning { color: var(--warning-ink); } .badge.warning .dot { background: var(--warning); }
-.badge.critical { color: var(--critical-ink); } .badge.critical .dot { background: var(--critical); }
-.badge.neutral { color: var(--ink-2); } .badge.neutral .dot { background: var(--axis); }
-.checks { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; }
-.checks li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
-.errors { margin: 10px 0 0; padding: 10px 14px; font-size: 13px; }
-.errors ul { margin: 6px 0 0; padding-left: 18px; }
-.errors li { overflow-wrap: anywhere; }
-
-/* Filters */
-.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
-.filters label { font-size: 13px; color: var(--ink-2); }
-.filters .filter { display: inline-flex; align-items: center; gap: 8px; }
-
-/* Fare tables */
-.table-wrap { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-size: 14px; }
-th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--grid); vertical-align: top; }
-th { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
-th .sort { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; border-radius: 4px; }
-th .sort:hover { color: var(--ink); }
-th .sort:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
-th[aria-sort] .sort { color: var(--ink); }
-/* The arrow hangs outside the heading text, so centered headings line up with their numbers. */
-th .sort { position: relative; }
-th .arrow { font-size: 10px; position: absolute; left: 100%; margin-left: 4px; }
-tbody tr:last-child td { border-bottom: 0; }
-td.r, th.r { text-align: center; }
-.city { font-weight: 600; }
-.small { font-size: 12px; color: var(--ink-2); }
-tr.deal td:first-child { box-shadow: inset 3px 0 0 var(--good); }
-tr.close td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
-.more { padding: 8px 12px; border-top: 1px solid var(--grid); }
-
-@media (max-width: 680px) {
-  /* Tables become one card per destination on phones. */
-  table, thead, tbody, tr, td { display: block; }
-  thead { display: none; }
-  tr { padding: 10px 14px; border-bottom: 1px solid var(--grid); display: grid;
-       grid-template-columns: 1fr auto; gap: 4px 12px;
-       grid-template-areas: "dest fare" "status vs" "trip x4" "trip link"; }
-  tbody tr:last-child { border-bottom: 0; }
-  td { border: 0; padding: 0; }
-  td.r { text-align: right; }
-  td[data-k="dest"] { grid-area: dest; }
-  td[data-k="fare"] { grid-area: fare; }
-  td[data-k="status"] { grid-area: status; }
-  td[data-k="trip"] { grid-area: trip; }
-  td[data-k="x4"] { grid-area: x4; }
-  td[data-k="vs"] { grid-area: vs; }
-  td[data-k="vs"] > div { display: inline; }
-  td[data-k="vs"] > div + div::before { content: " · "; }
-  td[data-k="link"] { grid-area: link; }
-  td[data-k="status"], td[data-k="trip"], td[data-k="x4"], td[data-k="vs"] { font-size: 13px; }
-  td[data-k="x4"]::before { content: attr(data-mult) " "; color: var(--ink-2); }
-  td[data-k="link"] { text-align: right; }
-  tr.deal, tr.close { box-shadow: inset 3px 0 0 var(--good); }
-  tr.close { box-shadow: inset 3px 0 0 var(--warning); }
-  tr.deal td:first-child, tr.close td:first-child { box-shadow: none; }
+SHORT_HAUL_WEST_CITIES = {
+    "Las Vegas", "Phoenix", "Denver", "Los Angeles", "San Diego",
+    "Burbank", "Santa Ana", "Ontario", "Long Beach", "San Francisco",
+    "Oakland", "San Jose", "Sacramento", "Seattle", "Portland",
+    "Boise", "Reno", "Spokane", "Palm Springs", "Tucson", "Albuquerque",
+    # Smaller western airports (added Nov 30, 2026: they were getting the Central US ceiling)
+    "Santa Rosa", "Monterey", "Fresno", "Bakersfield", "Santa Barbara", "San Luis Obispo",
+    "Redding", "Arcata", "Mammoth Lakes", "Eugene", "Medford", "Redmond", "Bend", "Bellingham",
+    "Pasco", "Wenatchee", "Yakima", "Walla Walla", "Pullman", "Lewiston", "Idaho Falls",
+    "Twin Falls", "Pocatello", "Sun Valley", "Hailey", "Missoula", "Bozeman", "Kalispell",
+    "Helena", "Butte", "Great Falls", "Billings", "Jackson", "Cody", "Casper", "Sheridan",
+    "Rock Springs", "Laramie", "Cheyenne", "Elko", "Grand Junction", "Aspen", "Vail", "Eagle",
+    "Steamboat Springs", "Hayden", "Montrose", "Gunnison", "Durango", "Telluride",
+    "Colorado Springs", "Flagstaff", "Prescott", "Yuma", "Mesa", "Sedona", "Santa Fe",
 }
 
-/* Charts */
-.multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
-.panel { padding: 12px 12px 6px; min-width: 0; }
-.panel h3 { font-size: 14px; margin: 0; font-weight: 600; }
-.panel .small { margin-bottom: 4px; }
-.chart { position: relative; }
-.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-.chart text { font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
-.chart .grid { stroke: var(--grid); stroke-width: 1; }
-.chart .axis { stroke: var(--axis); stroke-width: 1; }
-.chart .ceiling { stroke: var(--good); stroke-width: 1.5; }
-.chart .zone { fill: var(--deal-zone); }
-.chart .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.chart .area { fill: var(--series-wash); }
-.chart .pt { fill: var(--series); stroke: var(--surface); stroke-width: 2; }
-.chart .cross { stroke: var(--ink-2); stroke-width: 1; }
-.chart .hit { fill: transparent; }
-.tip {
-  position: absolute; pointer-events: none; z-index: 2;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-  box-shadow: 0 4px 14px rgba(0,0,0,0.12); padding: 7px 10px; font-size: 12px;
-  white-space: nowrap; display: none;
-}
-.tip strong { font-size: 14px; display: block; }
-.big-chart { padding: 14px 14px 8px; }
-.empty { padding: 18px 14px; color: var(--ink-2); font-size: 14px; }
-ul.alerts { list-style: none; margin: 0; padding: 4px 0; }
-ul.alerts li { padding: 8px 14px; border-top: 1px solid var(--grid); }
-ul.alerts li:first-child { border-top: 0; }
-ul.alerts a { color: inherit; }
-.star { all: unset; cursor: pointer; color: var(--ink-2); margin-right: 6px; font-size: 15px; line-height: 1; }
-.star.on { color: #e0a100; }
-.star:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 3px; }
-.pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; line-height: 16px; margin-top: 4px; white-space: nowrap; }
-.pill.drop { background: var(--drop-bg); color: var(--drop-ink); }
-.pill.low { background: var(--low-bg); color: var(--low-ink); }
-.vs { font-weight: 600; }
-td[data-k="vs"] .small { white-space: nowrap; }
-details { margin-top: 10px; }
-summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
-details table { margin-top: 6px; font-size: 13px; }
-footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <header>
-    <h1>Flight Deal Watcher</h1>
-    <span class="sub" id="updated">Loading…</span>
-    <span style="flex:1"></span>
-    <button id="theme" type="button" aria-label="Switch light or dark mode">Theme</button>
-  </header>
-
-  <div id="problem" class="card notice" hidden></div>
-
-  <section aria-labelledby="h-health">
-    <h2 id="h-health" style="margin-top:8px">Watcher health</h2>
-    <div class="health" id="health"></div>
-    <div id="schedule"></div>
-    <div id="errors"></div>
-  </section>
-
-  <section aria-labelledby="h-alerts">
-    <h2 id="h-alerts">Recent alerts</h2>
-    <p class="sub">The latest pushes the watcher sent, newest first, even if the fare has since gone up. The price is the checked price with a carry-on when the trip was checked.</p>
-    <div class="card" id="alerts"></div>
-  </section>
-
-  <section aria-labelledby="h-direct">
-    <h2 id="h-direct">Closest to a deal from SLC/PVU</h2>
-    <p class="sub">Latest fare for each destination, per person, round trip, carry-on included. Times like “5h 24m out” are the flight out of the cheapest fare, layovers included. The flight back isn’t known until a trip is checked (shown under the trip when it has been) and can have a long layover, so check it before booking. “vs. usual” compares the fare with its median over the last 30 days of our own history (hover for details); “Price drop” means 10% or more below usual, and “Lowest seen” the cheapest in 90 days. Google Flights may open on a slightly pricier option it ranks “best”. Click a column heading, or use Sort by, to change the order.</p>
-    <div class="filters">
-      <span class="filter"><label for="travelers">Travelers</label>
-      <select id="travelers">
-        <option value="1">1</option><option value="2">2</option><option value="3">3</option>
-        <option value="4">4</option><option value="5">5</option><option value="6">6</option>
-        <option value="7">7</option><option value="8">8</option><option value="9">9</option>
-      </select></span>
-      <span class="filter"><label for="region">Region</label>
-      <select id="region"><option value="">All regions</option></select></span>
-      <span class="filter"><label for="sort-key">Sort by</label>
-      <select id="sort-key">
-        <option value="status">Status (closest to a deal)</option>
-        <option value="dest">Destination</option>
-        <option value="fare">Per person</option>
-        <option value="x4" id="sort-total">Total for 4</option>
-        <option value="vs">vs. usual (biggest drop first)</option>
-        <option value="trip">Trip dates</option>
-        <option value="discount">Discount vs usual price</option>
-      </select>
-      </span>
-      <button id="sort-dir" type="button" aria-label="Reverse the sort order">↑ Closest first</button>
-    </div>
-    <div class="card table-wrap" id="direct"></div>
-  </section>
-
-  <section aria-labelledby="h-regions">
-    <h2 id="h-regions">Cheapest fare per day, by region</h2>
-    <p class="sub">Each panel has its own price scale. The green line is the region's ceiling; anything in the shaded band below it would alert. * marks a price that includes an estimate.</p>
-    <div class="multiples" id="multiples"></div>
-    <details id="region-table"><summary>Show as a table</summary></details>
-  </section>
-
-  <section aria-labelledby="h-dest">
-    <h2 id="h-dest">One destination over time</h2>
-    <div class="filters">
-      <label for="dest">Destination</label>
-      <select id="dest"></select>
-    </div>
-    <div class="card big-chart">
-      <div id="dest-sub" class="small"></div>
-      <div id="dest-chart"></div>
-      <details id="dest-table"><summary>Show as a table</summary></details>
-    </div>
-  </section>
-
-  <footer>
-    Prices come from Google Flights through SerpAPI and are what the watcher saw, not live quotes.
-    Data: <a href="../status.json">status.json</a> and the files in <code>history/</code>.
-  </footer>
-</div>
-
-<script>
-"use strict";
-const CLOSE_PCT = 0.15;          // within 15% of the ceiling counts as "close"
-const FRESH_HOURS = 72;          // fares older than this (vs the newest data) drop off the tables
-const DIRECT_ROWS = 25;          // rows shown before "Show all"
-const UTAH = "America/Denver";
-const REGION_ORDER = ["Hawaii", "West", "Central US", "Eastern US", "Florida & Gulf", "Alaska & territories",
-                      "Mexico beaches", "Caribbean & Central America", "Near international", "Europe & South America", "Long haul", "Not watched"];
-// "Not watched": places abroad that aren't warm beaches. Logged, never alerted, hidden unless picked.
-const NOT_WATCHED = "Not watched";
-
-// ---------- small helpers (all text goes in with textContent) ----------
-function el(tag, attrs, ...kids) {
-  const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v);
-  }
-  for (const k of kids) if (k != null) n.append(k);
-  return n;
-}
-function svgEl(tag, attrs) {
-  const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
-  return n;
-}
-const money = v => "$" + Math.round(v).toLocaleString("en-US");
-// A price "includes an estimate" when the search couldn't price the carry-on itself
-// (bag_fee > 0).
-const isEstimate = r => r.bag > 0;
-const priceText = r => money(r.total) + (isEstimate(r) ? "*" : "");
-const fmtDay = d => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
-const fmtTrip = (a, b) => `${fmtDay(a)} – ${fmtDay(b)}`;
-function utahDay(iso) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: UTAH, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
-}
-function utahTime(iso) {
-  return new Date(iso).toLocaleString("en-US", { timeZone: UTAH, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-}
-function ago(iso) {
-  const mins = Math.round((Date.now() - new Date(iso)) / 60000);
-  if (mins < 60) return `${Math.max(mins, 0)} min ago`;
-  const h = Math.round(mins / 60);
-  if (h < 48) return `${h} hour${h === 1 ? "" : "s"} ago`;
-  return `${Math.round(h / 24)} days ago`;
-}
-function badge(kind, text) {
-  return el("span", { class: `badge ${kind}` }, el("span", { class: "dot", "aria-hidden": "true" }), text);
-}
-function flightsLink(r, travelers = 1, from = "SLC") {
-  // Google Flights reads the number of travelers and the airport from the search text.
-  const airport = from === "PVU" ? "PVU" : "SLC";
-  const who = `${travelers} adult${travelers === 1 ? "" : "s"}`;
-  const q = `Flights to ${r.airport || r.city} from ${airport} on ${r.start_date} through ${r.end_date} for ${who}`;
-  return "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD&q=" + encodeURIComponent(q);
+# Small airports you're not interested in (Dec 4, 2026): logged, never alert ("Not watched").
+NOT_WATCHED_CITIES = {
+    "Lanai", "Ho'olehua", "Hana",                                         # $800+ commuter flights
+    "Elko", "Twin Falls", "Idaho Falls", "Pocatello", "Grand Junction",   # Regional hops
 }
 
-// ---------- CSV ----------
-function parseCSV(text) {
-  const rows = []; let row = [], field = "", q = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (q) {
-      if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
-      else field += c;
-    } else if (c === '"') q = true;
-    else if (c === ",") { row.push(field); field = ""; }
-    else if (c === "\n" || c === "\r") {
-      if (c === "\r" && text[i + 1] === "\n") i++;
-      row.push(field); field = "";
-      if (row.length > 1 || row[0] !== "") rows.push(row);
-      row = [];
-    } else field += c;
-  }
-  if (field !== "" || row.length) { row.push(field); rows.push(row); }
-  const [head, ...body] = rows;
-  return body.map(r => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])));
+# Utah destinations are close enough to drive, so they never alert ("Not watched").
+UTAH_CITIES = {
+    "Salt Lake City", "Provo", "Ogden", "Logan", "St. George", "Saint George", "Cedar City",
+    "Moab", "Vernal", "Canyonlands", "Kanab", "Bryce Canyon",
 }
 
-// ---------- data loading ----------
-async function getJSON(url) {
-  const r = await fetch(url, { cache: "no-store" });
-  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-  return r.json();
-}
-async function getText(url) {
-  const r = await fetch(url, { cache: "no-store" });
-  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-  return r.text();
-}
-// Only the last few months are loaded, so the page stays quick on a phone as history grows
-// (about 500 KB a month). The full history stays in the repo.
-const HISTORY_MONTHS = 3;
-function guessHistoryFiles() {
-  // Used until the first status.json exists: this month and the two before it.
-  const out = [], d = new Date();
-  for (let i = 0; i < HISTORY_MONTHS; i++) {
-    const m = new Date(d.getFullYear(), d.getMonth() - i, 1);
-    out.push(`history/prices-${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}.csv`);
-  }
-  return out;
-}
-async function load() {
-  let status = null;
-  try { status = await getJSON("../status.json"); } catch (e) { /* not created yet */ }
-  const files = (status?.history_files?.length ? [...status.history_files].sort() : guessHistoryFiles()).slice(-HISTORY_MONTHS);
-  const texts = await Promise.all(files.map(f => getText("../" + f).catch(() => "")));
-  const rows = [];
-  for (const t of texts) if (t.trim()) rows.push(...parseCSV(t));
-  for (const r of rows) {
-    r.total = Number(r.total_price); r.ceil = Number(r.ceiling);
-    r.bag = Number(r.bag_fee) || 0; r.base = Number(r.base_price);
-    r.day = utahDay(r.observed_at);
-    r.key = `${r.scan}|${r.city}|${r.country}`;
-  }
-  return { status, rows: rows.filter(r => Number.isFinite(r.total) && Number.isFinite(r.ceil)) };
-}
-function regionOf(r, status) {
-  return status?.regions?.[r.key] || "Other";
+ALASKA_TERRITORY_CITIES = {
+    "Anchorage", "Fairbanks", "Juneau", "Ketchikan", "Sitka",
+    # Smaller Alaska airports the Alaska search may return (Explore only says "United States")
+    "Kodiak", "Homer", "Kenai", "Valdez", "Cordova", "Seward", "Talkeetna", "Denali", "Skagway",
+    "Haines", "Gustavus", "Petersburg", "Wrangell", "Yakutat", "King Salmon", "Dillingham",
+    "Bethel", "Nome", "Kotzebue", "Utqiagvik", "Barrow", "Deadhorse", "Prudhoe Bay",
+    "Unalaska", "Dutch Harbor", "Aniak", "Galena", "McGrath",
+    "San Juan", "Aguadilla", "Ponce", "Charlotte Amalie", "Christiansted",
+    "Saint Croix", "St. Croix", "Saint Thomas", "St. Thomas", "Saint John", "St. John"
 }
 
-// ---------- health ----------
-// cron-job.org starts a scan at these Utah times (it follows daylight time). If you change the
-// times there, change them here too.
-const RUN_TIMES = ["09:17", "19:17"];
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const utahHM = new Intl.DateTimeFormat("en-US", { timeZone: UTAH, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-function utahInstant(day, hm) {
-  // The moment a Utah clock shows `day hm` (Mountain Standard or Daylight time).
-  for (const off of ["-07:00", "-06:00"]) {
-    const t = new Date(`${day}T${hm}:00${off}`);
-    if (utahDay(t.toISOString()) === day && utahHM.format(t) === hm) return t;
-  }
-  return new Date(`${day}T${hm}:00-07:00`);
-}
-const addDays = (day, n) => new Date(Date.parse(day + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
-const weekday = day => WEEKDAYS[new Date(day + "T12:00:00Z").getUTCDay()];
-// The coming scheduled runs, soonest first.
-function upcomingRuns(days = 40) {
-  const now = Date.now(), today = utahDay(new Date().toISOString()), out = [];
-  for (let i = 0; i < days; i++) {
-    const day = addDays(today, i);
-    RUN_TIMES.forEach((hm, n) => { const t = utahInstant(day, hm); if (+t > now) out.push({ t, day, hm, first: n === 0 }); });
-  }
-  return out;
-}
-function nextRun() { return upcomingRuns(3)[0]?.t || null; }
-// Whether a search (from status.schedule) runs on a given scheduled run.
-function runsOn(cfg, run) {
-  if (!cfg) return false;
-  if (cfg.from && run.day < cfg.from) return false;
-  const days = cfg.daily_from && run.day >= cfg.daily_from ? WEEKDAYS : cfg.days || [];
-  if (!days.includes(weekday(run.day))) return false;
-  if (cfg.evenings) return Number(run.hm.slice(0, 2)) >= 15;
-  if (cfg.once) return run.first;
-  return true;
-}
-function whenText(t) {
-  const day = utahDay(t.toISOString()), today = utahDay(new Date().toISOString());
-  const time = t.toLocaleTimeString("en-US", { timeZone: UTAH, hour: "numeric", minute: "2-digit" });
-  if (day === today) return `${Number(utahHM.format(t).slice(0, 2)) >= 17 ? "tonight" : "today"} ${time}`;
-  if (day === addDays(today, 1)) return `tomorrow ${time}`;
-  if (day <= addDays(today, 6)) return `${weekday(day)} ${time}`;
-  return `${weekday(day)}, ${fmtDay(day)}`;
-}
-function runsText(cfg) {
-  const d = cfg.days || [];
-  const list = d.length === 7 ? (cfg.evenings ? "Every evening" : "Every run")
-    : d.length === 1 ? { Mon: "Mondays", Tue: "Tuesdays", Wed: "Wednesdays", Thu: "Thursdays", Fri: "Fridays", Sat: "Saturdays", Sun: "Sundays" }[d[0]] : d.join(", ") + (cfg.evenings ? " evenings" : "");
-  const extra = [cfg.daily_from && d.length < 7 ? `daily from ${fmtDay(cfg.daily_from)}` : null,
-                 cfg.from && cfg.from > utahDay(new Date().toISOString()) ? `from ${fmtDay(cfg.from)}` : null].filter(Boolean);
-  return extra.length ? `${list} (${extra.join(", ")})` : list;
-}
-const SEARCH_NAMES = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Month": "One month", "Mexico": "Mexico", "Deals": "Deals (trial)", "Caribbean": "Caribbean", "Alaska": "Alaska" };
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function searchBadge(v) {
-  if (v.status === "ok") return badge(v.carry_on === "estimated" ? "warning" : "good",
-    `OK · ${v.results}${v.month ? ` · ${MONTHS[v.month - 1]}` : ""}${v.carry_on === "estimated" ? " · fees est.*" : ""}`);
-  if (v.status === "empty") return badge(v.runs_in_a_row >= 3 ? "critical" : "warning", `No results · ${v.runs_in_a_row} run${v.runs_in_a_row === 1 ? "" : "s"}`);
-  if (v.status === "failed") return badge("critical", "Failed");
-  return badge("neutral", { skipped: "Ran earlier today", "off-day": "Not a scan day", starts: "Not started", evenings: "Not this run" }[v.status] || "Not run");
-}
-// Used until the watcher writes its own schedule to status.json (it does from Dec 5, 2026).
-const DEFAULT_SCHEDULE = {
-  "general": { days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
-  "SLC-Hawaii": { days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
-  "Month": { days: ["Tue", "Wed", "Thu"], daily_from: "2026-12-27", evenings: true },
-  "Deals": { days: ["Mon", "Wed", "Fri"], once: true, trial: true },
-  "Mexico": { days: ["Mon", "Wed", "Fri"], from: "2026-12-27", once: true },
-  "Caribbean": { days: ["Tue"], from: "2026-12-27", once: true },
-  "Alaska": { days: ["Thu"], from: "2026-12-27", once: true },
-};
-const isProblem = v => v.status === "failed" || v.status === "empty";
-function renderHealth(status) {
-  const box = document.getElementById("health");
-  box.replaceChildren();
-  document.getElementById("schedule").replaceChildren();
-  if (!status) {
-    box.append(el("div", { class: "card tile" },
-      el("div", { class: "label", text: "Status" }),
-      el("div", { class: "value", text: "No status yet" }),
-      el("div", { class: "detail", text: "It appears after the first run with the status file update." })));
-    return;
-  }
-  const runs = upcomingRuns();
-  // Last run
-  const hours = (Date.now() - new Date(status.last_run)) / 3.6e6;
-  const runKind = hours < 14 ? "good" : hours < 26 ? "warning" : "critical";
-  const runText = { good: "On schedule", warning: "Running late", critical: "Overdue" }[runKind];
-  const lastShort = new Date(status.last_run).toLocaleString("en-US", { timeZone: UTAH, weekday: "short", hour: "numeric", minute: "2-digit" });
-  box.append(el("div", { class: "card tile" },
-    el("div", { class: "label", text: "Last run" }),
-    el("div", { class: "value", text: ago(status.last_run) }),
-    el("div", { class: "detail" }, badge(runKind, runText), ` · ${lastShort}`),
-    el("div", { class: "detail", text: runs[0] ? `Next: ${whenText(runs[0].t)}` : "" })));
-
-  // Credits (deal checks are part of the same credit budget)
-  const left = status.credits_left;
-  const credKind = left == null ? "neutral" : left <= 0 || status.out_of_credits ? "critical" : left < 20 ? "critical" : left < 50 ? "warning" : "good";
-  const meter = el("div", { class: "meter", "aria-hidden": "true" }, el("span"));
-  const perMonth = status.plan?.searches_per_month || 250;  // 250 = the free plan, if the account didn't say
-  const renews = status.plan?.renews;
-  meter.firstChild.style.width = `${Math.max(0, Math.min(100, ((left ?? 0) / perMonth) * 100))}%`;
-  box.append(el("div", { class: "card tile" },
-    el("div", { class: "label", text: "SerpAPI credits" }),
-    el("div", { class: "value" }, left == null ? "Unknown" : String(left),
-      left == null ? null : el("span", { class: "of", text: `of ${perMonth} / mo` })),
-    meter,
-    el("div", { class: "detail" }, badge(credKind, status.out_of_credits ? "Searches paused" :
-      { good: "Plenty", warning: "Getting low", critical: "Low", neutral: "Not checked" }[credKind]),
-      `${renews ? ` · resets ${fmtDay(renews)}` : ""}${credKind === "good" || left == null ? "" : ` · about ${Math.round(Math.max(left, 0) / 4.5)} days at 4–5 a day`}`),
-    el("div", { class: "detail", text: `Deal checks: ${status.deal_checks_used ?? 0} of ${status.deal_check_budget ?? 30} used` })));
-
-  // Searches: a summary, with the full schedule below it
-  const s = status.searches || {}, sched = status.schedule || DEFAULT_SCHEDULE;
-  const feeds = Object.entries(status.feeds || {}).map(([name, f]) => ({ name: `${name} feed`, problem: f.status !== "ok",
-    critical: f.runs_in_a_row >= 6, badge: f.status === "ok" ? badge("good", "OK")
-      : badge(f.runs_in_a_row >= 6 ? "critical" : "warning", `Failing · ${f.runs_in_a_row} run${f.runs_in_a_row === 1 ? "" : "s"}`) }));
-  const keys = Object.keys(SEARCH_NAMES).filter(k => k in s || k in sched);
-  const ran = keys.filter(k => ["ok", "failed", "empty"].includes(s[k]?.status));
-  const problems = [...ran.filter(k => isProblem(s[k])).map(k => ({ name: SEARCH_NAMES[k], critical: s[k].status === "failed" || s[k].runs_in_a_row >= 3,
-                      what: s[k].status === "failed" ? "failed" : "had no results" })),
-                    ...feeds.filter(f => f.problem).map(f => ({ ...f, what: "is failing" }))];
-  const okCount = ran.length + feeds.length - problems.length, total = ran.length + feeds.length;
-  const fares = ran.reduce((n, k) => n + (Number(s[k].results) || 0), 0);
-  const nextKeys = runs[0] ? keys.filter(k => runsOn(sched[k], runs[0])) : [];
-  const word = n => (problems.length === 1 ? "problem" : "problems");
-  const summary = status.out_of_credits ? badge("critical", "Paused: out of credits")
-    : problems.length ? badge(problems.some(p => p.critical) ? "critical" : "warning",
-        `${problems[0].name} ${problems[0].what}${problems.length > 1 ? ` +${problems.length - 1} more` : ""}`)
-    : badge("good", `${okCount} of ${total} ran`);
-  box.append(el("div", { class: "card tile" },
-    el("div", { class: "label", text: "Searches" }),
-    el("div", { class: "value", text: status.out_of_credits ? "Paused" : problems.length ? `${problems.length} ${word()}` : "All OK" }),
-    el("div", { class: "detail" }, summary, problems.length ? ` · ${okCount} of ${total} ran` : ` · ${fares} fares`),
-    el("div", { class: "detail", text: status.out_of_credits ? "Searches resume when credits renew"
-      : nextKeys.length ? `Next run: ${nextKeys.map(k => SEARCH_NAMES[k].replace(" (trial)", "")).join(", ")} · ${nextKeys.length} credit${nextKeys.length === 1 ? "" : "s"}` : "" })));
-
-  // The schedule: closed unless something is wrong (or you left it open)
-  const table = el("table");
-  table.append(el("thead", {}, el("tr", {}, el("th", { text: "Search" }), el("th", { text: "Last run" }),
-    el("th", { class: "runs", text: "Runs" }), el("th", { text: "Next" }))));
-  const body = el("tbody");
-  for (const k of keys) {
-    const next = runs.find(r => runsOn(sched[k], r));
-    body.append(el("tr", {}, el("td", { text: SEARCH_NAMES[k] }), el("td", {}, searchBadge(s[k] || { status: sched[k]?.from > utahDay(new Date().toISOString()) ? "starts" : "missing" })),
-      el("td", { class: "muted runs", text: sched[k] ? runsText(sched[k]) : "" }),
-      el("td", { class: "muted", text: next ? whenText(next.t).replace(/^./, c => c.toUpperCase()) : "—" })));
-  }
-  for (const f of feeds) {
-    body.append(el("tr", {}, el("td", { text: f.name }), el("td", {}, f.badge), el("td", { class: "muted runs", text: "Every run" }),
-      el("td", { class: "muted", text: runs[0] ? whenText(runs[0].t).replace(/^./, c => c.toUpperCase()) : "—" })));
-  }
-  table.append(body);
-  let open = false;
-  try { open = localStorage.getItem("scheduleOpen") === "1"; } catch (e) {}
-  const details = el("details", { class: "card schedule" }, el("summary", { text: "Search schedule" }), el("div", { class: "table-wrap" }, table));
-  if (status.carry_on_estimated_until) {
-    details.append(el("div", { class: "note small",
-      text: `* Carry-on pricing isn't working for the everywhere search, so it uses estimated fees until ${fmtDay(status.carry_on_estimated_until)}.` }));
-  }
-  details.open = open || problems.length > 0;
-  details.addEventListener("toggle", () => { try { localStorage.setItem("scheduleOpen", details.open ? "1" : "0"); } catch (e) {} });
-  document.getElementById("schedule").append(details);
-
-  const errBox = document.getElementById("errors");
-  errBox.replaceChildren();
-  if (status.errors?.length) {
-    const ul = el("ul");
-    for (const e of status.errors) ul.append(el("li", { text: e }));
-    errBox.append(el("div", { class: "card errors" }, badge("critical", `${status.errors.length} error${status.errors.length === 1 ? "" : "s"} last run`), ul));
-  }
+# East of the Mississippi (Florida & Gulf cities have their own list). Ambiguous names
+# like Jackson (usually Jackson Hole from Utah) or Columbia are left to Central US.
+EASTERN_US_CITIES = {
+    "Atlanta", "Savannah", "Augusta", "Columbus", "Macon", "Birmingham", "Huntsville", "Montgomery",
+    "Nashville", "Memphis", "Knoxville", "Chattanooga", "Tri-Cities", "Louisville", "Lexington",
+    "Charlotte", "Raleigh", "Asheville", "Greensboro", "Wilmington", "Charleston", "Greenville",
+    "Myrtle Beach", "Hilton Head", "Richmond", "Norfolk", "Roanoke", "Washington, D.C.", "Washington",
+    "Baltimore", "Philadelphia", "Pittsburgh", "Harrisburg", "Allentown", "New York", "Newark",
+    "Albany", "Buffalo", "Rochester", "Syracuse", "Ithaca", "Boston", "Providence", "Hartford",
+    "Burlington", "Manchester", "Bangor", "Chicago", "Milwaukee", "Madison",
+    "Green Bay", "Detroit", "Grand Rapids", "Lansing", "Traverse City", "Indianapolis", "Cincinnati",
+    "Cleveland", "Dayton", "Akron", "Toledo", "Fort Wayne", "South Bend", "Atlantic City",
 }
 
-// ---------- fare tables ----------
-function latestPerDestination(rows, scan) {
-  const mine = rows.filter(r => r.scan === scan);
-  if (!mine.length) return [];
-  const newest = Math.max(...mine.map(r => +new Date(r.observed_at)));
-  const best = new Map();
-  for (const r of mine) {
-    if (newest - new Date(r.observed_at) > FRESH_HOURS * 3.6e6) continue;
-    const cur = best.get(r.key);
-    // Latest observation wins; within one run, the cheaper fare.
-    if (!cur || r.observed_at > cur.observed_at || (r.observed_at === cur.observed_at && r.total < cur.total)) best.set(r.key, r);
-  }
-  return [...best.values()].sort((a, b) => a.total / a.ceil - b.total / b.ceil);
+HAWAII_CITIES = {
+    "Honolulu", "Oahu", "Kahului", "Maui", "Kailua-Kona", "Kona",
+    "Big Island", "Lihue", "Kauai", "Hilo", "Kapalua", "Waimea", "Lanai City",
+    "Lanai", "Hana", "Ho'olehua", "Molokai", "Kaunakakai"
 }
-function fmtDuration(mins) {
-  const m = Number(mins);
-  if (!Number.isFinite(m) || m <= 0) return "";
-  return `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
+
+# Warm-beach places abroad (Caribbean, Central America, South Pacific). With
+# WARM_BEACHES_ONLY_ABROAD, these and the Mexican beach towns below are the only
+# international destinations that alert; everything abroad is still logged.
+WARM_BEACHES_ONLY_ABROAD = True
+CARIBBEAN_CENTRAL_AMERICA = {
+    "Bahamas", "The Bahamas", "Jamaica", "Dominican Republic", "Puerto Rico", "U.S. Virgin Islands",
+    "British Virgin Islands", "Cayman Islands", "Turks and Caicos", "Turks and Caicos Islands",
+    "Aruba", "Curaçao", "Curacao", "Bonaire", "Caribbean Netherlands", "Sint Maarten",
+    "Saint Martin", "Anguilla", "Antigua and Barbuda", "Saint Kitts and Nevis", "St. Kitts and Nevis",
+    "Montserrat", "Guadeloupe", "Martinique", "Dominica", "Saint Lucia", "St. Lucia",
+    "Saint Vincent and the Grenadines", "St. Vincent and the Grenadines", "Grenada", "Barbados",
+    "Trinidad and Tobago", "Bermuda", "Belize", "Costa Rica", "Honduras", "Panama", "Nicaragua",
+    "El Salvador",
 }
-function tripDetail(r) {
-  // Google's travel time is for the flight OUT only, layovers included (checked against the
-  // actual flights); the flight back isn't known unless the trip was deal-checked.
-  const stops = r.stops === "0" ? " · nonstop" : r.stops ? ` · ${r.stops} stop${r.stops === "1" ? "" : "s"}` : "";
-  const time = fmtDuration(r.flight_duration_min);
-  // Much slower than the fastest flight out seen for this destination: likely a long layover.
-  const fastest = FASTEST_OUT[r.key], mins = Number(r.flight_duration_min);
-  const slow = fastest && mins - fastest > SLOW_EXTRA_MIN
-    ? ` · ~${Math.round((mins - fastest) / 60)}h slower than its fastest (${fmtDuration(fastest)}), likely a long layover` : "";
-  return `${r.airline}${stops}${time ? ` · ${time} out` : ""}${slow}`;
+SOUTH_PACIFIC = {"Fiji", "French Polynesia", "Cook Islands", "Samoa", "Tonga", "Vanuatu", "Guam"}
+WARM_BEACH_COUNTRIES = CARIBBEAN_CENTRAL_AMERICA | SOUTH_PACIFIC
+MEXICO_BEACH_CITIES = {
+    "Cancún", "Cancun", "San José del Cabo", "San Jose del Cabo", "Cabo San Lucas", "Los Cabos",
+    "Puerto Vallarta", "Nuevo Vallarta", "Mazatlán", "Mazatlan", "Cozumel", "Huatulco",
+    "Ixtapa", "Zihuatanejo", "Acapulco", "Loreto", "La Paz", "Manzanillo", "Tulum",
+    "Puerto Escondido", "Playa del Carmen",
 }
-const SLOW_EXTRA_MIN = 240;
-// Older rows have no departure airport: tell it from the airline, as the watcher now does
-// (Allegiant and Breeze fly only from PVU, American from both, every other airline from SLC).
-function airportFromAirline(r, status) {
-  if (!r.airline) return "";
-  const map = status?.pvu_airlines || { allegiant: "PVU", breeze: "PVU", american: "SLC/PVU" };
-  const names = r.airline.toLowerCase().split(/,\s*(?:and\s+)?|\s+and\s+/).map(x => x.trim()).filter(Boolean);
-  if (!names.length || names.includes("multiple airlines")) return "";
-  const labels = new Set(names.map(n => Object.entries(map).find(([k]) => n.startsWith(k))?.[1] || "SLC"));
-  return labels.size === 1 && !labels.has("SLC/PVU") ? [...labels][0] : "";
+
+NEAR_INTL_COUNTRIES = {"Mexico", "Canada", "Guatemala"} | CARIBBEAN_CENTRAL_AMERICA
+
+EUROPE_SA_COUNTRIES = {
+    "United Kingdom", "France", "Germany", "Italy", "Spain", "Netherlands",
+    "Ireland", "Portugal", "Switzerland", "Austria", "Belgium", "Denmark",
+    "Sweden", "Norway", "Finland", "Iceland", "Greece", "Poland", "Czechia",
+    "Hungary", "Croatia", "Scotland", "Colombia", "Peru", "Ecuador",
+    "Brazil", "Argentina", "Chile"
 }
-let FASTEST_OUT = {};
-// Deal checks (status.json) are keyed "SLC/PVU|City|start|end", like the watcher's deal keys.
-function checkFor(r, status) {
-  return status?.deal_checks?.[`SLC/PVU|${r.city}|${r.start_date}|${r.end_date}`] || null;
-}
-function clock(text) {
-  const m = /(\d{2}):(\d{2})$/.exec(String(text || ""));
-  if (!m) return "?";
-  const h = Number(m[1]);
-  return `${h % 12 || 12}:${m[2]} ${h < 12 ? "AM" : "PM"}`;
-}
-function legText(t) {
-  if (!t) return "";
-  const stops = t.layovers?.length
-    ? `${t.layovers.length} stop (${t.layovers.map(([a, d]) => `${fmtDuration(d)} in ${a}`).join(", ")})`
-    : "nonstop";
-  const total = fmtDuration(t.total_min);
-  return `${t.from} ${clock(t.depart)} → ${t.to} ${clock(t.arrive)} · ${stops}${total ? ` · ${total}` : ""}`;
-}
-function checkLines(c, status) {
-  if (!c || !c.out) return [];
-  const lines = [];
-  if (c.cheapest && c.price != null) {
-    // The cheapest outbound had a long or overnight layover; the trip below avoids it.
-    lines.push(el("div", { class: "small", text: `Cheapest ${money(c.cheapest.price)} with a carry-on, flight out ${legText(c.cheapest.out)} (${fmtDay(c.checked_at.slice(0, 10))}).` }));
-    lines.push(el("div", { class: "small", text: `Without layovers over ${(status?.deal_check_max_layover_min ?? 240) / 60} hours: ${money(c.price)}:` }));
-  } else {
-    lines.push(el("div", { class: "small", text: `Checked ${c.price != null ? money(c.price) : ""} with a carry-on (${fmtDay(c.checked_at.slice(0, 10))}):` }));
-  }
-  lines.push(el("div", { class: "small", text: `Out: ${legText(c.out)}` }));
-  if (c.back) lines.push(el("div", { class: "small", text: `Back: ${legText(c.back)}` }));
-  if (c.bags_note) lines.push(el("div", { class: "small", text: `Bags: ${c.bags_note}` }));
-  const fares = (c.fares || []).filter(f => f.price != null);
-  if (fares.length) lines.push(el("div", { class: "small",
-    text: "Fares: " + fares.map(f => `${f.title || f.seller} ${money(f.price)}${f.bags?.length ? ` (${f.bags.join(", ")})` : ""}`).join("; ") }));
-  return lines;
-}
-function statusCell(r, status) {
-  const gap = r.total - r.ceil;
-  const bargain = status?.exceptional_discount_pct ?? 65;
-  if (gap > 0 && Number(r.discount_pct) >= bargain) return badge("good", `Bargain · ${r.discount_pct}% off`);
-  if (gap === 0) return badge("good", "Deal · at the ceiling");
-  if (gap < 0) return badge("good", `Deal · ${money(-gap)} under`);
-  if (gap <= r.ceil * CLOSE_PCT) return badge("warning", `Close · ${money(gap)} over`);
-  return el("span", { class: "muted", text: `${money(gap)} over` });
-}
-// Sort keys for the fare tables. Ties fall back to "closest to a deal", then destination.
-const SORTS = {
-  dest: r => r.city.toLowerCase(),
-  fare: r => r.total,
-  x4: r => r.total,
-  ceiling: r => r.ceil,
-  vs: r => vsInfo(r)?.pct ?? Infinity,  // biggest drop first; no usual price yet goes last
-  status: r => r.total / r.ceil,
-  trip: r => r.start_date,
-  discount: r => -(Number(r.discount_pct) || 0),  // biggest discount first
-};
-// Favorites (a star on each row) stay at the top of the table. Kept in this browser only.
-let FAVORITES = new Set();
-try { FAVORITES = new Set(JSON.parse(localStorage.getItem("favorites") || "[]")); } catch (e) {}
-function toggleFavorite(key) {
-  FAVORITES.has(key) ? FAVORITES.delete(key) : FAVORITES.add(key);
-  try { localStorage.setItem("favorites", JSON.stringify([...FAVORITES])); } catch (e) {}
-}
-// A destination's usual price and lowest price, from our own history (not Google's):
-// usual = median of its cheapest fare per day over the last USUAL_DAYS days (needs USUAL_MIN_DAYS days of data);
-// lowest = cheapest over the last LOW_DAYS days (the badge needs LOW_MIN_DAYS days of data).
-// Badges: "Lowest seen" at or below that low and LOW_BADGE_PCT% under usual; otherwise "Price drop" at DROP_PCT%.
-const USUAL_DAYS = 30, USUAL_MIN_DAYS = 7, LOW_DAYS = 90, LOW_MIN_DAYS = 14, DROP_PCT = 10, LOW_BADGE_PCT = 5;
-let USUAL = {};
-const dayNum = d => Date.parse(d + "T12:00:00Z") / 86400000;
-function computeUsual(rows) {
-  const byKey = new Map();
-  let latest = "";
-  for (const r of rows) {
-    if (!byKey.has(r.key)) byKey.set(r.key, new Map());
-    const days = byKey.get(r.key);
-    if (!days.has(r.day) || r.total < days.get(r.day)) days.set(r.day, r.total);
-    if (r.day > latest) latest = r.day;
-  }
-  const today = dayNum(latest), out = {};
-  for (const [key, days] of byKey) {
-    const recent = [], window = [];
-    for (const [d, v] of days) {
-      const age = today - dayNum(d);
-      if (age < USUAL_DAYS) recent.push(v);
-      if (age < LOW_DAYS) window.push([d, v]);
+
+US_TERRITORIES = {"Puerto Rico", "U.S. Virgin Islands"}
+
+DB_PATH = "deals.db"
+UTAH_TIME = timezone(timedelta(hours=-7))  # Mountain Standard Time; close enough for picking "today"
+
+
+def init_db(dry_run: bool = False):
+    if dry_run:
+        # Work on an in-memory copy so a dry run never touches deals.db.
+        conn = sqlite3.connect(":memory:")
+        if os.path.exists(DB_PATH):
+            disk = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+            disk.backup(conn)
+            disk.close()
+    else:
+        conn = sqlite3.connect(DB_PATH)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS seen_deals (
+            deal_key TEXT PRIMARY KEY,
+            lowest_price INTEGER NOT NULL,
+            last_alerted TEXT NOT NULL
+        )
+    """)
+    # Results of deal checks (JSON), shown on the dashboard.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS deal_checks (
+            deal_key TEXT PRIMARY KEY,
+            checked_at TEXT NOT NULL,
+            data TEXT NOT NULL
+        )
+    """)
+    # Every alert sent, for the dashboard's "Recent alerts".
+    has_alerts = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'alerts'").fetchone()
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS alerts (
+            sent_at TEXT NOT NULL,
+            title TEXT NOT NULL,
+            city TEXT,
+            price INTEGER,
+            url TEXT
+        )
+    """)
+    if not has_alerts:
+        # Alerts sent before this table existed: only the destination, price and time are known.
+        for key, price, sent_at in conn.execute(
+                "SELECT deal_key, lowest_price, last_alerted FROM seen_deals").fetchall():
+            parts = key.split("|")
+            if parts[0] in ("SLC/PVU", "SLC", "PVU") and len(parts) >= 2:
+                conn.execute("INSERT INTO alerts VALUES (?, ?, ?, ?, NULL)",
+                             (sent_at, f"${price}: {parts[1]}", parts[1], price))
+    conn.commit()
+    return conn
+
+
+ALERTS_KEEP = 200  # alerts kept for the dashboard
+
+
+def log_alert(conn: sqlite3.Connection, title: str, city: str | None, price, url: str):
+    """Remember a sent alert (the newest ALERTS_KEEP are kept)."""
+    conn.execute("INSERT INTO alerts VALUES (?, ?, ?, ?, ?)",
+                 (datetime.now(timezone.utc).isoformat(), title, city,
+                  price if isinstance(price, (int, float)) else None, url))
+    conn.execute("DELETE FROM alerts WHERE rowid NOT IN "
+                 "(SELECT rowid FROM alerts ORDER BY sent_at DESC LIMIT ?)", (ALERTS_KEEP,))
+    conn.commit()
+
+
+def recent_alerts(conn: sqlite3.Connection, limit: int = 20) -> list[dict]:
+    rows = conn.execute("SELECT sent_at, title, city, price, url FROM alerts ORDER BY sent_at DESC LIMIT ?",
+                        (limit,)).fetchall()
+    return [{"sent_at": a, "title": t, "city": c, "price": p, "url": u} for a, t, c, p, u in rows]
+
+
+def country_name(country: str) -> str:
+    """Google writes some countries with "&" ("St. Kitts & Nevis", "Turks & Caicos Islands");
+    the lists here use "and"."""
+    country = (country or "").replace(" & ", " and ")
+    return {"St. Vincent and Grenadines": "St. Vincent and the Grenadines"}.get(country, country)
+
+
+def get_region(city: str, country: str) -> str:
+    """The ceiling region a destination belongs to (also used by the dashboard)."""
+    country = country_name(country)
+    # The city lists below are US-only. Without the country check, "Melbourne,
+    # Australia" or "Panama City, Panama" would match the Florida lists.
+    in_us = country == "United States"
+    if in_us and city in HAWAII_CITIES:
+        return "Hawaii"
+    if (in_us or country in US_TERRITORIES) and city in ALASKA_TERRITORY_CITIES:
+        return "Alaska & territories"
+    if in_us and city in FLORIDA_GULF_CITIES:
+        return "Florida & Gulf"
+    if in_us and city in SHORT_HAUL_WEST_CITIES:
+        return "West"
+    if in_us and city in EASTERN_US_CITIES:
+        return "Eastern US"
+    if in_us:
+        return "Central US"
+    if country == "Mexico" and city in MEXICO_BEACH_CITIES:
+        return "Mexico beaches"
+    if country in CARIBBEAN_CENTRAL_AMERICA:
+        return "Caribbean & Central America"
+    if country in NEAR_INTL_COUNTRIES:
+        return "Near international"
+    if country in EUROPE_SA_COUNTRIES:
+        return "Europe & South America"
+    return "Long haul"
+
+
+def is_watched(city: str, country: str) -> bool:
+    """Whether this destination can alert. Everything in the US (and its territories)
+    can, except Utah (UTAH_CITIES: you'd drive); abroad, only warm beaches when
+    WARM_BEACHES_ONLY_ABROAD is on."""
+    country = country_name(country)
+    if country in ("United States", "") and (city in UTAH_CITIES or city in NOT_WATCHED_CITIES):
+        return False
+    if country == "United States" or country in US_TERRITORIES or not WARM_BEACHES_ONLY_ABROAD:
+        return True
+    if country == "Mexico":
+        return city in MEXICO_BEACH_CITIES
+    return country in WARM_BEACH_COUNTRIES
+
+
+def region_ceilings() -> dict[str, int]:
+    # Built on each call so edited (or test-pinned) settings are always used.
+    return {
+        "Hawaii": HAWAII_MAX,
+        "Alaska & territories": ALASKA_TERRITORY_MAX,
+        "Florida & Gulf": FLORIDA_GULF_MAX,
+        "West": SHORT_HAUL_WEST_MAX,
+        "Central US": CENTRAL_US_MAX,
+        "Eastern US": EASTERN_US_MAX,
+        "Mexico beaches": MEXICO_BEACH_MAX,
+        "Caribbean & Central America": CARIBBEAN_MAX,
+        "Near international": NEAR_INTL_MAX,
+        "Europe & South America": EUROPE_SA_MAX,
+        "Long haul": LONG_HAUL_PACIFIC_MAX,
     }
-    if (recent.length < USUAL_MIN_DAYS) continue;
-    recent.sort((a, b) => a - b);
-    const n = recent.length;
-    const median = n % 2 ? recent[(n - 1) / 2] : Math.round((recent[n / 2 - 1] + recent[n / 2]) / 2);
-    const [lowDay, low] = window.reduce((m, x) => (x[1] < m[1] || (x[1] === m[1] && x[0] < m[0]) ? x : m));
-    out[key] = { median, days: n, low, lowDay, lowDays: window.length };
-  }
-  return out;
-}
-// The fare compared with its usual price. Deals fares use Google's usual price when we have none of our own.
-function vsInfo(r) {
-  const u = USUAL[r.key];
-  if (u) return { pct: Math.round((r.total / u.median - 1) * 100), usual: u.median, u };
-  if (Number(r.usual_price) > 0) return { pct: Math.round((r.total / Number(r.usual_price) - 1) * 100), usual: Number(r.usual_price), google: true };
-  return null;
-}
-const signedPct = p => (p === 0 ? "±0%" : `${p > 0 ? "+" : "−"}${Math.abs(p)}%`);
-function vsCell(r) {
-  const v = vsInfo(r);
-  if (!v) return el("td", { class: "r num", "data-k": "vs", title: `Not enough history yet (needs ${USUAL_MIN_DAYS} days)` }, el("div", { class: "small", text: "—" }));
-  const title = v.google ? `Google's usual price for this trip: ${money(v.usual)}`
-    : `Usual ${money(v.usual)}: median of ${v.u.days} days in the last ${USUAL_DAYS}. Lowest in ${LOW_DAYS} days: ${money(v.u.low)} on ${fmtDay(v.u.lowDay)}.`;
-  return el("td", { class: "r num", "data-k": "vs", title },
-    el("div", { class: "vs", text: signedPct(v.pct) }),
-    el("div", { class: "small", text: `${v.google ? "Google usual" : "usual"} ${money(v.usual)}` }));
-}
-function priceBadge(r) {
-  const v = vsInfo(r);
-  if (!v) return null;
-  if (v.u && v.u.lowDays >= LOW_MIN_DAYS && r.total <= v.u.low && v.pct <= -LOW_BADGE_PCT)
-    return el("div", {}, el("span", { class: "pill low", text: "★ Lowest seen" }));
-  if (v.pct <= -DROP_PCT) return el("div", {}, el("span", { class: "pill drop", text: "↓ Price drop" }));
-  return null;
-}
-function sortList(list, sort) {
-  if (!sort) return list;
-  const key = SORTS[sort.key] || SORTS.status;
-  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-  const fav = r => (FAVORITES.has(r.key) ? 0 : 1);
-  return [...list].sort((a, b) => fav(a) - fav(b) || sort.dir * cmp(key(a), key(b)) || cmp(SORTS.status(a), SORTS.status(b)) || cmp(a.city, b.city));
-}
-function starButton(r, boxId, sort) {
-  const on = FAVORITES.has(r.key);
-  const b = el("button", { type: "button", class: `star${on ? " on" : ""}`, "aria-pressed": on ? "true" : "false",
-                           title: on ? "Remove from favorites" : "Add to favorites", text: on ? "★" : "☆" });
-  b.addEventListener("click", () => { toggleFavorite(r.key); sort?.onFavorite ? sort.onFavorite() : null; });
-  return b;
-}
-function renderTable(boxId, list, family, status, limit, sort) {
-  const box = document.getElementById(boxId);
-  box.replaceChildren();
-  if (!list.length) { box.append(el("div", { class: "empty", text: "No recent fares yet." })); return; }
-  list = sortList(list, sort);
-  const table = el("table");
-  const head = el("tr");
-  const cols = [["dest", "Destination"], ["fare", "Per person", "r"], ["vs", "vs. usual", "r"], ["x4", `×${family} ${family === 1 ? "Traveler" : "Travelers"}`, "r"],
-                ["status", "Status"], ["trip", "Trip"], [null, ""]];
-  for (const [key, t, cls] of cols) {
-    const active = sort && key && sort.key === key;
-    const th = el("th", { class: cls, scope: "col", "aria-sort": active ? (sort.dir > 0 ? "ascending" : "descending") : null });
-    if (sort && key) {
-      const btn = el("button", { class: "sort", type: "button", title: `Sort by ${t}` }, t,
-        el("span", { class: "arrow", "aria-hidden": "true", text: active ? (sort.dir > 0 ? "▲" : "▼") : "" }));
-      btn.addEventListener("click", () => sort.onChange(key));
-      th.append(btn);
-    } else th.textContent = t;
-    head.append(th);
-  }
-  table.append(el("thead", {}, head));
-  const body = el("tbody");
-  const shown = limit ? list.slice(0, limit) : list;
-  for (const r of shown) {
-    const gap = r.total - r.ceil;
-    const isBargain = gap > 0 && Number(r.discount_pct) >= (status?.exceptional_discount_pct ?? 65);
-    const tr = el("tr", { class: gap <= 0 || isBargain ? "deal" : gap <= r.ceil * CLOSE_PCT ? "close" : null });
-    const check = checkFor(r, status);
-    const from = check?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU";
-    const route = r.airport ? `${from} - ${r.airport}` : from;
-    const place = [route, r.country !== "United States" ? r.country : null, regionOf(r, status)].filter(Boolean).join(" · ");
-    tr.append(
-      el("td", { "data-k": "dest" }, el("div", { class: "city" }, starButton(r, boxId, sort), r.city), el("div", { class: "small", text: place })),
-      el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city", text: priceText(r) }),
-        r.bag ? el("div", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null,
-        priceBadge(r)),
-      vsCell(r),
-      el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family} ${family === 1 ? "Traveler" : "Travelers"}`, text: money(r.total * family) }),
-      el("td", { "data-k": "status" }, el("div", {}, statusCell(r, status)), el("div", { class: "small num", text: `ceiling ${money(r.ceil)}` })),
-      el("td", { "data-k": "trip" }, el("div", { text: fmtTrip(r.start_date, r.end_date) }),
-        el("div", { class: "small", text: tripDetail(r) }),
-        ...checkLines(checkFor(r, status), status)),
-      el("td", { "data-k": "link" }, el("a", { href: flightsLink(r, family, from), target: "_blank", rel: "noopener noreferrer", text: "Search" })));
-    body.append(tr);
-  }
-  table.append(body);
-  box.append(table);
-  if (shown.some(isEstimate)) {
-    box.append(el("div", { class: "more small", text: "* Includes an estimated carry-on fee: the search couldn't price the carry-on itself, so the watcher added its typical fee for that airline." }));
-  }
-  if (limit && list.length > limit) {
-    const btn = el("button", { type: "button", text: `Show all ${list.length}` });
-    btn.addEventListener("click", () => (sort?.onShowAll ? sort.onShowAll() : renderTable(boxId, list, family, status, 0, sort)));
-    box.append(el("div", { class: "more" }, btn));
-  }
-}
 
-// ---------- line chart (one series + ceiling) ----------
-function lineChart(container, points, ceiling, opts = {}) {
-  container.replaceChildren();
-  container.classList.add("chart");
-  if (!points.length) { container.append(el("div", { class: "empty", text: "No data yet." })); return; }
-  const W = opts.width || 320, H = opts.height || 150;
-  const m = { l: 44, r: 12, t: 10, b: 22 };
-  const iw = W - m.l - m.r, ih = H - m.t - m.b;
-  const vals = points.map(p => p.v).concat([ceiling]);
-  let lo = Math.min(...vals), hi = Math.max(...vals);
-  const pad = Math.max((hi - lo) * 0.12, 10);
-  lo = Math.max(0, lo - pad); hi = hi + pad;
-  const step = niceStep((hi - lo) / 3);
-  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
-  const t0 = +new Date(points[0].d + "T12:00:00"), t1 = +new Date(points[points.length - 1].d + "T12:00:00");
-  const span = Math.max(t1 - t0, 1);
-  const x = d => m.l + (points.length === 1 ? iw / 2 : ((+new Date(d + "T12:00:00") - t0) / span) * iw);
-  const y = v => m.t + ih - ((v - lo) / (hi - lo)) * ih;
 
-  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img",
-    "aria-label": opts.label || "Price over time" });
-  for (let v = lo; v <= hi + 0.001; v += step) {
-    svg.append(svgEl("line", { class: "grid", x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) }));
-    const t = svgEl("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end" }); t.textContent = money(v); svg.append(t);
-  }
-  svg.append(svgEl("rect", { class: "zone", x: m.l, y: y(ceiling), width: iw, height: Math.max(0, m.t + ih - y(ceiling)) }));
-  svg.append(svgEl("line", { class: "ceiling", x1: m.l, x2: W - m.r, y1: y(ceiling), y2: y(ceiling) }));
-  svg.append(svgEl("line", { class: "axis", x1: m.l, x2: W - m.r, y1: m.t + ih, y2: m.t + ih }));
-  // first and last date on the x-axis
-  const xl = [points[0]]; if (points.length > 1) xl.push(points[points.length - 1]);
-  xl.forEach((p, i) => {
-    const t = svgEl("text", { x: x(p.d), y: H - 6, "text-anchor": points.length === 1 ? "middle" : i === 0 ? "start" : "end" });
-    t.textContent = fmtDay(p.d); svg.append(t);
-  });
-  if (points.length > 1) {
-    const d = points.map((p, i) => `${i ? "L" : "M"}${x(p.d).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
-    svg.append(svgEl("path", { class: "area", d: `${d}L${x(points[points.length - 1].d)},${m.t + ih}L${x(points[0].d)},${m.t + ih}Z` }));
-    svg.append(svgEl("path", { class: "line", d }));
-  }
-  const last = points[points.length - 1];
-  svg.append(svgEl("circle", { class: "pt", cx: x(last.d), cy: y(last.v), r: 4.5 }));
-  const lastLabel = svgEl("text", { x: Math.min(x(last.d), W - m.r), y: y(last.v) - 9, "text-anchor": "end" });
-  lastLabel.textContent = money(last.v) + (last.est ? "*" : ""); lastLabel.style.fill = "var(--ink)"; svg.append(lastLabel);
+def get_threshold(city: str, country: str) -> int:
+    return region_ceilings()[get_region(city, country)]
 
-  // hover: crosshair snaps to the nearest day
-  const cross = svgEl("line", { class: "cross", y1: m.t, y2: m.t + ih, visibility: "hidden" });
-  const dot = svgEl("circle", { class: "pt", r: 4.5, visibility: "hidden" });
-  svg.append(cross, dot);
-  const hit = svgEl("rect", { class: "hit", x: m.l, y: 0, width: iw, height: H, tabindex: 0 });
-  svg.append(hit);
-  container.append(svg);
-  const tip = el("div", { class: "tip" });
-  container.append(tip);
-  let idx = points.length - 1;
-  function show(i) {
-    idx = Math.max(0, Math.min(points.length - 1, i));
-    const p = points[idx];
-    cross.setAttribute("x1", x(p.d)); cross.setAttribute("x2", x(p.d)); cross.setAttribute("visibility", "visible");
-    dot.setAttribute("cx", x(p.d)); dot.setAttribute("cy", y(p.v)); dot.setAttribute("visibility", "visible");
-    const diff = Math.round(p.v - ceiling);
-    tip.replaceChildren(el("strong", { text: money(p.v) + (p.est ? "*" : "") }), fmtDay(p.d) + (p.note ? ` · ${p.note}` : ""),
-      p.est ? el("div", { class: "small", text: "* includes an estimate" }) : null,
-      el("div", { class: "small", text: diff === 0 ? "At the ceiling (would alert)" : diff < 0 ? `${money(-diff)} under ceiling` : `${money(diff)} over ceiling` }));
-    tip.style.display = "block";
-    const box = svg.getBoundingClientRect(), scale = box.width / W;
-    const px = x(p.d) * scale, tw = tip.offsetWidth;
-    tip.style.left = `${Math.max(0, Math.min(box.width - tw, px - tw / 2))}px`;
-    tip.style.top = `${Math.max(0, y(p.v) * scale - tip.offsetHeight - 12)}px`;
-  }
-  function hide() { cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); tip.style.display = "none"; }
-  hit.addEventListener("pointermove", e => {
-    const box = svg.getBoundingClientRect(), sx = (e.clientX - box.left) * (W / box.width);
-    let best = 0, bd = Infinity;
-    points.forEach((p, i) => { const dd = Math.abs(x(p.d) - sx); if (dd < bd) { bd = dd; best = i; } });
-    show(best);
-  });
-  hit.addEventListener("pointerleave", hide);
-  hit.addEventListener("focus", () => show(idx));
-  hit.addEventListener("blur", hide);
-  hit.addEventListener("keydown", e => {
-    if (e.key === "ArrowLeft") { show(idx - 1); e.preventDefault(); }
-    if (e.key === "ArrowRight") { show(idx + 1); e.preventDefault(); }
-  });
+
+def get_carry_on_surcharge(airline: str, country: str) -> int:
+    if not airline:
+        return 0
+    lower = airline.lower()
+    surcharge = 0
+    for carrier, fee in CARRY_ON_FEES_RT.items():
+        if carrier in lower:
+            surcharge = max(surcharge, fee)
+    # United Basic excludes a carry-on, but an itinerary like "Delta and United"
+    # is sold by another airline, so only charge when United is the only carrier.
+    only_united = all("united" in part for part in re.split(r",| and ", lower) if part.strip())
+    if only_united and country in {"United States", "Canada", "Mexico"}:
+        surcharge = max(surcharge, UNITED_NA_CARRY_ON_RT)
+    return surcharge
+
+
+def fetch_explore_deals(
+    travel_duration: int,
+    departure_id: str = DEPARTURE_AIRPORTS,
+    arrival_area_id: str | None = None,
+    bags: int = 0,
+    max_duration: int | None = None,
+    month: int = 0,
+) -> list[dict]:
+    """One Travel Explore search (1 credit). max_duration is in minutes for the flight
+    out; None uses MAX_FLIGHT_HOURS, 0 means no limit. month 1-12 searches only that month
+    (0: the next 6 months)."""
+    if max_duration is None:
+        max_duration = MAX_FLIGHT_HOURS * 60
+    params = {
+        "engine": "google_travel_explore",
+        "departure_id": departure_id,
+        "adults": ADULTS,
+        "stops": MAX_STOPS,
+        "travel_duration": travel_duration,
+        "travel_mode": 1,  # flights only; by default Explore also lists places reached by other ways of travel
+        "currency": "USD",
+        "gl": "us",
+        "hl": "en",
+        "api_key": SERPAPI_KEY,
+    }
+    if month:
+        params["month"] = month
+    if arrival_area_id:
+        params["arrival_area_id"] = arrival_area_id
+    if bags:
+        params["bags"] = bags
+    if max_duration:
+        params["max_duration"] = max_duration  # minutes
+
+    query = urlencode(params)
+    req = Request(f"https://serpapi.com/search?{query}")
+    with urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if "error" in data:
+        raise RuntimeError(data["error"])
+    return data.get("destinations", [])
+
+
+def send_push(
+    title: str,
+    body: str,
+    click_url: str,
+    priority: str = "high",
+    tags: str = "airplane,money_with_wings",
+):
+    if DRY_RUN:
+        print(f"[DRY RUN] push: {title}\n{body}\n(click: {click_url})\n")
+        return
+    headers = {
+        "Title": title,
+        "Priority": priority,
+        "Tags": tags,
+        "Click": click_url,
+    }
+    req = Request(
+        f"https://ntfy.sh/{NTFY_TOPIC}",
+        data=body.encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urlopen(req, timeout=15):
+        pass
+
+
+def redact(text: str) -> str:
+    # Logs on a public repo and ntfy are both public, so never let a secret through.
+    for secret in (SERPAPI_KEY, NTFY_TOPIC):
+        if secret:
+            text = text.replace(secret, "***")
+    return text
+
+
+def record_error(message: str):
+    message = redact(message)
+    print(f"ERROR: {message}")
+    ERRORS.append(message)
+
+
+def guarded(label: str, fn, *args, **kwargs):
+    """Run one stage; a failure is recorded and the remaining stages still run."""
+    try:
+        return fn(*args, **kwargs)
+    except Exception as exc:
+        record_error(f"{label} failed: {exc}")
+
+
+def new_errors_today(conn: sqlite3.Connection, errors: list[str]) -> list[str]:
+    """Errors not already pushed today (Utah time). Each one is remembered for the rest of the day."""
+    today = f"{datetime.now(UTAH_TIME):%Y-%m-%d}"
+    conn.execute(
+        "DELETE FROM seen_deals WHERE deal_key LIKE 'error|%' AND deal_key NOT LIKE ?",
+        (f"error|{today}|%",),
+    )
+    fresh = []
+    for message in errors:
+        key = f"error|{today}|{hashlib.sha1(message.encode('utf-8')).hexdigest()[:16]}"
+        if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (key,)).fetchone():
+            continue
+        fresh.append(message)
+        conn.execute(
+            "INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, 0, ?)",
+            (key, datetime.now(timezone.utc).isoformat()),
+        )
+    conn.commit()
+    return fresh
+
+
+def report_errors(conn: sqlite3.Connection | None = None):
+    """One push listing this run's errors. With conn, an error already pushed today is left out
+    (it is still in the log, and the run is still marked failed)."""
+    errors = ERRORS
+    if conn is not None and errors:
+        errors = new_errors_today(conn, errors)
+        if not errors:
+            print("Errors were already reported today; no new error push.")
+    if not errors:
+        return
+    server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+    repo = os.environ.get("GITHUB_REPOSITORY", "soBradical/slc-pvu-flight-watcher")
+    lines = errors[:10]
+    if len(errors) > len(lines):
+        lines.append(f"...and {len(errors) - len(lines)} more (see the Actions log)")
+    try:
+        send_push(
+            "Flight watcher error",
+            "\n".join(lines),
+            f"{server}/{repo}/actions",
+            priority="high",
+            tags="warning",
+        )
+    except Exception as exc:
+        # The run still exits non-zero, so GitHub's own failure email covers this.
+        print(f"Could not send error push: {redact(str(exc))}")
+
+
+def billing_cycle() -> str:
+    """Names the current SerpAPI billing period, for once-per-period counters.
+
+    Uses the plan's next renewal date when the Account API gives one, so budgets
+    reset when your credits do; otherwise the calendar month.
+    """
+    renews = PLAN.get("renews")
+    return f"until-{renews}" if renews else f"{datetime.now(timezone.utc):%Y-%m}"
+
+
+def check_quota(conn: sqlite3.Connection):
+    """Read credits left, the monthly allowance and the reset date (the Account API is
+    free), and warn once per billing period when credits run low."""
+    global CREDITS_LEFT
+    if not SERPAPI_KEY:
+        return
+    try:
+        req = Request(
+            f"https://serpapi.com/account.json?{urlencode({'api_key': SERPAPI_KEY})}"
+        )
+        with urlopen(req, timeout=15) as resp:
+            # Never print this response: it contains the API key and account email.
+            account = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        print(f"Quota check skipped: {redact(str(exc))}")
+        return
+    left = account.get("total_searches_left")
+    if not isinstance(left, int):
+        return
+    # Keep only the few numbers the watcher needs; nothing identifying.
+    renewal = re.match(r"\d{4}-\d{2}-\d{2}", str(account.get("plan_renewal_date") or ""))
+    PLAN.clear()
+    PLAN.update({
+        "per_month": account.get("searches_per_month") if isinstance(account.get("searches_per_month"), int) else None,
+        "used": account.get("this_month_usage") if isinstance(account.get("this_month_usage"), int) else None,
+        "renews": renewal.group(0) if renewal else None,
+    })
+    renew_note = f", resets {PLAN['renews']}" if PLAN["renews"] else ""
+    print(f"SerpAPI credits left: {left}{renew_note}")
+    CREDITS_LEFT = left
+    if left >= LOW_QUOTA_WARN:
+        return
+
+    warn_key = f"quota-warning|{billing_cycle()}"
+    if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (warn_key,)).fetchone():
+        return
+    try:
+        send_push(
+            "Flight watcher: SerpAPI credits low",
+            f"Only {left} SerpAPI credits left"
+            f"{' until ' + PLAN['renews'] if PLAN.get('renews') else ' this month'}. "
+            f"Each month uses about {monthly_scan_credits()}.",
+            "https://serpapi.com/dashboard",
+            priority="default",
+            tags="warning",
+        )
+    except Exception as exc:
+        record_error(f"Low-quota push failed: {exc}")
+        return
+    conn.execute(
+        "INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, ?, ?)",
+        (warn_key, left, datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+
+
+def out_of_credits(conn: sqlite3.Connection) -> bool:
+    """True when the free credit check says 0 searches are left.
+
+    Searches would only fail, so the run skips them and sends one push a month
+    instead of an error push (and a failed run) twice a day until the reset.
+    """
+    if CREDITS_LEFT is None or CREDITS_LEFT > 0:
+        return False
+    print("SerpAPI credits used up: skipping flight searches this run.")
+    key = f"quota-empty|{billing_cycle()}"
+    if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (key,)).fetchone():
+        return True
+    try:
+        send_push(
+            "Flight watcher: out of SerpAPI credits",
+            "No credits left, so flight searches are paused until your SerpAPI plan resets"
+            f"{' on ' + PLAN['renews'] if PLAN.get('renews') else ''}. "
+            "The deal feed is still checked.",
+            "https://serpapi.com/dashboard",
+            priority="default",
+            tags="warning",
+        )
+    except Exception as exc:
+        record_error(f"Out-of-credits push failed: {exc}")
+        return True
+    if not DRY_RUN:
+        remember_price(conn, key, 0)
+    return True
+
+
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def scan_days(setting: str) -> set[str]:
+    """Weekday names from a setting like "Tue", "Mon,Wed,Fri", "daily" or ""."""
+    text = (setting or "").strip().lower()
+    if text in ("daily", "every day", "all"):
+        return set(WEEKDAYS)
+    return {d for d in WEEKDAYS if d.lower() in {p.strip()[:3] for p in text.split(",")}}
+
+
+def scan_day_today(setting: str) -> bool:
+    return WEEKDAYS[datetime.now(UTAH_TIME).weekday()] in scan_days(setting)
+
+
+def monthly_scan_credits() -> int:
+    """Rough credits a month for the scheduled searches (not counting deal checks)."""
+    per_week = 7 * 2 * 2 * len(TRIP_DURATIONS)  # 2 runs a day: everywhere + Hawaii
+    per_week += len(scan_days(DEALS_SCAN_DAYS)) + sum(len(scan_days(a["days"])) for a in AREA_SCANS.values())
+    per_week += 7 if f"{datetime.now(UTAH_TIME):%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else len(scan_days(MONTH_SCAN_DAYS))
+    return round(per_week * 30 / 7)
+
+
+def month_scan_key() -> str:
+    return f"month-scan|{datetime.now(UTAH_TIME):%Y-%m-%d}"
+
+
+def month_scan_due(conn: sqlite3.Connection) -> bool:
+    """True on an evening run (after 3 PM Utah time) of a month-search day, once a day.
+    Daily from MONTH_SCAN_DAILY_FROM."""
+    now = datetime.now(UTAH_TIME)
+    days = "daily" if f"{now:%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else MONTH_SCAN_DAYS
+    if now.hour < 15 or not scan_day_today(days):
+        return False
+    return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (month_scan_key(),)).fetchone() is None
+
+
+def month_scan_state(conn: sqlite3.Connection) -> str:
+    """Why the month search didn't run, for status.json: not a month-search day, a morning run,
+    or it already ran today."""
+    now = datetime.now(UTAH_TIME)
+    days = "daily" if f"{now:%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else MONTH_SCAN_DAYS
+    if not scan_day_today(days):
+        return "off-day"
+    return "evenings" if now.hour < 15 else "skipped"
+
+
+def month_to_scan(today: date | None = None) -> int:
+    """The month (1-12) for today's month search: 2 to 6 months ahead, taking turns by date
+    (Explore only lets you pick a month within the next 6)."""
+    today = today or datetime.now(UTAH_TIME).date()
+    ahead = 2 + today.toordinal() % 5
+    return (today.month - 1 + ahead) % 12 + 1
+
+
+def area_scan_key(name: str) -> str:
+    return f"area-scan|{name}|{datetime.now(UTAH_TIME):%Y-%m-%d}"
+
+
+def area_scans_started() -> bool:
+    return f"{datetime.now(UTAH_TIME):%Y-%m-%d}" >= AREA_SCANS_FROM
+
+
+def area_scan_due(conn: sqlite3.Connection, name: str) -> bool:
+    """True if region searches have started, today is one of this one's days, and it hasn't run today."""
+    if not (area_scans_started() and scan_day_today(AREA_SCANS[name]["days"])):
+        return False
+    return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (area_scan_key(name),)).fetchone() is None
+
+
+def run_area_scans(conn: sqlite3.Connection, dur: int) -> dict[str, list[dict]]:
+    """The region searches due today (AREA_SCANS), by name."""
+    batches: dict[str, list[dict]] = {}
+    for name, cfg in AREA_SCANS.items():
+        if not cfg.get("days"):
+            continue
+        if area_scan_due(conn, name):
+            batches[name] = safe_fetch(name, dur, arrival_area_id=cfg["area"], bags=SEARCH_BAGS,
+                                       max_duration=cfg["max_hours"] * 60, conn=conn)
+            if STATUS["searches"].get(name, {}).get("status") == "ok" and not DRY_RUN:
+                remember_price(conn, area_scan_key(name), 0)
+        elif area_scans_started() and scan_day_today(cfg["days"]):
+            print(f"{name} search skipped: already ran today.")
+            STATUS["searches"][name] = {"status": "skipped"}
+        else:
+            STATUS["searches"][name] = ({"status": "off-day"} if area_scans_started()
+                                        else {"status": "starts", "from": AREA_SCANS_FROM})
+    return batches
+
+
+def deals_scan_key() -> str:
+    return f"deals-scan|{datetime.now(UTAH_TIME):%Y-%m-%d}"
+
+
+def deals_scan_due(conn: sqlite3.Connection) -> bool:
+    """True if today is a Deals day and its Deals search hasn't run yet."""
+    if not scan_day_today(DEALS_SCAN_DAYS):
+        return False
+    return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (deals_scan_key(),)).fetchone() is None
+
+
+def deals_as_destinations(deals: list[dict]) -> list[dict]:
+    """Reshape Google Flights Deals results to look like Travel Explore destinations,
+    so they go through the same ceilings, fee estimates, alerts and price history."""
+    out = []
+    for d in deals:
+        out.append({
+            "name": d.get("name"),
+            "country": d.get("country") or "",
+            "flight_price": d.get("price"),
+            "start_date": d.get("outbound_date") or d.get("start_date"),
+            "end_date": d.get("return_date") or d.get("end_date"),
+            "airline": d.get("airline") or "Multiple airlines",
+            "number_of_stops": d.get("stops"),
+            "flight_duration": d.get("flight_duration"),
+            "destination_airport": {"code": d.get("arrival_airport_code", "")},
+            "link": d.get("flight_link"),
+            "_departure": d.get("departure_airport_code") or DEALS_DEPARTURE,
+            "_source": "deals",
+            "_usual": d.get("average_price") or "",
+            "_discount": d.get("discount_percentage") or "",
+        })
+    return out
+
+
+def fetch_deal_destinations(conn: sqlite3.Connection) -> list[dict]:
+    """Today's Deals search (1 credit), counted against credits left. [] on failure."""
+    global CREDITS_LEFT
+    if CREDITS_LEFT is not None:
+        CREDITS_LEFT -= 1
+    try:
+        data = fetch_deals(DEALS_DEPARTURE)
+    except Exception as exc:
+        if is_empty_results(exc):
+            note_empty_results(conn, "Deals", exc)
+        else:
+            record_error(f"SerpAPI 'Deals' call failed: {exc}")
+            STATUS["searches"]["Deals"] = {"status": "failed"}
+        return []
+    clear_empty_results(conn, "Deals")
+    deals = data.get("deals") or []
+    kept = [d for d in deals if deal_trip_fits(d)]
+    print(f"Deals: kept {len(kept)} of {len(deals)} ({DEALS_MIN_NIGHTS}-{DEALS_MAX_NIGHTS} nights, "
+          f"up to 1 stop, flight out {DEALS_MAX_FLIGHT_HOURS}h or less).")
+    STATUS["searches"]["Deals"] = {"status": "ok", "results": len(deals), "kept": len(kept)}
+    if not DRY_RUN:
+        remember_price(conn, deals_scan_key(), 0)
+    return deals_as_destinations(kept)
+
+
+def deal_trip_fits(d: dict) -> bool:
+    """A Deals result worth considering: DEALS_MIN_NIGHTS-DEALS_MAX_NIGHTS nights, up to 1
+    stop and a flight out of DEALS_MAX_FLIGHT_HOURS or less (when the result says)."""
+    try:
+        nights = (date.fromisoformat(d.get("return_date") or "")
+                  - date.fromisoformat(d.get("outbound_date") or "")).days
+    except ValueError:
+        return False
+    if not DEALS_MIN_NIGHTS <= nights <= DEALS_MAX_NIGHTS:
+        return False
+    stops = d.get("stops")
+    if isinstance(stops, int) and stops > 1:
+        return False
+    minutes = d.get("flight_duration")
+    if isinstance(minutes, (int, float)) and minutes > DEALS_MAX_FLIGHT_HOURS * 60:
+        return False
+    return True
+
+
+def counted_fetch(*args, **kwargs) -> list[dict]:
+    """fetch_explore_deals, counted against the credits-left estimate. Raises on errors."""
+    global CREDITS_LEFT
+    # Keep the running count honest so the deal-check reserve check sees this run's searches too.
+    if CREDITS_LEFT is not None:
+        CREDITS_LEFT -= 1
+    return fetch_explore_deals(*args, **kwargs)
+
+
+def is_empty_results(exc: Exception) -> bool:
+    return "empty results" in str(exc).lower()
+
+
+def note_empty_results(conn: sqlite3.Connection | None, label: str, exc: Exception):
+    """SerpAPI found nothing. Usually it clears by itself, so this is only a warning;
+    one error is raised once the same search has been empty EMPTY_RESULTS_ALERT_RUNS
+    runs in a row."""
+    if conn is None:  # manual tests: just report it
+        record_error(f"SerpAPI '{label}' call failed: {exc}")
+        STATUS["searches"][label] = {"status": "failed"}
+        return
+    key = f"empty|{label}"
+    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (key,)).fetchone()
+    count = (row[0] if row else 0) + 1
+    if not DRY_RUN:
+        remember_price(conn, key, count)
+    print(f"Warning: SerpAPI '{label}' returned no results ({redact(str(exc))}); {count} run(s) in a row.")
+    STATUS["searches"][label] = {"status": "empty", "runs_in_a_row": count}
+    if count == EMPTY_RESULTS_ALERT_RUNS:
+        record_error(f"SerpAPI '{label}' has returned no results {count} runs in a row ({exc}).")
+
+
+def clear_empty_results(conn: sqlite3.Connection | None, label: str):
+    if conn is not None:
+        conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (f"empty|{label}",))
+        conn.commit()
+
+
+def safe_fetch(label: str, *args, conn: sqlite3.Connection | None = None, **kwargs) -> list[dict]:
+    """One Explore search; errors are recorded and [] returned. With conn, "Empty
+    results" counts toward EMPTY_RESULTS_ALERT_RUNS instead of being an error."""
+    try:
+        results = counted_fetch(*args, **kwargs)
+    except Exception as exc:
+        if is_empty_results(exc):
+            note_empty_results(conn, label, exc)
+            return []
+        record_error(f"SerpAPI '{label}' call failed: {exc}")
+        STATUS["searches"][label] = {"status": "failed"}
+        return []
+    clear_empty_results(conn, label)
+    STATUS["searches"][label] = {"status": "ok", "results": len(results)}
+    return results
+
+
+CARRY_ON_PAUSE_KEY = "carry-on-paused|general"
+
+
+def carry_on_paused_until(conn: sqlite3.Connection) -> str | None:
+    """The Utah date until which the everywhere search skips carry-on pricing, or None."""
+    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (CARRY_ON_PAUSE_KEY,)).fetchone()
+    if row is None:
+        return None
+    until = datetime.fromordinal(row[0]).date()
+    return until.isoformat() if datetime.now(UTAH_TIME).date() < until else None
+
+
+def fetch_general(conn: sqlite3.Connection, dur: int) -> tuple[list[dict], bool]:
+    """The SLC/PVU -> everywhere search. Returns (results, carry_on_included).
+
+    SerpAPI has returned "Empty results" for this search with a carry-on priced in,
+    while the same search without one works. When that happens, search again
+    without the carry-on (fee estimates are added instead) and skip carry-on
+    pricing here for CARRY_ON_RETRY_DAYS, so a broken option costs about one
+    extra credit a week rather than one a run.
+    """
+    if SEARCH_BAGS and carry_on_paused_until(conn) is None:
+        try:
+            results = counted_fetch(dur, bags=SEARCH_BAGS)
+        except Exception as exc:
+            if not is_empty_results(exc):
+                record_error(f"SerpAPI 'general' call failed: {exc}")
+                STATUS["searches"]["general"] = {"status": "failed"}
+                return [], True
+            until = datetime.now(UTAH_TIME).date() + timedelta(days=CARRY_ON_RETRY_DAYS)
+            print(
+                "Carry-on pricing unavailable for the everywhere search; using fee estimates "
+                f"until {until.isoformat()}."
+            )
+            if not DRY_RUN:
+                remember_price(conn, CARRY_ON_PAUSE_KEY, until.toordinal())
+        else:
+            conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (CARRY_ON_PAUSE_KEY,))
+            conn.commit()
+            clear_empty_results(conn, "general")
+            STATUS["searches"]["general"] = {"status": "ok", "results": len(results)}
+            return results, True
+    results = safe_fetch("general", dur, conn=conn)
+    if STATUS["searches"].get("general", {}).get("status") == "ok":
+        STATUS["searches"]["general"]["carry_on"] = "estimated"
+    return results, False
+
+
+def note_feed_failure(conn: sqlite3.Connection, source_name: str, exc: Exception):
+    """Feeds are a bonus and some sites block GitHub's servers, so one failure is
+    only a warning. Raise a real error once, after RSS_FAIL_ALERT_RUNS in a row."""
+    key = f"rss-fail|{source_name}"
+    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (key,)).fetchone()
+    count = (row[0] if row else 0) + 1
+    conn.execute(
+        """
+        INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, ?, ?)
+        ON CONFLICT(deal_key) DO UPDATE SET
+            lowest_price = excluded.lowest_price, last_alerted = excluded.last_alerted
+        """,
+        (key, count, datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+    print(f"RSS warning ({source_name}): {redact(str(exc))} (failed {count} run(s) in a row)")
+    STATUS["feeds"][source_name] = {"status": "failing", "runs_in_a_row": count}
+    if count == RSS_FAIL_ALERT_RUNS:
+        record_error(
+            f"RSS feed '{source_name}' has failed {count} runs in a row ({exc}). "
+            f"If it stays blocked, remove it from RSS_FEEDS."
+        )
+
+
+def check_rss_feeds(conn: sqlite3.Connection):
+    for source_name, feed_url in RSS_FEEDS:
+        try:
+            req = Request(feed_url, headers={"User-Agent": "Mozilla/5.0"})
+            with urlopen(req, timeout=15) as resp:
+                xml_bytes = resp.read()
+            root = ET.fromstring(xml_bytes)
+        except Exception as exc:
+            note_feed_failure(conn, source_name, exc)
+            continue
+        # Feed is reachable again: reset its failure streak.
+        conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (f"rss-fail|{source_name}",))
+        conn.commit()
+        STATUS["feeds"][source_name] = {"status": "ok"}
+
+        for item in root.findall(".//item"):
+            title_text = (item.findtext("title") or "").strip()
+            link_text = (item.findtext("link") or "").strip()
+            desc_text = (item.findtext("description") or "").strip()
+            combined = f"{title_text} {desc_text}"
+
+            if not title_text or not RSS_ORIGIN_PATTERN.search(combined):
+                continue
+
+            rss_key = f"rss|{link_text or title_text}"
+            already_seen = conn.execute(
+                "SELECT 1 FROM seen_deals WHERE deal_key = ?", (rss_key,)
+            ).fetchone()
+            if already_seen:
+                continue
+
+            push_title = f"[{source_name}] {title_text[:90]}"
+            push_body = f"{title_text}\nTap to view deal details"
+            try:
+                send_push(
+                    push_title,
+                    push_body,
+                    link_text or "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD",
+                )
+            except Exception as exc:
+                # Not saved as seen, so it is retried on the next run.
+                record_error(f"RSS push failed ('{title_text[:60]}'): {exc}")
+                continue
+            print(f"RSS alert sent: {push_title}")
+            log_alert(conn, push_title, None, None, link_text or "")
+
+            conn.execute(
+                """
+                INSERT INTO seen_deals (deal_key, lowest_price, last_alerted)
+                VALUES (?, 0, ?)
+                """,
+                (rss_key, datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
+
+
+HISTORY_DIR = "history"
+HISTORY_COLUMNS = [
+    "observed_at", "scan", "origin", "city", "country", "airport", "start_date",
+    "end_date", "airline", "stops", "flight_duration_min", "base_price", "bag_fee",
+    "total_price", "ceiling", "departure_airport", "source", "usual_price", "discount_pct",
+]
+def airline_names(text: str) -> list[str]:
+    """ "Alaska, Delta, and WestJet" -> ["alaska", "delta", "westjet"]."""
+    parts = re.split(r",\s*(?:and\s+)?|\s+and\s+", (text or "").strip().lower())
+    return [p.strip() for p in parts if p.strip()]
+
+
+def departure_airport(dest: dict, allowed: list[str]) -> str:
+    """Which airport this fare leaves from, or "" when it can't be told.
+
+    Travel Explore results don't name the departure airport, and their links point to
+    the whole search. Searches from one airport mark it ("_departure"). For SLC,PVU the
+    airline tells: Allegiant and Breeze fly only from PVU, most airlines only from SLC,
+    American from both (PVU_AIRLINES).
+    """
+    code = dest.get("_departure", "")
+    if code:
+        return code if code in allowed else ""
+    if sorted(allowed) != ["PVU", "SLC"]:
+        return ""
+    names = airline_names(dest.get("airline", ""))
+    if not names or "multiple airlines" in names:
+        return ""
+    labels = set()
+    for name in names:
+        match = next((v for k, v in PVU_AIRLINES.items() if name.startswith(k)), "SLC")
+        labels.add(match)
+    return labels.pop() if len(labels) == 1 and "SLC/PVU" not in labels else ""
+
+
+def upgrade_history_file(path: str):
+    """Add any new columns to an existing monthly file (old rows get blanks)."""
+    with open(path, newline="", encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))
+    if not rows or rows[0] == HISTORY_COLUMNS:
+        return
+    old = rows[0]
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(HISTORY_COLUMNS)
+        for row in rows[1:]:
+            values = dict(zip(old, row))
+            writer.writerow([values.get(col, "") for col in HISTORY_COLUMNS])
+
+
+def log_prices(destinations: list[dict], origin_label: str, bags_included: bool = False):
+    """Append every fare seen (not just alerts) to a monthly CSV.
+
+    Used later to set the price ceilings from real data. total_price includes
+    the carry-on fee; ceiling is the
+    limit that applied to that fare at the time. When the search already priced
+    in a carry-on (bags_included), base_price holds that price and bag_fee is 0.
+    """
+    if DRY_RUN:
+        return
+    now = datetime.now(timezone.utc)
+    rows = []
+    for dest in destinations:
+        base_price = dest.get("flight_price")
+        city = dest.get("name")
+        start_date = dest.get("start_date")
+        end_date = dest.get("end_date")
+        if not all([base_price, city, start_date, end_date]):
+            continue
+        country = dest.get("country", "United States")
+        airline = dest.get("airline", "Multiple airlines")
+        bag_fee = 0 if bags_included else get_carry_on_surcharge(airline, country)
+        total_price = base_price + bag_fee
+        rows.append([
+            now.isoformat(timespec="seconds"),
+            "direct",
+            origin_label,
+            city,
+            country,
+            (dest.get("destination_airport") or {}).get("code", ""),
+            start_date,
+            end_date,
+            airline,
+            dest.get("number_of_stops", ""),
+            dest.get("flight_duration", ""),
+            base_price,
+            bag_fee,
+            total_price,
+            get_threshold(city, country),
+            departure_airport(dest, DEPARTURE_AIRPORTS.split(",")),
+            dest.get("_source", "explore"),
+            dest.get("_usual", ""),
+            dest.get("_discount", ""),
+        ])
+    if not rows:
+        return
+    path = os.path.join(HISTORY_DIR, f"prices-{now:%Y-%m}.csv")
+    try:
+        os.makedirs(HISTORY_DIR, exist_ok=True)
+        is_new = not os.path.exists(path)
+        if not is_new:
+            upgrade_history_file(path)
+        with open(path, "a", newline="", encoding="utf-8") as fh:
+            writer = csv.writer(fh)
+            if is_new:
+                writer.writerow(HISTORY_COLUMNS)
+            writer.writerows(rows)
+    except Exception as exc:
+        # Logging is a nice-to-have; never let it break alerts.
+        print(f"Price history not saved: {redact(str(exc))}")
+
+
+def fetch_flights(params: dict) -> dict:
+    """One SerpAPI Google Flights search (uses 1 credit). Raises on API errors."""
+    query = urlencode({
+        **params,
+        "engine": "google_flights",
+        "adults": ADULTS,
+        "currency": "USD",
+        "gl": "us",
+        "hl": "en",
+        "api_key": SERPAPI_KEY,
+    })
+    req = Request(f"https://serpapi.com/search?{query}")
+    with urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if "error" in data:
+        raise RuntimeError(data["error"])
+    return data
+
+
+def flight_options(data: dict) -> list[dict]:
+    return (data.get("best_flights") or []) + (data.get("other_flights") or [])
+
+
+def parse_flight_time(text) -> datetime | None:
+    # Flight times are local to their airport, e.g. "2027-01-07 10:15".
+    try:
+        return datetime.strptime(text, "%Y-%m-%d %H:%M")
+    except (TypeError, ValueError):
+        return None
+
+
+def fmt_clock(moment: datetime) -> str:
+    return moment.strftime("%I:%M %p").lstrip("0")
+
+
+def fmt_gap(minutes: int) -> str:
+    return f"{minutes // 60}h {minutes % 60:02d}m"
+
+
+def remember_price(conn: sqlite3.Connection, key: str, price: int):
+    conn.execute(
+        """
+        INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, ?, ?)
+        ON CONFLICT(deal_key) DO UPDATE SET
+            lowest_price = excluded.lowest_price, last_alerted = excluded.last_alerted
+        """,
+        (key, price, datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+
+
+# ---------- deal check: the exact trip, before an alert goes out (about 3 credits) ----------
+def deal_budget_key() -> str:
+    return f"deal-credits|{billing_cycle()}"
+
+
+def deal_credits_used(conn: sqlite3.Connection) -> int:
+    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (deal_budget_key(),)).fetchone()
+    return row[0] if row else 0
+
+
+def spend_deal_credit(conn: sqlite3.Connection):
+    """Count one deal-check search (before the call, so failures count too)."""
+    global CREDITS_LEFT
+    conn.execute(
+        """
+        INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, 1, ?)
+        ON CONFLICT(deal_key) DO UPDATE SET
+            lowest_price = lowest_price + 1, last_alerted = excluded.last_alerted
+        """,
+        (deal_budget_key(), datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+    if CREDITS_LEFT is not None:
+        CREDITS_LEFT -= 1
+
+
+def can_afford_deal_check(conn: sqlite3.Connection) -> bool:
+    if not ALLOW_LOOKUPS or not SERPAPI_KEY or not DEAL_CHECK_BUDGET:
+        return False
+    if DEAL_CHECK_BUDGET - deal_credits_used(conn) < 3:
+        print("  Deal check skipped: this period's deal-check budget is used up.")
+        return False
+    if CREDITS_LEFT is not None and CREDITS_LEFT - 3 < CREDIT_RESERVE:
+        print("  Deal check skipped: SerpAPI credits too low.")
+        return False
+    return True
+
+
+def sensible(option: dict) -> bool:
+    """No layover longer than DEAL_CHECK_MAX_LAYOVER_MIN, and none overnight."""
+    return all(
+        isinstance(l.get("duration"), int) and l["duration"] <= DEAL_CHECK_MAX_LAYOVER_MIN and not l.get("overnight")
+        for l in option.get("layovers") or []
+    )
+
+
+def pick_option(options: list[dict], token: str) -> dict | None:
+    """Cheapest sensible option that has the token needed for the next step, else the cheapest."""
+    usable = sorted((o for o in options if o.get(token) and isinstance(o.get("price"), (int, float))),
+                    key=lambda o: o["price"])
+    return next((o for o in usable if sensible(o)), usable[0] if usable else None)
+
+
+def trip_summary(option: dict) -> dict:
+    legs = option.get("flights") or []
+    first, last = (legs[0] if legs else {}), (legs[-1] if legs else {})
+    return {
+        "from": (first.get("departure_airport") or {}).get("id", ""),
+        "to": (last.get("arrival_airport") or {}).get("id", ""),
+        "depart": (first.get("departure_airport") or {}).get("time", ""),
+        "arrive": (last.get("arrival_airport") or {}).get("time", ""),
+        "airline": " / ".join(dict.fromkeys(l.get("airline", "") for l in legs if l.get("airline"))),
+        "layovers": [[l.get("id", ""), l.get("duration")] for l in option.get("layovers") or []],
+        "total_min": option.get("total_duration"),
+    }
+
+
+def describe_trip(t: dict) -> str:
+    def clock(text):
+        moment = parse_flight_time(text)
+        return fmt_clock(moment) if moment else "?"
+    stops = (f"{len(t['layovers'])} stop ("
+             + ", ".join(f"{fmt_gap(d)} in {a}" for a, d in t["layovers"] if isinstance(d, int)) + ")"
+             ) if t["layovers"] else "nonstop"
+    total = f", {fmt_gap(t['total_min'])}" if isinstance(t.get("total_min"), int) else ""
+    return f"{t['from']} {clock(t['depart'])} -> {t['to']} {clock(t['arrive'])}, {stops}{total} ({t['airline']})"
+
+
+def check_deal(conn: sqlite3.Connection, deal_key: str, airport_code: str, start_date: str, end_date: str) -> dict | None:
+    """Look up the exact trip from SLC/PVU with a carry-on: outbound, return and booking
+    options (3 credits). Returns a summary, or None when no check was made."""
+    if not airport_code or not can_afford_deal_check(conn):
+        return None
+    base = {
+        "departure_id": DEPARTURE_AIRPORTS, "arrival_id": airport_code,
+        "outbound_date": start_date, "return_date": end_date,
+        "type": 1, "stops": MAX_STOPS, "bags": SEARCH_BAGS,
+    }
+    result: dict = {"status": "partial", "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    try:
+        spend_deal_credit(conn)
+        options = flight_options(fetch_flights(base))
+        outbound = pick_option(options, "departure_token")
+        if outbound is None:
+            result["status"] = "no-flights"
+            return result
+        result["out"] = trip_summary(outbound)
+        result["price"] = outbound["price"]
+        priced = [o for o in options if isinstance(o.get("price"), (int, float))]
+        cheapest = min(priced, key=lambda o: o["price"]) if priced else None
+        if cheapest is not None and cheapest["price"] < outbound["price"]:
+            # Google's round-trip price for its cheapest outbound, skipped because of a long
+            # or overnight layover (its return isn't looked up).
+            result["cheapest"] = {"price": cheapest["price"], "out": trip_summary(cheapest)}
+        spend_deal_credit(conn)
+        ret = pick_option(flight_options(fetch_flights({**base, "departure_token": outbound["departure_token"]})),
+                          "booking_token")
+        if ret is not None:
+            result["back"] = trip_summary(ret)
+            result["price"] = ret.get("price", result["price"])
+            airlines = f"{result['out']['airline']} / {result['back']['airline']}".lower()
+            if not (any(a in airlines for a in CARRY_ON_FEES_RT) or "united" in airlines):
+                # These airlines include a carry-on on every fare, and the price above already
+                # has one, so the booking options would only repeat it: save the credit.
+                result["fares"] = []
+                result["bags_note"] = "carry-on included on every fare"
+                result["status"] = "ok"
+                return result
+            spend_deal_credit(conn)
+            booking = fetch_flights({**base, "booking_token": ret["booking_token"]})
+            fares = []
+            for opt in (booking.get("booking_options") or [])[:4]:
+                t = opt.get("together") or {}
+                bags = t.get("baggage_prices") or []
+                fares.append({"seller": t.get("book_with", ""), "title": t.get("option_title", ""),
+                              "price": t.get("price"), "bags": bags[:3]})
+            result["fares"] = fares
+            result["status"] = "ok"
+    except Exception as exc:
+        print(f"  Deal check incomplete: {redact(str(exc))}")
+        result["error"] = redact(str(exc))[:200]
+    finally:
+        if "out" in result:
+            conn.execute(
+                """
+                INSERT INTO deal_checks (deal_key, checked_at, data) VALUES (?, ?, ?)
+                ON CONFLICT(deal_key) DO UPDATE SET checked_at = excluded.checked_at, data = excluded.data
+                """,
+                (deal_key, result["checked_at"], json.dumps(result)),
+            )
+            conn.commit()
+    return result
+
+
+def deal_check_lines(check: dict | None, ceiling: int, exceptional: bool) -> str:
+    """The alert lines for a deal check."""
+    if not check or "out" not in check:
+        return ""
+    lines = []
+    cheap = check.get("cheapest")
+    if cheap and isinstance(check.get("price"), (int, float)):
+        lines.append(f"Cheapest: ${cheap['price']}, flight out {describe_trip(cheap['out'])}. "
+                     f"Without layovers over {DEAL_CHECK_MAX_LAYOVER_MIN / 60:g} hours: ${check['price']}:")
+    lines.append("Out: " + describe_trip(check["out"]))
+    if check.get("back"):
+        lines.append("Back: " + describe_trip(check["back"]))
+    fares = [f for f in check.get("fares") or [] if f.get("price") is not None]
+    if check.get("bags_note"):
+        lines.append(f"Bags: {check['bags_note']}")
+    if fares:
+        lines.append("Fares: " + "; ".join(
+            f"{f['title'] or f['seller']} ${f['price']}"
+            + (f" ({', '.join(f['bags'])})" if f["bags"] else " (bags not listed)") for f in fares))
+    return "\n".join(lines) + "\n"
+
+
+FASTEST_OUT: dict[tuple[str, str], int] = {}
+
+
+def fastest_flight_out(city: str, country: str) -> int | None:
+    """The fastest flight out (minutes, layovers included) seen for this destination in the
+    price history, read once per run. None if there's none."""
+    if not FASTEST_OUT:
+        FASTEST_OUT[("", "")] = 0  # marks the history as read
+        for path in glob.glob(os.path.join(HISTORY_DIR, "prices-*.csv")):
+            try:
+                with open(path, newline="", encoding="utf-8") as fh:
+                    for row in csv.DictReader(fh):
+                        try:
+                            mins = int(float(row.get("flight_duration_min") or 0))
+                        except ValueError:
+                            continue
+                        key = (row.get("city") or "", row.get("country") or "")
+                        if mins > 0 and (key not in FASTEST_OUT or mins < FASTEST_OUT[key]):
+                            FASTEST_OUT[key] = mins
+            except OSError:
+                continue
+    return FASTEST_OUT.get((city, country))
+
+
+def slow_note(city: str, country: str, minutes) -> str:
+    """ "about 8h slower than the fastest seen (2h 49m): likely a long layover", or ""."""
+    if not isinstance(minutes, (int, float)) or minutes <= 0:
+        return ""
+    fastest = fastest_flight_out(city, country)
+    if not fastest or minutes - fastest <= SLOW_EXTRA_MIN:
+        return ""
+    return (f"about {round((minutes - fastest) / 60)}h slower than the fastest seen ({fmt_gap(fastest)}): "
+            "likely a long layover")
+
+
+def process_destinations(
+    conn: sqlite3.Connection,
+    destinations: list[dict],
+    origin_label: str,
+    bags_included: bool = False,
+):
+    log_prices(destinations, origin_label, bags_included)
+
+    def priority(dest: dict):
+        """Best deals first, so limited deal-check credits go to them: fares under their
+        ceiling by how far under, then bargains over the ceiling by discount."""
+        price = dest.get("flight_price")
+        if not isinstance(price, (int, float)):
+            return (2, 0)
+        city, country = dest.get("name") or "", dest.get("country", "United States")
+        est = price + (0 if bags_included else get_carry_on_surcharge(dest.get("airline", ""), country))
+        ratio = est / get_threshold(city, country)
+        discount = dest.get("_discount") if isinstance(dest.get("_discount"), (int, float)) else 0
+        return (0, ratio) if ratio <= 1 else (1, -discount)
+
+    for dest in sorted(destinations, key=priority):
+        base_price = dest.get("flight_price")
+        city = dest.get("name")
+        country = dest.get("country", "United States")
+        start_date = dest.get("start_date")
+        end_date = dest.get("end_date")
+        airline = dest.get("airline", "Multiple airlines")
+        stops = dest.get("number_of_stops")
+        duration_mins = dest.get("flight_duration")
+        airport_code = (dest.get("destination_airport") or {}).get("code", "")
+
+        if not all([base_price, city, start_date, end_date]):
+            continue
+
+        if country == "United States" and duration_mins and duration_mins > (MAX_DOMESTIC_HOURS * 60):
+            continue
+
+        # With bags_included the search already priced a carry-on, so nothing is added.
+        bag_fee = 0 if bags_included else get_carry_on_surcharge(airline, country)
+        effective_price = base_price + bag_fee
+        total_price = effective_price
+        ceiling = get_threshold(city, country)
+
+        if city in HAWAII_CITIES or city in FLORIDA_GULF_CITIES:
+            fee_note = f" (${base_price}+${bag_fee} bag)" if bag_fee else ""
+            print(
+                f"  Beach watch -> {city}: ${effective_price}{fee_note} "
+                f"({start_date} to {end_date}, {airline})"
+            )
+
+        if not is_watched(city, country):
+            continue  # logged above, but not a place you'd go (see WARM_BEACHES_ONLY_ABROAD)
+
+        discount = dest.get("_discount") if isinstance(dest.get("_discount"), (int, float)) else 0
+        exceptional = discount >= EXCEPTIONAL_DISCOUNT_PCT and total_price > ceiling
+        if total_price > ceiling and not exceptional:
+            continue
+
+        # One alert per destination: a fare re-alerts only when it drops $25 below the last
+        # one, whatever its dates. Keys with dates (before Nov 30, 2026) still count.
+        deal_key = f"{origin_label}|{city}"
+        trip_key = f"{origin_label}|{city}|{start_date}|{end_date}"
+        row = conn.execute(
+            "SELECT MIN(lowest_price), MAX(last_alerted) FROM seen_deals WHERE deal_key = ? OR deal_key LIKE ?",
+            (deal_key, deal_key.replace("%", "") + "|%"),
+        ).fetchone()
+        row = row if row is not None and row[0] is not None else None
+        stale = False
+        if row is not None and row[1]:
+            try:
+                age = datetime.now(timezone.utc) - datetime.fromisoformat(row[1])
+                stale = age >= timedelta(days=RE_ALERT_AFTER_DAYS) and effective_price <= row[0]
+            except ValueError:
+                pass
+        seen_prices = [row[0]] if row is not None else []
+        if seen_prices and effective_price > (min(seen_prices) - RE_ALERT_DROP) and not stale:
+            continue
+
+        check = check_deal(conn, trip_key, airport_code, start_date, end_date)
+        check_text = deal_check_lines(check, ceiling, exceptional)
+        checked_prices = [p for p in ((check or {}).get("price"), ((check or {}).get("cheapest") or {}).get("price"))
+                          if isinstance(p, (int, float))]
+        best_checked = min(checked_prices) if checked_prices else None
+        if best_checked is not None and best_checked > ceiling + RE_ALERT_DROP and not exceptional:
+            # The real trip costs well over the ceiling: no push. Remembered at the search
+            # price, so it's checked again only after a $25 drop.
+            print(f"  Alert skipped: {city} checked at ${best_checked}, over the ${ceiling} ceiling "
+                  f"(search showed ${effective_price}).")
+            remember_price(conn, deal_key, effective_price)
+            continue
+        rose = best_checked is not None and best_checked > ceiling and not exceptional
+
+        flights_url = dest.get("link") or (
+            "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD"
+        )
+
+        code_label = f" ({airport_code})" if airport_code else ""
+        stop_label = "Nonstop" if stops == 0 else (f"{stops} stop" if stops else "1 stop or less")
+        if isinstance(duration_mins, int):
+            stop_label += f", {fmt_gap(duration_mins)} flight out"
+        drop_note = ""
+        if row:
+            if effective_price > row[0] - RE_ALERT_DROP:
+                drop_note = f" (back at ${row[0]} or less)"
+            else:
+                drop_note = f" (down from ${row[0]})"
+        tag = f"[{discount}% OFF] " if exceptional else ""
+        usual = dest.get("_usual")
+        usual_line = f"Google's usual price: ${usual} ({discount}% below)\n" if usual and discount else ""
+        if exceptional:
+            usual_line += f"Over your ${ceiling} ceiling, but an exceptional bargain\n"
+        if bag_fee:
+            bag_label = f" w/ carry-on (${base_price} + ${bag_fee} est. bag fee)"
+        else:
+            bag_label = " w/ carry-on" if bags_included else ""
+
+        route_label = departure_airport(dest, DEPARTURE_AIRPORTS.split(",")) or origin_label
+        price_label = f"${total_price}"
+        total_line = f"Total: ${effective_price}{bag_label}"
+        checked_price = best_checked
+        if checked_price is not None:
+            # The check priced this exact trip with a carry-on, so it leads; the search price
+            # (often with an estimated bag fee) is shown for comparison.
+            verdict = "under" if checked_price <= ceiling else "over"
+            price_label = f"${checked_price}"
+            total_line = (
+                f"Checked: ${checked_price} with a carry-on ({verdict} your ${ceiling} ceiling); "
+                f"search showed ${effective_price}{bag_label}"
+            )
+        headline_price = checked_price if checked_price is not None else total_price
+        family_line = (
+            f"Family of {FAMILY_SIZE}: ~${headline_price * FAMILY_SIZE} "
+            f"(if {FAMILY_SIZE} seats are available at this fare)"
+        )
+
+        if check and check.get("out", {}).get("from"):
+            route_label = check["out"]["from"]
+        rose_note = f" (up from ${effective_price})" if rose else ""
+        title = (
+            f"{tag}{price_label} RT/person: {route_label} -> "
+            f"{city}{code_label}{drop_note}{rose_note}"
+        )
+        body = (
+            f"{city}, {country}\n"
+            f"{total_line}\n"
+            f"{usual_line}"
+            f"{family_line}\n"
+            f"Dates: {start_date} to {end_date}\n"
+            f"Carrier: {airline} ({stop_label})\n"
+            f"{('Flight out ' + slow + chr(10)) if (slow := slow_note(city, country, duration_mins)) else ''}"
+            f"{check_text}"
+            f"Tap to view flights"
+        )
+
+        try:
+            send_push(title, body, flights_url)
+        except Exception as exc:
+            # Not saved as seen, so it is retried on the next run.
+            record_error(f"Push failed for {city}: {exc}")
+            continue
+        print(f"Alert sent: {title}")
+        log_alert(conn, title, city, checked_price if checked_price is not None else total_price, flights_url)
+
+        conn.execute(
+            """
+            INSERT INTO seen_deals (deal_key, lowest_price, last_alerted)
+            VALUES (?, ?, ?)
+            ON CONFLICT(deal_key) DO UPDATE SET
+                lowest_price = excluded.lowest_price,
+                last_alerted = excluded.last_alerted
+            """,
+            (deal_key, effective_price, datetime.now(timezone.utc).isoformat()),
+        )
+        conn.commit()
+
+
+AREA_IDS = {  # Google's IDs for regions, used as Explore's arrival_area_id (Hawaii is /m/03gh4)
+    "caribbean": "/m/0261m",
+    "mexico": "/m/0b90_r",
+    "alaska": "/m/0hjy",
+    "central-america": "/m/01tzh",
 }
-function niceStep(raw) {
-  const p = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1))));
-  for (const k of [1, 2, 2.5, 5, 10]) if (raw <= k * p) return k * p;
-  return 10 * p;
-}
-function dailyCheapest(rows) {
-  const byDay = new Map();
-  for (const r of rows) {
-    const cur = byDay.get(r.day);
-    if (!cur || r.total < cur.v) byDay.set(r.day, { d: r.day, v: r.total, note: r.city, ceil: r.ceil, est: isEstimate(r) });
-  }
-  return [...byDay.values()].sort((a, b) => a.d.localeCompare(b.d));
-}
-function dataTable(details, headers, rows) {
-  details.querySelectorAll("table").forEach(t => t.remove());
-  const t = el("table"), h = el("tr");
-  headers.forEach(x => h.append(el("th", { scope: "col", text: x })));
-  t.append(el("thead", {}, h));
-  const b = el("tbody");
-  rows.forEach(r => { const tr = el("tr"); r.forEach(c => tr.append(el("td", { text: c }))); b.append(tr); });
-  t.append(b);
-  details.append(t);
-}
+AREA_SEARCHES = set(AREA_IDS) | {"everywhere"}
 
-// ---------- page ----------
-// Travelers: 1-9 (Google Flights and most airlines book at most 9 people at once).
-// Starts at 4 and remembers this browser's choice.
-const travelersSel = document.getElementById("travelers");
-function initTravelers(fallback) {
-  let saved = null;
-  try { saved = localStorage.getItem("travelers"); } catch (e) {}
-  const n = Number(saved || fallback || 4);
-  travelersSel.value = String(n >= 1 && n <= 9 ? Math.round(n) : 4);
-}
-const ALERT_ROWS = 8;
-function renderAlerts(status, showAll = false) {
-  const box = document.getElementById("alerts");
-  box.replaceChildren();
-  const list = status?.recent_alerts || [];
-  if (!list.length) { box.append(el("div", { class: "empty", text: "No alerts yet." })); return; }
-  const ul = el("ul", { class: "alerts" });
-  for (const a of showAll ? list : list.slice(0, ALERT_ROWS)) {
-    const text = a.title.replace(/\s*\[[^\]]*\]\s*/g, " ").trim();
-    ul.append(el("li", {},
-      el("div", { class: "small", text: utahTime(a.sent_at) }),
-      a.url ? el("a", { href: a.url, target: "_blank", rel: "noopener noreferrer", text }) : el("span", { text })));
-  }
-  box.append(ul);
-  if (!showAll && list.length > ALERT_ROWS) {
-    const btn = el("button", { type: "button", text: `Show all ${list.length}` });
-    btn.addEventListener("click", () => renderAlerts(status, true));
-    box.append(el("div", { class: "more" }, btn));
-  }
-}
-function render({ status, rows: allRows }) {
-  // The hub scan (LAX/SEA/SFO/PHX -> Hawaii) was removed on Dec 5, 2026; its old rows are hidden.
-  // One-month searches (source "month-N") are kept for seasonal baselines, not shown as the latest fare.
-  const rows = allRows.filter(r => r.scan !== "hub" && !String(r.source || "").startsWith("month-"));
-  USUAL = computeUsual(rows);
-  renderAlerts(status);
-  FASTEST_OUT = {};
-  for (const r of rows) {
-    const m = Number(r.flight_duration_min);
-    if (m > 0 && !(FASTEST_OUT[r.key] <= m)) FASTEST_OUT[r.key] = m;
-  }
-  if (!travelersSel.dataset.ready) { initTravelers(status?.family_size); travelersSel.dataset.ready = "1"; }
-  const family = Number(travelersSel.value) || 4;
-  document.getElementById("sort-total").textContent = `Total for ${family}`;
-  const newest = rows.reduce((a, r) => (r.observed_at > a ? r.observed_at : a), "");
-  document.getElementById("updated").textContent = status
-    ? `Last run ${utahTime(status.last_run)} (Utah time)`
-    : newest ? `Prices as of ${utahTime(newest)} (Utah time)` : "No data yet";
 
-  renderHealth(status);
+def run_area_test(areas: list[str], month: int = 0):
+    """Manual test (1 SerpAPI credit per search): what Explore returns from SLC/PVU for a
+    region or for "everywhere", optionally for one month only. No alerts."""
+    for area in areas:
+        name = area.lower()
+        kwargs = {"bags": SEARCH_BAGS}
+        if month:
+            kwargs["month"] = month
+        if name == "everywhere":
+            area_id = "no area"
+        else:
+            area_id = AREA_IDS.get(name, area)
+            kwargs["arrival_area_id"] = area_id
+        label = f"{area} ({area_id}{f', month {month}' if month else ''})"
+        try:
+            dests = fetch_explore_deals(TRIP_DURATIONS[0], **kwargs)
+        except Exception as exc:
+            print(f"{label}: failed - {redact(str(exc))[:150]}")
+            continue
+        priced = sorted((d for d in dests if isinstance(d.get("flight_price"), (int, float))),
+                        key=lambda d: d["flight_price"])
+        countries = collections.Counter(d.get("country") or "?" for d in dests)
+        watched = sum(1 for d in priced if is_watched(d.get("name") or "", d.get("country") or ""))
+        print(f"{label}: {len(dests)} destinations, {len(priced)} with a price ({watched} watched); "
+              + ", ".join(f"{c} {n}" for c, n in countries.most_common()))
+        for d in priced[:40]:
+            watched = "" if is_watched(d.get("name") or "", d.get("country") or "") else "  [not watched]"
+            print(f"  {d.get('name')}, {d.get('country')}: ${d['flight_price']} {d.get('airline') or '?'}"
+                  f", {d.get('number_of_stops')} stop(s), {fmt_gap(d.get('flight_duration') or 0)} out, "
+                  f"{d.get('start_date')} to {d.get('end_date')}; ceiling ${get_threshold(d.get('name') or '', d.get('country') or '')}"
+                  + watched)
 
-  const direct = latestPerDestination(rows, "direct");
-  const regions = [...new Set(direct.map(r => regionOf(r, status)))].sort((a, b) => REGION_ORDER.indexOf(a) - REGION_ORDER.indexOf(b));
-  const sel = document.getElementById("region");
-  const keep = sel.value;
-  sel.replaceChildren(el("option", { value: "", text: "All regions" }), ...regions.map(r => el("option", { value: r, text: r })));
-  sel.value = regions.includes(keep) ? keep : "";
-  const keySel = document.getElementById("sort-key"), dirBtn = document.getElementById("sort-dir");
-  const sort = directSort;
-  sort.onChange = key => {
-    // Clicking the current column reverses it; a new column starts low to high (A to Z, soonest first).
-    sort.dir = sort.key === key ? -sort.dir : 1;
-    sort.key = key;
-    drawDirect();
-  };
-  sort.onShowAll = () => { sort.showAll = true; drawDirect(); };
-  sort.onFavorite = () => drawDirect();
-  keySel.onchange = () => { sort.key = keySel.value; sort.dir = 1; drawDirect(); };
-  dirBtn.onclick = () => { sort.dir = -sort.dir; drawDirect(); };
-  const drawDirect = () => {
-    const pick = sel.value;
-    const list = pick ? direct.filter(r => regionOf(r, status) === pick)
-                      : direct.filter(r => regionOf(r, status) !== NOT_WATCHED);
-    keySel.value = sort.key;
-    const words = { dest: ["A to Z", "Z to A"], trip: ["Soonest first", "Latest first"],
-                    status: ["Closest first", "Farthest first"], discount: ["Biggest first", "Smallest first"] }[sort.key] || ["Low to high", "High to low"];
-    dirBtn.textContent = sort.dir > 0 ? `↑ ${words[0]}` : `↓ ${words[1]}`;
-    renderTable("direct", list, family, status, pick || sort.showAll ? 0 : DIRECT_ROWS, sort);
-  };
-  sel.onchange = drawDirect;
-  drawDirect();
-  travelersSel.onchange = () => {
-    try { localStorage.setItem("travelers", travelersSel.value); } catch (e) {}
-    render({ status, rows: allRows });
-  };
 
-  // Small multiples: one panel per region.
-  const multi = document.getElementById("multiples");
-  multi.replaceChildren();
-  const byRegion = new Map();
-  for (const r of rows) {
-    const g = regionOf(r, status);
-    if (!byRegion.has(g)) byRegion.set(g, []);
-    byRegion.get(g).push(r);
-  }
-  const tableRows = [];
-  for (const g of [...byRegion.keys()].filter(g => g !== NOT_WATCHED).sort((a, b) => REGION_ORDER.indexOf(a) - REGION_ORDER.indexOf(b))) {
-    const pts = dailyCheapest(byRegion.get(g));
-    const ceiling = status?.ceilings?.[g] ?? pts[pts.length - 1].ceil;
-    const days = pts.length;
-    const panel = el("div", { class: "card panel" },
-      el("h3", { text: g }),
-      el("div", { class: "small", text: `Ceiling ${money(ceiling)} · ${days} day${days === 1 ? "" : "s"} of data` }));
-    const c = el("div");
-    panel.append(c);
-    multi.append(panel);
-    lineChart(c, pts, ceiling, { label: `${g}: cheapest fare per day` });
-    for (const p of pts) tableRows.push([g, p.d, money(p.v) + (p.est ? "*" : ""), p.note, money(ceiling)]);
-  }
-  dataTable(document.getElementById("region-table"), ["Region", "Day", "Cheapest", "Destination", "Ceiling"], tableRows);
+def run_bags_test():
+    """Spend 2 SerpAPI credits to see what the `bags` option does to Explore prices.
 
-  // Destination picker.
-  const destSel = document.getElementById("dest");
-  const keys = [...new Set(rows.map(r => r.key))];
-  const labelOf = k => { const [, city, country] = k.split("|"); return `${city}${country !== "United States" ? `, ${country}` : ""}`; };
-  keys.sort((a, b) => labelOf(a).localeCompare(labelOf(b)));
-  const keepDest = destSel.value;
-  destSel.replaceChildren(...keys.map(k => el("option", { value: k, text: labelOf(k) })));
-  const cheapestNow = direct[0]?.key;
-  destSel.value = keys.includes(keepDest) ? keepDest : (cheapestNow || keys[0] || "");
-  const drawDest = () => {
-    const k = destSel.value;
-    const mine = rows.filter(r => r.key === k);
-    const pts = dailyCheapest(mine).map(p => ({ ...p, note: null }));
-    const ceiling = mine.length ? mine[mine.length - 1].ceil : 0;
-    const box = document.getElementById("dest-chart");
-    document.getElementById("dest-sub").textContent = mine.length
-      ? `Cheapest fare seen each day · ceiling ${money(ceiling)} · ${regionOf(mine[0], status)}` : "";
-    lineChart(box, pts, ceiling, { width: 720, height: 240, label: `${labelOf(k)}: cheapest fare per day` });
-    dataTable(document.getElementById("dest-table"), ["Day", "Cheapest", "Ceiling"], pts.map(p => [p.d, money(p.v) + (p.est ? "*" : ""), money(ceiling)]));
-  };
-  destSel.onchange = drawDest;
-  if (keys.length) drawDest();
-}
+    Prints the cheapest fare per destination without and with one carry-on bag.
+    If prices rise by about the fees in CARRY_ON_FEES_RT, `bags=1` can replace
+    the fee table. If the cheapest airline changes, it also shows carry-on-friendly
+    fares that the normal search hides behind a cheaper budget fare.
 
-// ---------- theme toggle (remembered per browser) ----------
-(function theme() {
-  const root = document.documentElement;
-  try { const saved = localStorage.getItem("theme"); if (saved) root.dataset.theme = saved; } catch (e) {}
-  document.getElementById("theme").addEventListener("click", () => {
-    const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-    root.dataset.theme = dark ? "light" : "dark";
-    try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
-  });
-})();
+    If the carry-on search works while the scan is using fee estimates (see
+    fetch_general), the pause ends, so the next scan prices carry-ons directly.
+    """
+    dur = TRIP_DURATIONS[0]
+    plain = safe_fetch("no bags", dur)
+    with_bag = safe_fetch("1 carry-on bag", dur, bags=1)
+    if with_bag and not DRY_RUN and os.path.exists(DB_PATH):
+        conn = init_db()
+        paused = carry_on_paused_until(conn)
+        if paused:
+            conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (CARRY_ON_PAUSE_KEY,))
+            conn.commit()
+            print(f"Carry-on pricing works again: the fee-estimate pause (until {paused}) is over, "
+                  "so the next scan prices carry-ons directly.")
+        conn.close()
 
-let data = null;
-const directSort = { key: "status", dir: 1, showAll: false };
-load().then(d => {
-  data = d;
-  if (!d.rows.length && !d.status) {
-    const p = document.getElementById("problem");
-    p.hidden = false;
-    p.textContent = "No price history found yet. It appears after the watcher's first run.";
-  }
-  render(d);
-}).catch(err => {
-  const p = document.getElementById("problem");
-  p.hidden = false;
-  p.textContent = `Couldn't load the data: ${err.message}`;
-});
-</script>
-</body>
-</html>
+    def cheapest_by_city(batch):
+        best = {}
+        for d in batch:
+            price, city = d.get("flight_price"), d.get("name")
+            if price and city and (city not in best or price < best[city]["flight_price"]):
+                best[city] = d
+        return best
+
+    a, b = cheapest_by_city(plain), cheapest_by_city(with_bag)
+    both = sorted(set(a) & set(b))
+    print(
+        f"Bags test: {len(a)} destinations without bags, {len(b)} with 1 carry-on, "
+        f"{len(both)} in both. (Dates can differ between the two searches.)"
+    )
+    changed = 0
+    deltas: dict[str, list[int]] = {}
+    for city in both:
+        x, y = a[city], b[city]
+        delta = y["flight_price"] - x["flight_price"]
+        if x.get("airline") == y.get("airline"):
+            deltas.setdefault(x.get("airline", "?"), []).append(delta)
+        else:
+            changed += 1
+        dates = "" if x.get("start_date") == y.get("start_date") else f" [dates {x.get('start_date')} vs {y.get('start_date')}]"
+        print(
+            f"  {city}: {x.get('airline')} ${x['flight_price']} -> "
+            f"{y.get('airline')} ${y['flight_price']} ({delta:+d}){dates}"
+        )
+    print(f"Cheapest airline changed for {changed} of {len(both)} destinations.")
+    for airline, vals in sorted(deltas.items()):
+        vals.sort()
+        print(f"  Same airline, price change with 1 carry-on: {airline}: median {vals[len(vals) // 2]:+d} (n={len(vals)})")
+    report_errors()
+
+
+def fetch_deals(departure_id: str | None = None, week: bool = False, one_stop: bool = False,
+                max_hours: int | None = None) -> dict:
+    """One SerpAPI Google Flights Deals search (uses 1 credit). Raises on errors.
+
+    With no departure_id: SLC/PVU, one-week trips, up to 1 stop. With one: only the
+    filters asked for (week = one-week trips, one_stop = up to 1 stop).
+    """
+    params = {"engine": "google_flights_deals", "departure_id": departure_id or DEPARTURE_AIRPORTS}
+    if not departure_id:
+        week = one_stop = True
+    if week:
+        params["travel_duration"] = 1  # Deals numbers these differently from Explore: 1 = one week
+    if one_stop:
+        params["stops"] = MAX_STOPS
+    if max_hours:
+        params["max_duration"] = max_hours * 60
+    query = urlencode({
+        **params,
+        "adults": ADULTS,
+        "currency": "USD",
+        "gl": "us",
+        "hl": "en",
+        "api_key": SERPAPI_KEY,
+    })
+    with urlopen(Request(f"https://serpapi.com/search?{query}"), timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if "error" in data:
+        raise RuntimeError(data["error"])
+    return data
+
+
+def describe_option(option: dict) -> str:
+    """One Google Flights itinerary on a line: price, legs with airports and times, layovers."""
+    legs = option.get("flights") or []
+    parts = []
+    for leg in legs:
+        dep, arr = leg.get("departure_airport") or {}, leg.get("arrival_airport") or {}
+        parts.append(
+            f"{dep.get('id', '?')} {str(dep.get('time', ''))[11:]} -> {arr.get('id', '?')} "
+            f"{str(arr.get('time', ''))[11:]} ({leg.get('airline', '?')} {leg.get('flight_number', '')})".rstrip()
+        )
+    layovers = ", ".join(
+        f"{fmt_gap(l['duration'])} in {l.get('id', '?')}{' overnight' if l.get('overnight') else ''}"
+        for l in option.get("layovers") or [] if isinstance(l.get("duration"), int)
+    )
+    total = option.get("total_duration")
+    first_day = str(((legs[0] if legs else {}).get("departure_airport") or {}).get("time", ""))[:10]
+    return (
+        f"${option.get('price', '?')} {first_day}: " + " | ".join(parts)
+        + (f" | layover {layovers}" if layovers else " | nonstop")
+        + (f" | total {fmt_gap(total)}" if isinstance(total, int) else "")
+        + (f" | {'; '.join(option['extensions'])}" if option.get("extensions") else "")
+    )
+
+
+def run_deal_check(airport: str, start_date: str, end_date: str):
+    """Manual test (up to 3 SerpAPI credits): look up one fare in full. Sends no alerts, saves nothing.
+
+    1. The round trip SLC/PVU -> AIRPORT on these dates with a carry-on: outbound
+       options, departure airport, times, layovers, Google's typical price range.
+    2. The return flights for the cheapest outbound option.
+    3. Booking options for that pair, including baggage prices.
+    """
+    base = {
+        "departure_id": DEPARTURE_AIRPORTS,
+        "arrival_id": airport,
+        "outbound_date": start_date,
+        "return_date": end_date,
+        "type": 1,
+        "stops": MAX_STOPS,
+        "bags": SEARCH_BAGS,
+    }
+    try:
+        data = fetch_flights(base)
+        insights = data.get("price_insights") or {}
+        if insights:
+            low, high = (insights.get("typical_price_range") or [None, None])[:2]
+            print(
+                f"Price insights: lowest ${insights.get('lowest_price')}, level "
+                f"'{insights.get('price_level')}', typical ${low}-${high}, "
+                f"{len(insights.get('price_history') or [])} days of history"
+            )
+        else:
+            print("Price insights: none in this response")
+        outbound = sorted(flight_options(data), key=lambda o: o.get("price") or 10**9)
+        print(f"Outbound options with a carry-on ({len(outbound)}), cheapest first:")
+        for option in outbound[:6]:
+            print("  " + describe_option(option))
+        pick = next((o for o in outbound if o.get("departure_token")), None)
+        if pick is None:
+            print("No departure_token on the outbound options; can't look up returns.")
+            return
+        returns_data = fetch_flights({**base, "departure_token": pick["departure_token"]})
+        returns = sorted(flight_options(returns_data), key=lambda o: o.get("price") or 10**9)
+        print(f"Return options for the cheapest outbound ({len(returns)}), cheapest first:")
+        for option in returns[:6]:
+            print("  " + describe_option(option))
+        ret = next((o for o in returns if o.get("booking_token")), None)
+        if ret is None:
+            print("No booking_token on the return options; skipping booking options.")
+            return
+        booking = fetch_flights({**base, "booking_token": ret["booking_token"]})
+        top_bags = booking.get("baggage_prices")
+        if top_bags:
+            print(f"Baggage (whole trip): {top_bags}")
+        options = booking.get("booking_options") or []
+        print(f"Booking options ({len(options)}):")
+        for opt in options[:8]:
+            together = opt.get("together") or {}
+            print(
+                f"  {together.get('book_with', '?')}: ${together.get('price', '?')} "
+                f"{together.get('option_title', '')} | bags: {together.get('baggage_prices') or 'not listed'}"
+                f"{' | separate tickets' if opt.get('separate_tickets') else ''}"
+            )
+    except Exception as exc:
+        record_error(f"Deal check failed: {exc}")
+    finally:
+        report_errors()
+
+
+PRICE_RESEARCH_PATH = os.path.join(HISTORY_DIR, "price-research.csv")
+PRICE_RESEARCH_MAX_AIRPORTS = 15
+PRICE_RESEARCH_COLUMNS = [
+    "checked_at", "departure", "airport", "start_date", "end_date", "cheapest", "cheapest_from",
+    "cheapest_airline", "cheapest_stops", "lowest_price", "price_level", "typical_low", "typical_high",
+    "history_days", "history_min", "history_median", "history_max",
+]
+
+
+def price_research_row(departure: str, airport: str, start_date: str, end_date: str, data: dict) -> dict:
+    """One line of price research: the cheapest fare found and Google's price insights."""
+    options = sorted((o for o in flight_options(data) if isinstance(o.get("price"), int)),
+                     key=lambda o: o["price"])
+    cheapest = options[0] if options else {}
+    airlines = sorted({leg.get("airline", "?") for leg in cheapest.get("flights") or []})
+    insights = data.get("price_insights") or {}
+    low, high = (list(insights.get("typical_price_range") or []) + [None, None])[:2]
+    prices = sorted(p[1] for p in insights.get("price_history") or []
+                    if isinstance(p, (list, tuple)) and len(p) > 1 and isinstance(p[1], (int, float)))
+    return {
+        "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "departure": departure,
+        "airport": airport,
+        "start_date": start_date,
+        "end_date": end_date,
+        "cheapest": cheapest.get("price", ""),
+        "cheapest_from": (((cheapest.get("flights") or [{}])[0].get("departure_airport") or {}).get("id", "")
+                          if cheapest else ""),
+        "cheapest_airline": " and ".join(airlines),
+        "cheapest_stops": max(len(cheapest.get("flights") or []) - 1, 0) if cheapest else "",
+        "lowest_price": insights.get("lowest_price", ""),
+        "price_level": insights.get("price_level", ""),
+        "typical_low": low if low is not None else "",
+        "typical_high": high if high is not None else "",
+        "history_days": len(prices),
+        "history_min": prices[0] if prices else "",
+        "history_median": prices[len(prices) // 2] if prices else "",
+        "history_max": prices[-1] if prices else "",
+    }
+
+
+def run_price_research(airports: list[str], start_date: str, end_date: str, departure: str = "SLC"):
+    """Manual research (1 SerpAPI credit per airport): Google's typical price range for each route.
+
+    Searches a round trip from DEPARTURE (SLC by default; "SLC,PVU" includes Provo's budget
+    flights, though Google may then leave out its price insights) on these dates, up to 1 stop, with no
+    bags, so the prices are comparable with Google Flights and fare sites (add the carry-on fee
+    yourself for budget airlines). Prints each result and adds it to
+    history/price-research.csv, which the workflow saves. Sends no alerts; deals.db is untouched.
+    """
+    rows = []
+    for airport in airports:
+        try:
+            data = fetch_flights({
+                "departure_id": departure,
+                "arrival_id": airport,
+                "outbound_date": start_date,
+                "return_date": end_date,
+                "type": 1,
+                "stops": MAX_STOPS,
+            })
+        except Exception as exc:
+            record_error(f"Price research for {airport} failed: {exc}")
+            continue
+        row = price_research_row(departure, airport, start_date, end_date, data)
+        rows.append(row)
+        if row["typical_low"] != "":
+            insight = (f"Google typical ${row['typical_low']}-${row['typical_high']}, "
+                       f"level '{row['price_level']}'")
+            if row["history_days"]:
+                insight += (f", last {row['history_days']} days ${row['history_min']}-"
+                            f"${row['history_max']} (median ${row['history_median']})")
+        else:
+            insight = "no price insights in this response"
+        cheapest = (f"${row['cheapest']} {row['cheapest_airline']} from {row['cheapest_from'] or '?'}"
+                    f" ({'nonstop' if row['cheapest_stops'] == 0 else '1 stop'})"
+                    if row["cheapest"] != "" else "no fares")
+        print(f"{departure}-{airport} {start_date} to {end_date}: cheapest {cheapest}; {insight}")
+    if rows and not DRY_RUN:
+        try:
+            os.makedirs(HISTORY_DIR, exist_ok=True)
+            new_file = not os.path.exists(PRICE_RESEARCH_PATH)
+            with open(PRICE_RESEARCH_PATH, "a", newline="", encoding="utf-8") as fh:
+                writer = csv.DictWriter(fh, fieldnames=PRICE_RESEARCH_COLUMNS)
+                if new_file:
+                    writer.writeheader()
+                writer.writerows(rows)
+            print(f"Saved {len(rows)} line(s) to {PRICE_RESEARCH_PATH}.")
+        except Exception as exc:
+            print(f"Price research not saved: {redact(str(exc))}")
+    report_errors()
+
+
+STATUS_PATH = "status.json"
+
+
+def recent_deal_checks(conn: sqlite3.Connection, limit: int = 30) -> dict:
+    """The latest deal checks by deal key ("SLC/PVU|City|start|end"), for the dashboard."""
+    out = {}
+    for key, data in conn.execute(
+        "SELECT deal_key, data FROM deal_checks ORDER BY checked_at DESC LIMIT ?", (limit,)
+    ):
+        try:
+            out[key] = json.loads(data)
+        except ValueError:
+            continue
+    return out
+
+
+BOOKKEEPING_KEEP_DAYS = 45
+BOOKKEEPING_PREFIXES = ("deals-scan|", "area-scan|", "mexico-scan|", "month-scan|", "hub-scan|", "hub-credits|",
+                        "hubcheck|", "error|", "quota-empty|", "quota-warning|", "deal-credits|",
+                        "rss-fail|", "rss|")
+
+
+def prune_bookkeeping(conn: sqlite3.Connection) -> int:
+    """Delete the watcher's own day-to-day notes ("Deals ran today", error and quota pushes
+    sent, deal-check credits of past periods, feed posts already seen) older than
+    BOOKKEEPING_KEEP_DAYS. Alerts (the prices remembered per destination) are kept."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=BOOKKEEPING_KEEP_DAYS)).isoformat()
+    removed = 0
+    for prefix in BOOKKEEPING_PREFIXES:
+        removed += conn.execute(
+            "DELETE FROM seen_deals WHERE substr(deal_key, 1, ?) = ? AND last_alerted < ?",
+            (len(prefix), prefix, cutoff),
+        ).rowcount
+    conn.commit()
+    return removed
+
+
+def search_schedule() -> dict:
+    """When each search runs, for the dashboard's search schedule (the run times themselves are
+    set in cron-job.org). Days are weekday names; "once" searches run on the first run of the day."""
+    sched = {
+        "general": {"days": "daily"},
+        "SLC-Hawaii": {"days": "daily"},
+        "Month": {"days": MONTH_SCAN_DAYS, "daily_from": MONTH_SCAN_DAILY_FROM, "evenings": True},
+        "Deals": {"days": DEALS_SCAN_DAYS, "once": True, "trial": True},
+    }
+    for name, cfg in AREA_SCANS.items():
+        sched[name] = {"days": cfg["days"], "from": AREA_SCANS_FROM, "once": True}
+    return {k: {**v, "days": sorted(scan_days(v["days"]), key=WEEKDAYS.index)} for k, v in sched.items()
+            if scan_days(v["days"])}
+
+
+def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
+    """Save what happened this run for the dashboard. Public, so never anything secret:
+    the only free text is the error list, and each error goes through redact() again."""
+    files = sorted(glob.glob(os.path.join(HISTORY_DIR, "prices-*.csv")))
+    regions: dict[str, str] = {}
+    for path in files:
+        try:
+            with open(path, newline="", encoding="utf-8") as fh:
+                for row in csv.DictReader(fh):
+                    if row["scan"] == "hub":
+                        continue  # the hub scan (LAX/SEA/SFO/PHX -> Hawaii) was removed on Dec 5, 2026
+                    key = f"{row['scan']}|{row['city']}|{row['country']}"
+                    if key not in regions:
+                        regions[key] = (get_region(row["city"], row["country"])
+                                        if is_watched(row["city"], row["country"]) else "Not watched")
+        except Exception as exc:
+            print(f"Status: could not read {path}: {redact(str(exc))}")
+    status = {
+        "schema": 1,
+        "last_run": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "credits_left": CREDITS_LEFT,
+        "plan": {"searches_per_month": PLAN.get("per_month"), "renews": PLAN.get("renews")},
+        "out_of_credits": out_of_credits_now,
+        "searches": STATUS["searches"],
+        "feeds": STATUS["feeds"],
+        "errors": [redact(e) for e in ERRORS[:20]],
+        "carry_on_estimated_until": carry_on_paused_until(conn),
+        "deal_checks_used": deal_credits_used(conn),
+        "deal_check_budget": DEAL_CHECK_BUDGET,
+        "deal_check_max_layover_min": DEAL_CHECK_MAX_LAYOVER_MIN,
+        "pvu_airlines": PVU_AIRLINES,
+        "schedule": search_schedule(),
+        "recent_alerts": recent_alerts(conn),
+        "exceptional_discount_pct": EXCEPTIONAL_DISCOUNT_PCT,
+        "deal_checks": recent_deal_checks(conn),
+        "family_size": FAMILY_SIZE,
+        "ceilings": region_ceilings(),
+        "history_files": [p.replace(os.sep, "/") for p in files],
+        "regions": regions,
+    }
+    try:
+        with open(STATUS_PATH, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(status, indent=1, ensure_ascii=False) + "\n")
+    except Exception as exc:
+        print(f"Status not saved: {redact(str(exc))}")
+
+
+def run(fixture: dict | None = None, save_fixture: str | None = None):
+    global ALLOW_LOOKUPS, STATUS
+    STATUS = {"searches": {}, "feeds": {}}
+    FASTEST_OUT.clear()
+    if fixture is not None:
+        ALLOW_LOOKUPS = False  # offline run: no live deal checks
+    conn = init_db(dry_run=DRY_RUN)
+    recorded: dict[str, dict] = {}
+
+    if fixture is None:
+        guarded("SerpAPI quota check", check_quota, conn)
+    skip_searches = fixture is None and out_of_credits(conn)
+
+    for dur in ([] if skip_searches else TRIP_DURATIONS):
+        if fixture is not None:
+            entry = fixture.get(str(dur), {})
+            general_batch = entry.get("general", [])
+            hawaii_batch = entry.get("hawaii", [])
+            area_batches = entry.get("areas") or ({"Mexico": entry["mexico"]} if entry.get("mexico") else {})
+            month_batch = entry.get("month", [])
+            bags_included = bool(entry.get("bags", 0))  # older fixtures have base fares
+            general_bags = bool(entry.get("general_bags", bags_included))
+        else:
+            # Each call is independent: one failure doesn't stop the others.
+            bags_included = bool(SEARCH_BAGS)
+            general_batch, general_bags = fetch_general(conn, dur)
+            hawaii_batch = safe_fetch(
+                "SLC-Hawaii", dur, departure_id="SLC", arrival_area_id="/m/03gh4", bags=SEARCH_BAGS, conn=conn
+            )
+            for d in hawaii_batch:
+                d["_departure"] = "SLC"  # this search only leaves from SLC
+            month_batch = []
+            if month_scan_due(conn):
+                month = month_to_scan()
+                month_batch = safe_fetch("Month", dur, bags=SEARCH_BAGS, month=month, conn=conn)
+                for d in month_batch:
+                    d["_source"] = f"month-{month}"
+                if STATUS["searches"].get("Month", {}).get("status") == "ok":
+                    STATUS["searches"]["Month"]["month"] = month
+                    if not DRY_RUN:
+                        remember_price(conn, month_scan_key(), 0)
+            elif MONTH_SCAN_DAYS:
+                STATUS["searches"]["Month"] = {"status": month_scan_state(conn)}
+            area_batches = run_area_scans(conn, dur)
+        deals_batch: list[dict] = []
+        if fixture is not None:
+            deals_batch = entry.get("deals", [])
+        elif deals_scan_due(conn):
+            deals_batch = fetch_deal_destinations(conn)
+        elif scan_day_today(DEALS_SCAN_DAYS):
+            print("Deals search skipped: already ran today.")
+            STATUS["searches"]["Deals"] = {"status": "skipped"}
+        elif DEALS_SCAN_DAYS:
+            STATUS["searches"]["Deals"] = {"status": "off-day"}
+        recorded[str(dur)] = {
+            "deals": list(deals_batch),
+            "general": general_batch,
+            "hawaii": hawaii_batch,
+            "areas": area_batches,
+            "month": month_batch,
+            "bags": SEARCH_BAGS if fixture is None else int(bags_included),
+            "general_bags": int(general_bags),
+        }
+        area_batch: list[dict] = []
+        seen = {d.get("name") for d in general_batch}
+        for name, batch in area_batches.items():
+            # Only what the everywhere search (or an earlier region search) didn't already return.
+            new = [d for d in batch if d.get("name") not in seen]
+            seen |= {d.get("name") for d in new}
+            print(f"{name}: {len(new)} destinations not in the everywhere search.")
+            area_batch += new
+        if deals_batch:
+            covered = {d.get("name") for d in general_batch + hawaii_batch + area_batch} | {
+                (d.get("destination_airport") or {}).get("code") for d in general_batch + hawaii_batch + area_batch}
+            covered.discard(None)
+            covered.discard("")
+            with_usual = sum(1 for d in deals_batch if d.get("_usual"))
+            new = [d for d in deals_batch
+                   if d.get("name") not in covered and (d.get("destination_airport") or {}).get("code") not in covered]
+            abroad = sorted({d.get("country") for d in new if d.get("country") not in ("", "United States")})
+            print(f"Deals: {len(deals_batch)} results, {with_usual} with Google's usual price; "
+                  f"{len(new)} not in the Explore searches"
+                  + (f" (abroad: {', '.join(abroad)})" if abroad else "") + ".")
+            if "Deals" in STATUS["searches"]:
+                STATUS["searches"]["Deals"].update({"new": len(new), "with_usual": with_usual})
+            deals_batch = new
+        print(
+            f"Explore scan (duration={dur}) returned "
+            f"{len(general_batch)} general + {len(hawaii_batch)} SLC-Hawaii + "
+            f"{len(area_batch)} region-search + {len(month_batch)} one-month destinations, "
+            f"plus {len(deals_batch)} Deals."
+        )
+
+        guarded(
+            "Processing general results",
+            process_destinations, conn, general_batch, "SLC/PVU",
+            bags_included=general_bags,
+        )
+        guarded(
+            "Processing SLC-Hawaii results",
+            process_destinations, conn, hawaii_batch, "SLC/PVU",
+            bags_included=bags_included,
+        )
+        guarded(
+            "Processing one-month results",
+            process_destinations, conn, month_batch, "SLC/PVU",
+            bags_included=bags_included,
+        )
+        guarded(
+            "Processing region-search results",
+            process_destinations, conn, area_batch, "SLC/PVU",
+            bags_included=bags_included,
+        )
+        guarded(
+            "Processing Deals results",
+            process_destinations, conn, deals_batch, "SLC/PVU",
+            bags_included=False,
+        )
+
+    # Check free RSS feeds for SLC/PVU mistake fares (0 API credits)
+    guarded("RSS check", check_rss_feeds, conn)
+
+    if save_fixture and fixture is None:
+        if ERRORS:
+            print("Not saving fixture: this run had errors.")
+        else:
+            with open(save_fixture, "w", encoding="utf-8") as fh:
+                json.dump(recorded, fh)
+            print(f"Saved SerpAPI responses to {save_fixture}")
+
+    report_errors(conn)
+    if not DRY_RUN:
+        removed = prune_bookkeeping(conn)
+        if removed:
+            print(f"Removed {removed} old bookkeeping row(s) from deals.db.")
+    if fixture is None and not DRY_RUN:
+        write_status(conn, skip_searches)
+    conn.close()
+
+
+def main() -> int:
+    global DRY_RUN
+    parser = argparse.ArgumentParser(description="SLC/PVU flight deal watcher")
+    parser.add_argument(
+        "--dry-run", action="store_true",
+        help="print alerts instead of sending them; deals.db is not modified",
+    )
+    parser.add_argument(
+        "--fixture", metavar="FILE",
+        help="read SerpAPI responses from FILE instead of calling the API "
+             "(uses no credits; implies --dry-run)",
+    )
+    parser.add_argument(
+        "--test-push", action="store_true",
+        help="send one test notification and exit (uses no SerpAPI credits)",
+    )
+    parser.add_argument(
+        "--deal-check", nargs=3, metavar=("AIRPORT", "START", "END"),
+        help="look up one fare in full, e.g. --deal-check DFW 2027-01-30 2027-02-08 "
+             "(uses up to 3 SerpAPI credits; sends no alerts)",
+    )
+    parser.add_argument(
+        "--price-research", nargs="+", metavar="ARG",
+        help="Google's typical price range per route: AIRPORTS START END [FROM], e.g. "
+             "--price-research LAS,MCO,OGG 2027-02-09 2027-02-16 (1 SerpAPI credit per airport; "
+             "FROM defaults to SLC)",
+    )
+    parser.add_argument(
+        "--area-test", nargs="*", metavar="AREA",
+        help="what Explore returns from SLC/PVU: caribbean, mexico, alaska, central-america, a /m/ ID, "
+             "or everywhere, optionally month=1-12 "
+             "(default caribbean; 1 SerpAPI credit each)",
+    )
+    parser.add_argument(
+        "--bags-test", action="store_true",
+        help="compare Explore prices with and without 1 carry-on bag (uses 2 SerpAPI credits)",
+    )
+    parser.add_argument(
+        "--save-fixture", metavar="FILE",
+        help="after an error-free live run, save the raw SerpAPI responses to FILE "
+             "for later --fixture runs",
+    )
+    args = parser.parse_args()
+
+    DRY_RUN = args.dry_run or bool(args.fixture)
+    if args.test_push:
+        if not DRY_RUN and not NTFY_TOPIC:
+            sys.exit("NTFY_TOPIC is not set.")
+        server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+        repo = os.environ.get("GITHUB_REPOSITORY", "soBradical/slc-pvu-flight-watcher")
+        try:
+            send_push(
+                "Flight watcher test",
+                "Notifications are working. Real deal alerts will look like this.",
+                f"{server}/{repo}/actions",
+                priority="default",
+                tags="white_check_mark",
+            )
+        except Exception as exc:
+            print(f"Test push FAILED: {redact(str(exc))}")
+            return 1
+        print("Test push sent.")
+        return 0
+    if args.area_test is not None:
+        words = args.area_test or []
+        months = [w for w in words if re.fullmatch(r"month=\d{1,2}", w.lower())]
+        areas = [w for w in words if w not in months] or ["caribbean"]
+        month = int(months[-1].split("=")[1]) if months else 0
+        if (len(areas) > 3 or not 0 <= month <= 12
+                or not all(a.lower() in AREA_SEARCHES or re.fullmatch(r"/[mg]/[0-9a-z_]+", a) for a in areas)):
+            sys.exit("Use --area-test with up to 3 of: " + ", ".join(sorted(AREA_SEARCHES))
+                     + " (or a /m/ ID), and optionally month=1-12.")
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        run_area_test(areas, month)
+        return 0
+    if args.bags_test:
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        run_bags_test()
+        return 1 if ERRORS else 0
+    if args.price_research is not None:
+        words = [w.upper() for w in args.price_research]
+        codes = r"[A-Z]{3}(,[A-Z]{3})*"
+        if not (len(words) in (3, 4)
+                and re.fullmatch(codes, words[0])
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", words[1])
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", words[2])
+                and (len(words) == 3 or re.fullmatch(codes, words[3]))):
+            sys.exit("Use --price-research AIRPORTS START END [FROM], "
+                     "e.g. --price-research LAS,MCO,OGG 2027-02-09 2027-02-16")
+        airports = list(dict.fromkeys(words[0].split(",")))
+        if len(airports) > PRICE_RESEARCH_MAX_AIRPORTS:
+            sys.exit(f"At most {PRICE_RESEARCH_MAX_AIRPORTS} airports per run (1 credit each).")
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        run_price_research(airports, words[1], words[2], words[3] if len(words) == 4 else "SLC")
+        return 1 if ERRORS else 0
+    for flag, value, fn, example in (
+        ("--deal-check", args.deal_check, run_deal_check, "DFW 2027-01-30 2027-02-08"),
+    ):
+        if not value:
+            continue
+        airport, start_date, end_date = value
+        if not (re.fullmatch(r"[A-Z]{3}", airport)
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", start_date)
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", end_date)):
+            sys.exit(f"Use {flag} AIRPORT START END, e.g. {flag} {example}")
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        fn(airport, start_date, end_date)
+        return 1 if ERRORS else 0
+    fixture = None
+    if args.fixture:
+        with open(args.fixture, encoding="utf-8") as fh:
+            fixture = json.load(fh)
+    elif not SERPAPI_KEY:
+        sys.exit("SERPAPI_KEY is not set (or use --fixture FILE to run offline).")
+    if not DRY_RUN and not NTFY_TOPIC:
+        sys.exit("NTFY_TOPIC is not set (or use --dry-run to print alerts instead).")
+
+    run(fixture, args.save_fixture)
+    # Non-zero exit makes the workflow fail visibly (GitHub emails you as well).
+    return 1 if ERRORS else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
