@@ -1364,6 +1364,24 @@ def slow_note(city: str, country: str, minutes) -> str:
             "likely a long layover")
 
 
+def metro_twins(destinations: list[dict]) -> tuple[dict, set]:
+    """Explore lists every city an airport serves, so one fare can show up twice (Washington, D.C.
+    and Baltimore are both PVU-IAD). Same airport, dates and price = one destination, named
+    "First / Second" in the order Explore returned them. Returns (names by id, ids to skip)."""
+    groups: dict = {}
+    for d in destinations:
+        code = (d.get("destination_airport") or {}).get("code")
+        if code and d.get("name") and isinstance(d.get("flight_price"), (int, float)):
+            groups.setdefault((code, d.get("start_date"), d.get("end_date"), d["flight_price"]), []).append(d)
+    shown, skip = {}, set()
+    for group in groups.values():
+        names = list(dict.fromkeys(d["name"] for d in group))
+        if len(names) > 1:
+            shown[id(group[0])] = " / ".join(names)
+            skip.update(id(d) for d in group[1:])
+    return shown, skip
+
+
 def process_destinations(
     conn: sqlite3.Connection,
     destinations: list[dict],
@@ -1385,7 +1403,11 @@ def process_destinations(
         discount = dest.get("_discount") if isinstance(dest.get("_discount"), (int, float)) else 0
         return (0, ratio) if ratio <= 1 else (1, -discount)
 
+    shown_as, merged_away = metro_twins(destinations)
+
     for dest in sorted(destinations, key=priority):
+        if id(dest) in merged_away:
+            continue  # the same flight as a city listed before it (e.g. Baltimore under Washington, D.C.)
         base_price = dest.get("flight_price")
         city = dest.get("name")
         country = dest.get("country", "United States")
@@ -1505,10 +1527,10 @@ def process_destinations(
         rose_note = f" (up from ${effective_price})" if rose else ""
         title = (
             f"{tag}{price_label} RT/person: {route_label} -> "
-            f"{city}{code_label}{drop_note}{rose_note}"
+            f"{shown_as.get(id(dest), city)}{code_label}{drop_note}{rose_note}"
         )
         body = (
-            f"{city}, {country}\n"
+            f"{shown_as.get(id(dest), city)}, {country}\n"
             f"{total_line}\n"
             f"{usual_line}"
             f"{family_line}\n"
@@ -1526,7 +1548,7 @@ def process_destinations(
             record_error(f"Push failed for {city}: {exc}")
             continue
         print(f"Alert sent: {title}")
-        log_alert(conn, title, city, checked_price if checked_price is not None else total_price, flights_url)
+        log_alert(conn, title, shown_as.get(id(dest), city), checked_price if checked_price is not None else total_price, flights_url)
 
         conn.execute(
             """
