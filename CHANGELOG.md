@@ -21,6 +21,12 @@ date if it isn't there yet), for example under Changed:
   "month-N") for per-city, per-month baselines at the Dec 28 recheck. Its fares can
   alert, but the dashboard's tables and charts show only the normal search. Weekdays
   because airlines publish fare changes four times a weekday and once on weekends.
+- **Dashboard: Recent alerts** (the latest pushes, newest first, at the price they alerted
+  at; the watcher keeps the last 200 and filled in past alerts it already knew about),
+  **usual price** under each fare ("usual $X · low $Y", or "N% below its usual $X"),
+  and **favorites** (a star that keeps a destination at the top; saved per browser).
+- **Dashboard Search link uses the number of travelers picked** and the trip's departure
+  airport.
 - **Area test with Explore's beaches and outdoors interests** (Dec 5): both returned
   mostly US cities (beaches: 57 of 71, led by Las Vegas, Phoenix and Denver; no Cancún,
   Puerto Vallarta or Caribbean islands), so they aren't used.
