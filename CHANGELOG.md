@@ -44,6 +44,7 @@ date if it isn't there yet), for example under Changed:
   Puerto Vallarta or Caribbean islands), so they aren't used.
 
 ### Changed
+- **The dashboard footer is one line** (the link to the data files is gone).
 - **The dashboard starts at 1 traveler on a first visit** (it was 4); each browser still
   remembers what was picked.
 - **With 1 traveler, the dashboard hides the ×N Travelers column** (and the "Total for N"
