@@ -115,6 +115,13 @@ body {
 header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 16px; }
 h1 { font-size: 22px; margin: 0; font-weight: 650; }
 .sub { color: var(--ink-2); font-size: 13px; }
+.status-pill { display: inline-flex; align-items: center; gap: 6px; align-self: center; line-height: 18px; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+  text-decoration: none; border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); white-space: nowrap; }
+.status-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--axis); }
+.status-pill.good { color: var(--good-ink); } .status-pill.good .dot { background: var(--good); }
+.status-pill.warning { color: var(--warning-ink); } .status-pill.warning .dot { background: var(--warning); }
+.status-pill.critical { color: var(--critical-ink); } .status-pill.critical .dot { background: var(--critical); }
+.status-pill .credits { color: var(--ink-2); font-weight: 500; margin-left: -2px; }
 h2 { font-size: 17px; margin: 32px 0 4px; font-weight: 650; }
 h2 + .sub { margin: 0 0 12px; }
 .card {
@@ -171,8 +178,14 @@ details.schedule .note { padding: 8px 14px; border-top: 1px solid var(--grid); }
 
 /* Filters */
 .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
-.filters label { font-size: 13px; color: var(--ink-2); }
-.filters .filter { display: inline-flex; align-items: center; gap: 8px; }
+.filters label { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.filters .filter { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+@media (max-width: 680px) {
+  /* Two rows on a phone: travelers and region, then sort. */
+  .filters .filter:nth-child(3) { flex: 1 1 100%; } .filters .filter:nth-child(3) select { flex: 1 1 auto; min-width: 0; }
+  .filters .filter:nth-child(2) { flex: 1 1 auto; } .filters .filter:nth-child(2) select { flex: 1 1 auto; min-width: 0; }
+  #sort-dir { white-space: nowrap; }
+}
 
 /* Fare tables */
 .table-wrap { overflow-x: auto; }
@@ -233,6 +246,11 @@ details.mapbox > summary:hover { color: var(--ink); }
 .map-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
 .map-scroll { position: relative; overflow: hidden; border-top: 1px solid var(--grid); }
 .map-scroll svg { display: block; width: 100%; height: auto; aspect-ratio: 1080 / 640; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+details.how { margin: -4px 0 10px; }
+details.how summary { font-size: 13px; color: var(--ink-2); cursor: pointer; width: fit-content; }
+details.how summary:hover { color: var(--ink); }
+details.how ul { margin: 6px 0 0; padding-left: 18px; max-width: 70ch; }
+details.how li { margin: 2px 0; }
 .map-zoom { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
 .map-zoom button { width: 32px; height: 32px; padding: 0; font-size: 18px; line-height: 1; background: var(--surface); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
 .map-zoom button:disabled { opacity: .45; cursor: default; }
@@ -258,10 +276,12 @@ svg.map .home .halo { fill: var(--series-wash); stroke: var(--series); }
 svg.map .home .dot { fill: var(--series); stroke: var(--surface); }
 svg.map .home text { fill: var(--series); font-weight: 700; }
 svg.map text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-.map-pop { position: absolute; z-index: 3; width: 250px; max-width: calc(100% - 16px); background: var(--surface); border: 1px solid var(--border);
+.map-pop { position: absolute; z-index: 3; width: 200px; max-width: calc(100% - 16px); background: var(--surface); border: 1px solid var(--border);
   border-radius: 10px; padding: 10px 12px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
 .map-pop .x { all: unset; cursor: pointer; position: absolute; right: 8px; top: 4px; font-size: 18px; color: var(--ink-2); }
-.map-pop .links { margin-top: 6px; display: flex; gap: 12px; }
+.map-pop .links { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.map-pop .links a { color: var(--series); }
+a.gf { white-space: nowrap; }
 .map-pop .links button { all: unset; cursor: pointer; color: var(--series); text-decoration: underline; }
 tr.flash td { animation: flash 2s ease-out; }
 @keyframes flash { from { background: var(--series-wash); } to { background: transparent; } }
@@ -273,7 +293,7 @@ tr.flash td { animation: flash 2s ease-out; }
 .panel .small { margin-bottom: 4px; }
 .chart { position: relative; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-.chart text { font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.chart text { font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
 .chart .grid { stroke: var(--grid); stroke-width: 1; }
 .chart .axis { stroke: var(--axis); stroke-width: 1; }
 .chart .ceiling { stroke: var(--good); stroke-width: 1.5; }
@@ -293,9 +313,17 @@ tr.flash td { animation: flash 2s ease-out; }
 .big-chart { padding: 14px 14px 8px; }
 .empty { padding: 18px 14px; color: var(--ink-2); font-size: 14px; }
 ul.alerts { list-style: none; margin: 0; padding: 4px 0; }
-ul.alerts li { padding: 8px 14px; border-top: 1px solid var(--grid); }
+ul.alerts li { padding: 8px 14px; border-top: 1px solid var(--grid); display: flex; align-items: baseline; gap: 10px; }
+ul.alerts .who { font-weight: 650; flex: 1; min-width: 0; }
+ul.alerts .who button { all: unset; cursor: pointer; } ul.alerts .who button:hover { text-decoration: underline; }
+ul.alerts .price { font-weight: 700; font-variant-numeric: tabular-nums; }
+ul.alerts .when { font-size: 12px; color: var(--ink-2); white-space: nowrap; min-width: 92px; text-align: right; }
 ul.alerts li:first-child { border-top: 0; }
 ul.alerts a { color: inherit; }
+details.checked { margin-top: 3px; }
+details.checked > summary { font-size: 12px; color: var(--good-ink); }
+details.checked > div { margin-left: 14px; }
+.city-link { all: unset; cursor: pointer; } .city-link:hover { text-decoration: underline; }
 .star { all: unset; cursor: pointer; color: var(--ink-2); margin-right: 6px; font-size: 15px; line-height: 1; }
 .star.on { color: #e0a100; }
 .star:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 3px; }
@@ -317,29 +345,25 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
 <div class="wrap">
   <header>
     <h1>Flight Deal Watcher</h1>
-    <span class="sub" id="updated">Loading…</span>
+    <a class="status-pill" id="updated" href="#h-health">Loading…</a>
     <span style="flex:1"></span>
-    <button id="theme" type="button" aria-label="Switch light or dark mode">Theme</button>
+    <button id="theme" type="button">Theme: Auto</button>
   </header>
 
   <div id="problem" class="card notice" hidden></div>
 
-  <section aria-labelledby="h-health">
-    <h2 id="h-health" style="margin-top:8px">Watcher health</h2>
-    <div class="health" id="health"></div>
-    <div id="schedule"></div>
-    <div id="errors"></div>
-  </section>
 
-  <section aria-labelledby="h-alerts">
-    <h2 id="h-alerts">Recent alerts</h2>
-    <p class="sub">The latest pushes the watcher sent, newest first, even if the fare has since gone up. The price is the checked price with a carry-on when the trip was checked.</p>
-    <div class="card" id="alerts"></div>
-  </section>
 
   <section aria-labelledby="h-direct">
-    <h2 id="h-direct">Closest to a deal from SLC/PVU</h2>
-    <p class="sub">Latest fare for each destination, per person, round trip, carry-on included. Times like “5h 24m out” are the flight out of the cheapest fare, layovers included. The flight back isn’t known until a trip is checked (shown under the trip when it has been) and can have a long layover, so check it before booking. “vs. usual” compares the fare with its median over the last 30 days of our own history (hover for details); “Price drop” means 10% or more below usual, and “Lowest seen” the cheapest in 90 days. Google Flights may open on a slightly pricier option it ranks “best”. Click a column heading, or use Sort by, to change the order.</p>
+    <h2 id="h-direct" style="margin-top:8px">Fares from SLC &amp; PVU</h2>
+    <p class="sub">The latest round-trip fare to each destination, per person with a carry-on.</p>
+    <details class="how"><summary>How to read these fares</summary><ul class="small">
+      <li><b>Deal / Close:</b> under the ceiling for that kind of trip, or within 15% of it.</li>
+      <li><b>vs. usual:</b> the fare against its median over the last 30 days. <b>↓ Price drop</b> is 10% or more below usual; <b>★ Lowest seen</b> is the cheapest in 90 days.</li>
+      <li><b>“5h 24m out”:</b> the flight there, layovers included. The flight back isn’t known until a trip is checked, so look at it before booking.</li>
+      <li><b>Google Flights ↗</b> may open on a slightly pricier option it ranks “best”.</li>
+    </ul></details>
+    <details class="card mapbox" id="mapbox"><summary>Map</summary><div id="map"></div></details>
     <div class="filters">
       <span class="filter"><label for="travelers">Travelers</label>
       <select id="travelers">
@@ -359,16 +383,21 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
         <option value="trip">Trip dates</option>
         <option value="discount">Discount vs usual price</option>
       </select>
-      </span>
       <button id="sort-dir" type="button" aria-label="Reverse the sort order">↑ Closest first</button>
+      </span>
     </div>
-    <details class="card mapbox" id="mapbox"><summary>Map</summary><div id="map"></div></details>
     <div class="card table-wrap" id="direct"></div>
+  </section>
+
+  <section aria-labelledby="h-alerts">
+    <h2 id="h-alerts">Recent alerts</h2>
+    <p class="sub">Pushes the watcher sent, newest first, at the price it alerted at.</p>
+    <div class="card" id="alerts"></div>
   </section>
 
   <section aria-labelledby="h-regions">
     <h2 id="h-regions">Cheapest fare per day, by region</h2>
-    <p class="sub">Each panel has its own price scale. The green line is the region's ceiling; anything in the shaded band below it would alert. * marks a price that includes an estimate.</p>
+    <p class="sub">Each panel has its own price scale. The green line is the region's ceiling; anything in the shaded band below it would alert. Click a destination's name in the fare table to see it over time below.</p>
     <div class="multiples" id="multiples"></div>
     <details id="region-table"><summary>Show as a table</summary></details>
   </section>
@@ -384,6 +413,13 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
       <div id="dest-chart"></div>
       <details id="dest-table"><summary>Show as a table</summary></details>
     </div>
+  </section>
+
+  <section aria-labelledby="h-health">
+    <h2 id="h-health">Watcher health</h2>
+    <div class="health" id="health"></div>
+    <div id="schedule"></div>
+    <div id="errors"></div>
   </section>
 
   <footer>
@@ -440,6 +476,11 @@ function ago(iso) {
 }
 function badge(kind, text) {
   return el("span", { class: `badge ${kind}` }, el("span", { class: "dot", "aria-hidden": "true" }), text);
+}
+// The Google Flights link, labeled the same way in the table and on the map.
+function gfLink(r, travelers, from) {
+  return el("a", { href: flightsLink(r, travelers, from), target: "_blank", rel: "noopener noreferrer", class: "gf",
+    "aria-label": `${r.city}, ${fmtTrip(r.start_date, r.end_date)}, on Google Flights (opens in a new tab)`, text: "Google Flights ↗" });
 }
 function flightsLink(r, travelers = 1, from = "SLC") {
   // Google Flights reads the number of travelers and the airport from the search text.
@@ -585,6 +626,23 @@ const DEFAULT_SCHEDULE = {
   "Alaska": { days: ["Thu"], from: "2026-12-27", once: true },
 };
 const isProblem = v => v.status === "failed" || v.status === "empty";
+// The header's status pill: "All OK · 130 credits", or what needs a look. It links to Watcher health.
+function renderPill(status, newest) {
+  const pill = document.getElementById("updated");
+  pill.className = "status-pill";
+  if (!status) { pill.replaceChildren(newest ? `Prices as of ${utahTime(newest)}` : "No data yet"); return; }
+  const hours = (Date.now() - new Date(status.last_run)) / 3.6e6, left = status.credits_left;
+  const bad = (status.searches && Object.values(status.searches).some(v => v.status === "failed")) || status.errors?.length;
+  const [kind, text] = status.out_of_credits || (left != null && left < 20) ? ["critical", "Out of credits soon"]
+    : hours >= 26 ? ["critical", "Watcher overdue"]
+    : bad ? ["critical", "Search problem"]
+    : hours >= 14 ? ["warning", "Running late"]
+    : left != null && left < 50 ? ["warning", "Credits getting low"]
+    : ["good", "All OK"];
+  pill.classList.add(kind);
+  pill.title = `Last run ${utahTime(status.last_run)} (Utah time). Details in Watcher health.`;
+  pill.replaceChildren(el("span", { class: "dot" }), text, left != null ? el("span", { class: "credits", text: `· ${left} credits` }) : null);
+}
 function renderHealth(status) {
   const box = document.getElementById("health");
   box.replaceChildren();
@@ -601,12 +659,12 @@ function renderHealth(status) {
   const hours = (Date.now() - new Date(status.last_run)) / 3.6e6;
   const runKind = hours < 14 ? "good" : hours < 26 ? "warning" : "critical";
   const runText = { good: "On schedule", warning: "Running late", critical: "Overdue" }[runKind];
-  const lastShort = new Date(status.last_run).toLocaleString("en-US", { timeZone: UTAH, weekday: "short", hour: "numeric", minute: "2-digit" });
+  const lastShort = new Date(status.last_run).toLocaleString("en-US", { timeZone: UTAH, weekday: "short", hour: "numeric", minute: "2-digit" }).replace(/ /g, "\u00a0");
   box.append(el("div", { class: "card tile" },
     el("div", { class: "label", text: "Last run" }),
     el("div", { class: "value", text: ago(status.last_run) }),
     el("div", { class: "detail" }, badge(runKind, runText), ` · ${lastShort}`),
-    el("div", { class: "detail", text: runs[0] ? `Next: ${whenText(runs[0].t)}` : "" })));
+    el("div", { class: "detail", text: runs[0] ? `Next: ${whenText(runs[0].t).replace(/ /g, "\u00a0")}` : "" })));
 
   // Credits (deal checks are part of the same credit budget)
   const left = status.credits_left;
@@ -622,7 +680,7 @@ function renderHealth(status) {
     meter,
     el("div", { class: "detail" }, badge(credKind, status.out_of_credits ? "Searches paused" :
       { good: "Plenty", warning: "Getting low", critical: "Low", neutral: "Not checked" }[credKind]),
-      `${renews ? ` · resets ${fmtDay(renews)}` : ""}${credKind === "good" || left == null ? "" : ` · about ${Math.round(Math.max(left, 0) / 4.5)} days at 4–5 a day`}`),
+      `${renews ? ` · resets\u00a0${fmtDay(renews).replace(/ /g, "\u00a0")}` : ""}${credKind === "good" || left == null ? "" : ` · about ${Math.round(Math.max(left, 0) / 4.5)} days at 4–5 a day`}`),
     el("div", { class: "detail", text: `Deal checks: ${status.deal_checks_used ?? 0} of ${status.deal_check_budget ?? 30} used` })));
 
   // Searches: a summary, with the full schedule below it
@@ -698,8 +756,27 @@ function latestPerDestination(rows, scan) {
     // Latest observation wins; within one run, the cheaper fare.
     if (!cur || r.observed_at > cur.observed_at || (r.observed_at === cur.observed_at && r.total < cur.total)) best.set(r.key, r);
   }
-  return [...best.values()].sort((a, b) => a.total / a.ceil - b.total / b.ceil);
+  return mergeTwins([...best.values()], mine).sort((a, b) => a.total / a.ceil - b.total / b.ceil);
 }
+// Explore lists every city an airport serves, so one fare can appear twice (Washington, D.C. and
+// Baltimore are both PVU-IAD). Same airport, dates, price and run = one row, named "First / Second"
+// in the order the search returned them (the watcher sends one alert the same way).
+function mergeTwins(list, rows) {
+  const order = new Map(rows.map((r, i) => [r, i]));
+  const groups = new Map();
+  for (const r of [...list].sort((a, b) => order.get(a) - order.get(b))) {
+    if (!r.airport) { groups.set(Symbol(), [r]); continue; }
+    const k = [r.airport, r.start_date, r.end_date, r.total, r.observed_at].join("|");
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(r);
+  }
+  return [...groups.values()].map(g => {
+    if (g.length === 1) return g[0];
+    const names = [...new Set(g.map(r => r.city))];
+    return { ...g[0], name: names.join(" / "), twins: g.slice(1).map(r => r.key) };
+  });
+}
+const shownName = r => r.name || r.city;
 function fmtDuration(mins) {
   const m = Number(mins);
   if (!Number.isFinite(m) || m <= 0) return "";
@@ -764,6 +841,21 @@ function checkLines(c, status) {
     text: "Fares: " + fares.map(f => `${f.title || f.seller} ${money(f.price)}${f.bags?.length ? ` (${f.bags.join(", ")})` : ""}`).join("; ") }));
   return lines;
 }
+// A checked trip folds into one line; tap it for the flights out and back and the bags.
+function checkedFold(c, status) {
+  const lines = checkLines(c, status);
+  if (!lines.length) return null;
+  const price = c.cheapest && c.price != null ? `${money(c.price)} without long layovers` : `${c.price != null ? money(c.price) : ""} with a carry-on`;
+  return el("details", { class: "checked" }, el("summary", { text: `✓ Checked ${price} (${fmtDay(c.checked_at.slice(0, 10))})` }), el("div", {}, ...lines));
+}
+// The destination's name opens its chart under "One destination over time".
+function cityLink(r) {
+  const b = el("button", { type: "button", class: "city-link", title: `See ${r.city} over time`, text: shownName(r) });
+  b.addEventListener("click", () => showDestChart(r.key));
+  return b;
+}
+let showDestChart = () => {};
+let showFareRow = () => {};
 function statusCell(r, status) {
   const gap = r.total - r.ceil;
   const bargain = status?.exceptional_discount_pct ?? 65;
@@ -895,7 +987,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
     const route = r.airport ? `${from} - ${r.airport}` : from;
     const place = [route, r.country !== "United States" ? r.country : null, regionOf(r, status)].filter(Boolean).join(" · ");
     tr.append(
-      el("td", { "data-k": "dest" }, el("div", { class: "city" }, starButton(r, boxId, sort), r.city), el("div", { class: "small", text: place })),
+      el("td", { "data-k": "dest" }, el("div", { class: "city" }, starButton(r, boxId, sort), cityLink(r)), el("div", { class: "small", text: place })),
       el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city", text: priceText(r) }),
         r.bag ? el("div", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null,
         priceBadge(r)),
@@ -904,8 +996,8 @@ function renderTable(boxId, list, family, status, limit, sort) {
       el("td", { "data-k": "status" }, el("div", {}, statusCell(r, status)), el("div", { class: "small num", text: `ceiling ${money(r.ceil)}` })),
       el("td", { "data-k": "trip" }, el("div", { text: fmtTrip(r.start_date, r.end_date) }),
         el("div", { class: "small", text: tripDetail(r) }),
-        ...checkLines(checkFor(r, status), status)),
-      el("td", { "data-k": "link" }, el("a", { href: flightsLink(r, family, from), target: "_blank", rel: "noopener noreferrer", text: "Search" })));
+        checkedFold(checkFor(r, status), status)),
+      el("td", { "data-k": "link" }, gfLink(r, family, from)));
     body.append(tr);
   }
   table.append(body);
@@ -926,8 +1018,6 @@ function renderTable(boxId, list, family, status, limit, sort) {
 let MAP_GEO = null;
 try { MAP_GEO = JSON.parse(document.getElementById("map-geo").textContent); } catch (e) {}
 const HOME = { lat: 40.5, lon: -111.9 };  // between SLC and PVU
-let mapMode = "person";
-try { mapMode = localStorage.getItem("mapMode") === "total" ? "total" : "person"; } catch (e) {}
 function mapPoint(lat, lon) {
   const k = lon < -150 && lat < 30 ? "hi" : lat > 51 && lon < -129 ? "ak" : "main";
   const p = MAP_GEO.proj[k], r = Math.PI / 180;
@@ -968,14 +1058,9 @@ function renderMap(list, family, status, showInTable) {
   const draw = () => {
     if (!details.open) return;
     box.replaceChildren();
-    const modeBtn = (m, t) => {
-      const b = el("button", { type: "button", "aria-pressed": mapMode === m ? "true" : "false", text: t });
-      b.addEventListener("click", () => { mapMode = m; try { localStorage.setItem("mapMode", m); } catch (e) {} draw(); });
-      return b;
-    };
     const dot = c => el("i", { style: `background:var(${c})` });
     box.append(el("div", { class: "map-bar" },
-      el("span", { class: "seg" }, modeBtn("person", "Per person"), modeBtn("total", `×${family} total`)),
+      el("span", { text: "Per person, round trip" }),
       el("span", { class: "map-legend" }, el("span", {}, dot("--good"), "Deal"), el("span", {}, dot("--warning"), "Close"),
         el("span", {}, dot("--map-pin"), "Over ceiling"), el("span", { style: "color:var(--drop-ink)", text: "↓ price drop" }),
         el("span", {}, el("i", { style: "background:var(--series);box-shadow:0 0 0 3px var(--series-wash)" }), "Home"))));
@@ -999,18 +1084,17 @@ function renderMap(list, family, status, showInTable) {
     const open = (p, circle) => {
       close();
       circle?.classList.add("on");
-      const r = p.r, v = vsInfo(r), check = checkFor(r, status);
-      const from = check?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU";
+      const r = p.r;
       const x = el("button", { class: "x", type: "button", "aria-label": "Close", text: "×" });
       x.addEventListener("click", close);
-      const toTable = el("button", { type: "button", text: "Show in table" });
+      const check = checkFor(r, status);
+      const from = check?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC";
+      const toTable = el("button", { type: "button", text: "Trip details ↓", "aria-label": `${r.city} trip details in the table` });
       toTable.addEventListener("click", () => { close(); showInTable(r.key); });
       pop = el("div", { class: "map-pop", role: "dialog", "aria-label": r.city }, x,
-        el("div", {}, el("b", { text: r.city }), " "), el("div", {}, statusCell(r, status)),
-        el("div", { class: "small", text: `${r.airport ? `${from} – ${r.airport}` : from} · ${tripDetail(r)}` }),
-        el("div", { text: `${fmtTrip(r.start_date, r.end_date)} · ${priceText(r)} per person · ${money(r.total * family)} for ${family}` }),
-        v ? el("div", { class: "small", text: `${signedPct(v.pct)} vs. usual ${money(v.usual)}` }) : null,
-        el("div", { class: "links" }, el("a", { href: flightsLink(r, family, from), target: "_blank", rel: "noopener noreferrer", text: "Search" }), toTable));
+        el("div", {}, el("b", { text: `${shownName(r)} · ${priceText(r)}` })), el("div", {}, statusCell(r, status)),
+        el("div", { class: "small", text: fmtTrip(r.start_date, r.end_date) }),
+        el("div", { class: "links" }, gfLink(r, family, from), toTable));
       wrap.append(pop);
       // Next to the pin, inside the map.
       const sb = svg.getBoundingClientRect(), wb = wrap.getBoundingClientRect(), f = sb.width / MAP_VIEW.w;
@@ -1042,7 +1126,7 @@ function renderMap(list, family, status, showInTable) {
       const fs1 = 10 * ls, fs2 = 12 * ls, pad = 6 * ls, lh = 13 * ls, gap = 8 * ls;
       for (const p of [...pts].sort((a, b) => rank(a) - rank(b))) {
         const b = priceBadge(p.r), mark = b ? (b.textContent.startsWith("★") ? " ★" : " ↓") : "";
-        const price = money(mapMode === "total" ? p.r.total * family : p.r.total);
+        const price = priceText(p.r);
         const w = Math.max(p.r.city.length * fs1 * 0.58, (price.length + mark.length) * fs2 * 0.62) + pad * 2, h = lh * 2 + 6 * ls;
         for (const [x, y] of [[p.x - w / 2, p.y - h - gap], [p.x + gap, p.y - h / 2], [p.x - w - gap, p.y - h / 2], [p.x - w / 2, p.y + gap]]) {
           const q = { x, y, w, h };
@@ -1060,7 +1144,7 @@ function renderMap(list, family, status, showInTable) {
       for (const [p, l] of labels) {
         const g = svgEl("g", { class: `lab ${kind(p.r)}` });
         g.append(svgEl("rect", { x: l.x, y: l.y, width: l.w, height: l.h, rx: 5 * ls, "stroke-width": ls }));
-        const t1 = svgEl("text", { x: l.x + pad, y: l.y + lh, class: "c", style: `font-size:${fs1}px` }); t1.textContent = p.r.city;
+        const t1 = svgEl("text", { x: l.x + pad, y: l.y + lh, class: "c", style: `font-size:${fs1}px` }); t1.textContent = p.r.city;  // the first city only, to keep labels short
         const t2 = svgEl("text", { x: l.x + pad, y: l.y + lh * 2 + ls, class: "v", style: `font-size:${fs2}px` }); t2.textContent = l.price;
         if (l.mark) { const m = svgEl("tspan", { class: l.mark.includes("★") ? "lo" : "dn" }); m.textContent = l.mark; t2.append(m); }
         g.append(t1, t2);
@@ -1141,7 +1225,7 @@ function renderMap(list, family, status, showInTable) {
     wrap.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
     setView(MAP_VIEW.x, MAP_VIEW.y, MAP_VIEW.w);
     if (missing > 0) box.append(el("div", { class: "map-note small",
-      text: `${missing} destination${missing === 1 ? " isn't" : "s aren't"} on the map yet: the watcher saves where each place is from the next run on.` }));
+      text: `${missing} destination${missing === 1 ? " isn't" : "s aren't"} on the map yet: ${missing === 1 ? "it's" : "they're"} added the next time a search returns ${missing === 1 ? "it" : "them"}.` }));
     box.append(el("div", { class: "map-note small", text: window.matchMedia("(pointer: coarse)").matches
       ? "Pinch or use + and − to zoom; drag to move around once zoomed in."
       : "Zoom with + and −, double-click, or Ctrl/⌘ + scroll; drag to move around once zoomed in." }));
@@ -1159,7 +1243,7 @@ function lineChart(container, points, ceiling, opts = {}) {
   container.replaceChildren();
   container.classList.add("chart");
   if (!points.length) { container.append(el("div", { class: "empty", text: "No data yet." })); return; }
-  const W = opts.width || 320, H = opts.height || 150;
+  const W = opts.width || 260, H = opts.height || 140;
   const m = { l: 44, r: 12, t: 10, b: 22 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
   const vals = points.map(p => p.v).concat([ceiling]);
@@ -1272,23 +1356,31 @@ function initTravelers(fallback) {
   const n = Number(saved || fallback || 4);
   travelersSel.value = String(n >= 1 && n <= 9 ? Math.round(n) : 4);
 }
-const ALERT_ROWS = 8;
-function renderAlerts(status, showAll = false) {
+const ALERT_ROWS = 5;
+function renderAlerts(status, direct = [], showAll = false) {
   const box = document.getElementById("alerts");
   box.replaceChildren();
   const list = status?.recent_alerts || [];
   if (!list.length) { box.append(el("div", { class: "empty", text: "No alerts yet." })); return; }
+  // The fare row for an alert's city, if it's still in the table (a merged row matches either city).
+  const rowFor = city => direct.find(r => r.city === city || shownName(r) === city || shownName(r).split(" / ").includes(city));
   const ul = el("ul", { class: "alerts" });
   for (const a of showAll ? list : list.slice(0, ALERT_ROWS)) {
-    const text = a.title.replace(/\s*\[[^\]]*\]\s*/g, " ").trim();
-    ul.append(el("li", {},
-      el("div", { class: "small", text: utahTime(a.sent_at) }),
-      a.url ? el("a", { href: a.url, target: "_blank", rel: "noopener noreferrer", text }) : el("span", { text })));
+    const city = a.city || a.title.replace(/^.*->\s*/, "").replace(/\s*\([A-Z]{3}\).*$/, "");
+    const row = rowFor(city);
+    let who;
+    if (row) {
+      who = el("button", { type: "button", title: `${city} in the fare table`, text: city });
+      who.addEventListener("click", () => showFareRow(row.key));
+    } else who = el("span", { text: city });
+    const when = new Date(a.sent_at).toLocaleDateString("en-US", { timeZone: UTAH, weekday: "short", month: "short", day: "numeric" });
+    ul.append(el("li", {}, el("span", { class: "who" }, who), el("span", { class: "price", text: money(a.price) }),
+      el("span", { class: "when", text: when })));
   }
   box.append(ul);
   if (!showAll && list.length > ALERT_ROWS) {
     const btn = el("button", { type: "button", text: `Show all ${list.length}` });
-    btn.addEventListener("click", () => renderAlerts(status, true));
+    btn.addEventListener("click", () => renderAlerts(status, direct, true));
     box.append(el("div", { class: "more" }, btn));
   }
 }
@@ -1297,7 +1389,6 @@ function render({ status, rows: allRows }) {
   // One-month searches (source "month-N") are kept for seasonal baselines, not shown as the latest fare.
   const rows = allRows.filter(r => r.scan !== "hub" && !String(r.source || "").startsWith("month-"));
   USUAL = computeUsual(rows);
-  renderAlerts(status);
   FASTEST_OUT = {};
   for (const r of rows) {
     const m = Number(r.flight_duration_min);
@@ -1307,13 +1398,12 @@ function render({ status, rows: allRows }) {
   const family = Number(travelersSel.value) || 4;
   document.getElementById("sort-total").textContent = `Total for ${family}`;
   const newest = rows.reduce((a, r) => (r.observed_at > a ? r.observed_at : a), "");
-  document.getElementById("updated").textContent = status
-    ? `Last run ${utahTime(status.last_run)} (Utah time)`
-    : newest ? `Prices as of ${utahTime(newest)} (Utah time)` : "No data yet";
+  renderPill(status, newest);
 
   renderHealth(status);
 
   const direct = latestPerDestination(rows, "direct");
+  renderAlerts(status, direct);
   const regions = [...new Set(direct.map(r => regionOf(r, status)))].sort((a, b) => REGION_ORDER.indexOf(a) - REGION_ORDER.indexOf(b));
   const sel = document.getElementById("region");
   const keep = sel.value;
@@ -1340,12 +1430,14 @@ function render({ status, rows: allRows }) {
                     status: ["Closest first", "Farthest first"], discount: ["Biggest first", "Smallest first"] }[sort.key] || ["Low to high", "High to low"];
     dirBtn.textContent = sort.dir > 0 ? `↑ ${words[0]}` : `↓ ${words[1]}`;
     renderTable("direct", list, family, status, pick || sort.showAll ? 0 : DIRECT_ROWS, sort);
-    renderMap(list, family, status, key => {
-      // "Show in table": make sure the row is shown, then scroll to it and highlight it.
+    showFareRow = key => {
+      // "Trip details": make sure the row is shown, then scroll to it and highlight it.
       if (!document.querySelector(`#direct tr[data-key="${CSS.escape(key)}"]`)) { sort.showAll = true; drawDirect(); }
+      if (!document.querySelector(`#direct tr[data-key="${CSS.escape(key)}"]`) && sel.value) { sel.value = ""; drawDirect(); }
       const row = document.querySelector(`#direct tr[data-key="${CSS.escape(key)}"]`);
       if (row) { row.scrollIntoView({ behavior: "smooth", block: "center" }); row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash"); }
-    });
+    };
+    renderMap(list, family, status, k => showFareRow(k));
   };
   sel.onchange = drawDirect;
   drawDirect();
@@ -1388,6 +1480,11 @@ function render({ status, rows: allRows }) {
   destSel.replaceChildren(...keys.map(k => el("option", { value: k, text: labelOf(k) })));
   const cheapestNow = direct[0]?.key;
   destSel.value = keys.includes(keepDest) ? keepDest : (cheapestNow || keys[0] || "");
+  showDestChart = key => {
+    if (!keys.includes(key)) return;
+    destSel.value = key; drawDest();
+    document.getElementById("h-dest").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const drawDest = () => {
     const k = destSel.value;
     const mine = rows.filter(r => r.key === k);
@@ -1405,12 +1502,21 @@ function render({ status, rows: allRows }) {
 
 // ---------- theme toggle (remembered per browser) ----------
 (function theme() {
-  const root = document.documentElement;
-  try { const saved = localStorage.getItem("theme"); if (saved) root.dataset.theme = saved; } catch (e) {}
-  document.getElementById("theme").addEventListener("click", () => {
-    const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-    root.dataset.theme = dark ? "light" : "dark";
-    try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+  // Auto follows the device; Light and Dark stay put. The button shows the current setting.
+  const root = document.documentElement, btn = document.getElementById("theme");
+  const LABELS = { auto: "Theme: Auto", light: "Theme: Light", dark: "Theme: Dark" }, NEXT = { auto: "light", light: "dark", dark: "auto" };
+  let mode = "auto";
+  try { const saved = localStorage.getItem("theme"); if (saved === "light" || saved === "dark") mode = saved; } catch (e) {}
+  const apply = () => {
+    if (mode === "auto") delete root.dataset.theme; else root.dataset.theme = mode;
+    btn.textContent = LABELS[mode];
+    btn.setAttribute("aria-label", `Theme: ${mode}. Switch to ${NEXT[mode]}.`);
+  };
+  apply();
+  btn.addEventListener("click", () => {
+    mode = NEXT[mode];
+    try { if (mode === "auto") localStorage.removeItem("theme"); else localStorage.setItem("theme", mode); } catch (e) {}
+    apply();
   });
 })();
 
