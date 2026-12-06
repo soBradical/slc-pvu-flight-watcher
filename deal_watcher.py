@@ -264,6 +264,16 @@ def init_db(dry_run: bool = False):
             url TEXT
         )
     """)
+    # Where each destination is (Explore returns its coordinates), for the dashboard's map.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS places (
+            city TEXT NOT NULL,
+            country TEXT NOT NULL,
+            lat REAL NOT NULL,
+            lon REAL NOT NULL,
+            PRIMARY KEY (city, country)
+        )
+    """)
     if not has_alerts:
         # Alerts sent before this table existed: only the destination, price and time are known.
         for key, price, sent_at in conn.execute(
@@ -277,6 +287,26 @@ def init_db(dry_run: bool = False):
 
 
 ALERTS_KEEP = 200  # alerts kept for the dashboard
+
+
+def remember_places(conn: sqlite3.Connection, destinations: list[dict]):
+    """Save each destination's coordinates (Explore's gps_coordinates) for the dashboard's map."""
+    if DRY_RUN:
+        return
+    for d in destinations:
+        gps = d.get("gps_coordinates") or {}
+        lat, lon, city = gps.get("latitude"), gps.get("longitude"), d.get("name")
+        if city and isinstance(lat, (int, float)) and isinstance(lon, (int, float)):
+            conn.execute("INSERT OR REPLACE INTO places VALUES (?, ?, ?, ?)",
+                         (city, d.get("country", "United States"), round(lat, 3), round(lon, 3)))
+    conn.commit()
+
+
+def places_for(conn: sqlite3.Connection, keys) -> dict:
+    """Coordinates by "city|country" for the destinations on the dashboard."""
+    wanted = {tuple(k.split("|")[1:3]) for k in keys}
+    return {f"{c}|{n}": [lat, lon] for c, n, lat, lon in conn.execute("SELECT city, country, lat, lon FROM places")
+            if (c, n) in wanted}
 
 
 def log_alert(conn: sqlite3.Connection, title: str, city: str | None, price, url: str):
@@ -1341,6 +1371,7 @@ def process_destinations(
     bags_included: bool = False,
 ):
     log_prices(destinations, origin_label, bags_included)
+    remember_places(conn, destinations)
 
     def priority(dest: dict):
         """Best deals first, so limited deal-check credits go to them: fares under their
@@ -1915,6 +1946,7 @@ def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
         "ceilings": region_ceilings(),
         "history_files": [p.replace(os.sep, "/") for p in files],
         "regions": regions,
+        "places": places_for(conn, regions),
     }
     try:
         with open(STATUS_PATH, "w", encoding="utf-8") as fh:
