@@ -97,6 +97,10 @@ If the token expires or is deleted, cron-job.org emails you and the dashboard's 
 
 - **Watcher health:** the last run, credits left, how each search went, the deal feed and deal checks, and any errors.
 - **Closest to a deal:** each destination's latest fare per person and in total for the number of travelers you pick (1–9, default 4; each browser remembers its choice, and 9 is the most Google Flights and most airlines book at once), its ceiling, and how far over or under it is. A green mark means it's under the ceiling; amber means it's within 15%.
+- **Recent alerts:** the latest pushes, newest first (8, with Show all), at the price they alerted at even if the fare has since gone up. The watcher keeps the last 200 (`ALERTS_KEEP`).
+- **Usual price:** under each fare, its usual price (the median of its daily cheapest fares, once it has 5 days of history) and the lowest seen, or "N% below its usual $X" when it's at least 10% under.
+- **Favorites:** tap the star next to a destination to keep it at the top of the table. Each browser remembers its own favorites.
+- **Search link:** opens Google Flights for that trip's airport and dates and the number of travelers picked.
 - **Trends:** the cheapest fare per day for each region, and a chart for any one destination you pick.
 
 It reads `status.json` and `history/` from the repository, so it updates by itself a minute or so after each run. It costs no SerpAPI credits.
