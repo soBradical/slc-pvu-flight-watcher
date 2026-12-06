@@ -70,8 +70,8 @@ def load(stub_network=True):
     m.UNITED_NA_CARRY_ON_RT = 90
     m.SEARCH_BAGS = 1
     m.DEALS_SCAN_DAYS = ""  # Deals tests turn this on explicitly
-    m.MEXICO_SCAN_DAYS = ""  # Mexico tests turn this on explicitly
-    m.MEXICO_SCAN_FROM = "2000-01-01"
+    m.AREA_SCANS = {}  # region-search tests set this explicitly
+    m.AREA_SCANS_FROM = "2000-01-01"
     m.MONTH_SCAN_DAYS = ""  # month-search tests turn this on explicitly
     m.MONTH_SCAN_DAILY_FROM = "2999-01-01"
     m.EXCEPTIONAL_DISCOUNT_PCT = 65
@@ -186,6 +186,10 @@ class TestCeilingsAndFees(unittest.TestCase):
             with self.subTest(city=city, country=country):
                 self.assertEqual(self.m.get_threshold(city, country), want)
 
+    def test_alaska_towns(self):
+        for city in ("Anchorage", "Kodiak", "Nome", "Juneau"):
+            self.assertEqual(self.m.get_region(city, "United States"), "Alaska & territories", city)
+
     def test_utah_is_not_watched(self):
         for city in ("St. George", "Cedar City", "Moab", "Lanai", "Ho'olehua", "Hana", "Elko", "Twin Falls",
                      "Idaho Falls", "Pocatello", "Grand Junction"):
@@ -209,8 +213,11 @@ class TestCeilingsAndFees(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("deal_watcher_as_shipped", SCRIPT)
         shipped = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(shipped)
-        self.assertEqual((shipped.MEXICO_SCAN_DAYS, shipped.MEXICO_SCAN_FROM, shipped.MEXICO_MAX_FLIGHT_HOURS),
-                         ("Mon,Wed,Fri", "2026-12-27", 11))
+        self.assertEqual(shipped.AREA_SCANS, {
+            "Mexico": {"area": "/m/0b90_r", "days": "Mon,Wed,Fri", "max_hours": 11},
+            "Caribbean": {"area": "/m/0261m", "days": "Tue", "max_hours": 14},
+            "Alaska": {"area": "/m/0hjy", "days": "Thu", "max_hours": 11}})
+        self.assertEqual(shipped.AREA_SCANS_FROM, "2026-12-27")
         self.assertEqual((shipped.MONTH_SCAN_DAYS, shipped.MONTH_SCAN_DAILY_FROM), ("Tue,Wed,Thu", "2026-12-27"))
         self.assertFalse(hasattr(shipped, "HUB_SCAN_DAYS"), "hub scan removed Dec 5")
         self.assertEqual((shipped.DEALS_MIN_NIGHTS, shipped.DEALS_MAX_NIGHTS, shipped.RE_ALERT_AFTER_DAYS), (5, 10, 14))
@@ -1043,7 +1050,8 @@ class TestScanDays(InTempDir):
         self.assertEqual(m.scan_days(""), set())
         m.DEALS_SCAN_DAYS = "Mon,Wed,Fri"
         self.assertEqual(m.monthly_scan_credits(), round((28 + 3) * 30 / 7))
-        m.MEXICO_SCAN_DAYS, m.MONTH_SCAN_DAYS = "Mon,Wed,Fri", "Tue,Wed,Thu"
+        m.AREA_SCANS = {"Mexico": {"area": "x", "days": "Mon,Wed,Fri", "max_hours": 11}}
+        m.MONTH_SCAN_DAYS = "Tue,Wed,Thu"
         self.assertEqual(m.monthly_scan_credits(), round((28 + 3 + 3 + 3) * 30 / 7))
 
     def test_off_days_skip_without_credits(self):
@@ -1457,7 +1465,9 @@ class TestMexicoSearch(InTempDir):
     def env(self, start="2000-01-01"):
         self.pushes, self.calls = [], []
         m = live_module(self.pushes)
-        m.MEXICO_SCAN_DAYS, m.MEXICO_SCAN_FROM = "daily", start
+        m.AREA_SCANS = {"Mexico": {"area": "/m/0b90_r", "days": "daily", "max_hours": 11},
+                        "Caribbean": {"area": "/m/0261m", "days": "daily", "max_hours": 14}}
+        m.AREA_SCANS_FROM = start
 
         def fake(dur, departure_id=None, arrival_area_id=None, bags=0, max_duration=None):
             self.calls.append((arrival_area_id, max_duration))
@@ -1465,6 +1475,9 @@ class TestMexicoSearch(InTempDir):
                 return [dest("Cancún", 380, "Southwest", "Mexico", code="CUN", minutes=465),
                         dest("San José del Cabo", 390, "Alaska", "Mexico", code="SJD"),
                         dest("Guadalajara", 300, "Volaris", "Mexico", code="GDL")]
+            if arrival_area_id == "/m/0261m":
+                return [dest("San Juan", 330, "American", "Puerto Rico", code="SJU"),
+                        dest("Cancún", 380, "Southwest", "Mexico", code="CUN")]
             if arrival_area_id is None:
                 return [dest("San José del Cabo", 390, "Alaska", "Mexico", code="SJD")]
             return []
@@ -1477,11 +1490,16 @@ class TestMexicoSearch(InTempDir):
         m = self.env()
         _, out = self.quiet(m.run)
         self.assertIn(("/m/0b90_r", 11 * 60), self.calls)
+        self.assertIn(("/m/0261m", 14 * 60), self.calls, "the Caribbean has its own 14-hour limit")
         self.assertIn("Mexico: 2 destinations not in the everywhere search.", out)
+        self.assertIn("Caribbean: 1 destinations not in the everywhere search.", out)
         titles = sorted(t.split(" -> ")[1] for t, _ in self.pushes)
-        self.assertEqual(titles, ["Cancún (CUN)", "San José del Cabo (SJD)"], "Guadalajara isn't a beach")
+        self.assertEqual(titles, ["Cancún (CUN)", "San José del Cabo (SJD)", "San Juan (SJU)"],
+                         "Guadalajara isn't a beach; Cancún alerts once")
         with open("status.json") as fh:
-            self.assertEqual(json.load(fh)["searches"]["Mexico"], {"status": "ok", "results": 3})
+            searches = json.load(fh)["searches"]
+        self.assertEqual(searches["Mexico"], {"status": "ok", "results": 3})
+        self.assertEqual(searches["Caribbean"], {"status": "ok", "results": 2})
         calls = len(self.calls)
         self.quiet(m.run)
         self.assertNotIn(("/m/0b90_r", 11 * 60), self.calls[calls:], "once a day")
@@ -1491,7 +1509,9 @@ class TestMexicoSearch(InTempDir):
         self.quiet(m.run)
         self.assertNotIn("/m/0b90_r", [c[0] for c in self.calls])
         with open("status.json") as fh:
-            self.assertEqual(json.load(fh)["searches"]["Mexico"], {"status": "starts", "from": "2999-01-01"})
+            searches = json.load(fh)["searches"]
+        self.assertEqual(searches["Mexico"], {"status": "starts", "from": "2999-01-01"})
+        self.assertEqual(searches["Caribbean"], {"status": "starts", "from": "2999-01-01"})
 
 
 class TestSlowerThanUsual(InTempDir):
