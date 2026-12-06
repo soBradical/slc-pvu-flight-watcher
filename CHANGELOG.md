@@ -11,6 +11,10 @@ date if it isn't there yet), for example under Changed:
 ## 2026-12-05
 
 ### Added
+- **Dashboard map** above the fare table: pins colored by status with prices, ↓/★ for price
+  drops and lowest seen, a home marker for SLC · PVU, per person or total, tap for details,
+  Search and "Show in table". Open by default on a computer, closed on a phone. The watcher now
+  saves each destination's coordinates from Explore (`places` table, `places` in `status.json`).
 - **One-month search on evening runs** (1 credit; Tuesday, Wednesday and Thursday until
   Dec 27, then every evening: `MONTH_SCAN_DAYS`, `MONTH_SCAN_DAILY_FROM`). The normal
   search picks each destination's cheapest dates in the next 6 months; on Dec 5 that was
