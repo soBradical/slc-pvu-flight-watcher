@@ -1,0 +1,8 @@
+# Python
+__pycache__/
+*.pyc
+
+# Local secrets and test runs (never commit these)
+.env
+fixture*.json
+*.fixture.json
