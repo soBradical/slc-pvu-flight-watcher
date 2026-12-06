@@ -360,10 +360,15 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
     <h2 id="h-direct" style="margin-top:8px">Fares from SLC &amp; PVU</h2>
     <p class="sub">The latest round-trip fare to each destination, per person with a carry-on.</p>
     <details class="how"><summary>How to read these fares</summary><ul class="small">
-      <li><b>Deal / Close:</b> under the ceiling for that kind of trip, or within 15% of it.</li>
-      <li><b>vs. usual:</b> the fare against its median over the last 30 days. <b>↓ Price drop</b> is 10% or more below usual; <b>★ Lowest seen</b> is the cheapest in 90 days.</li>
-      <li><b>“5h 24m out”:</b> the flight there, layovers included. The flight back isn’t known until a trip is checked, so look at it before booking.</li>
-      <li><b>Google Flights ↗</b> may open on a slightly pricier option it ranks “best”.</li>
+      <li><b>Deal:</b> under the ceiling for that kind of trip.</li>
+      <li><b>Close:</b> over the ceiling by 15% or less.</li>
+      <li><b>vs. usual:</b> the fare compared with its median over the last 30 days.</li>
+      <li><b>↓ Price drop:</b> 10% or more below usual.</li>
+      <li><b>★ Lowest seen:</b> the cheapest in the last 90 days.</li>
+      <li><b>Flight time</b> (“4h 15m out”): the flight there, layovers included.</li>
+      <li><b>Flight back:</b> not known until a trip is checked, so look at it before booking.</li>
+      <li><b>✓ Checked:</b> the exact trip was priced with a carry-on; tap it for both flights.</li>
+      <li><b>Google Flights ↗:</b> may open on a slightly pricier option it ranks “best”.</li>
     </ul></details>
     <details class="card mapbox" id="mapbox"><summary>Map</summary><div id="map"></div></details>
     <div class="filters">
@@ -643,7 +648,7 @@ function renderPill(status, newest) {
     : ["good", "All OK"];
   pill.classList.add(kind);
   pill.title = `Last run ${utahTime(status.last_run)} (Utah time). Details in Watcher health.`;
-  pill.replaceChildren(el("span", { class: "dot" }), text, left != null ? el("span", { class: "credits", text: `· ${left} credits` }) : null);
+  pill.replaceChildren(...[el("span", { class: "dot" }), text, left != null ? el("span", { class: "credits", text: `· ${left} credits` }) : null].filter(Boolean));
 }
 function renderHealth(status) {
   const box = document.getElementById("health");
@@ -1303,9 +1308,9 @@ function lineChart(container, points, ceiling, opts = {}) {
     cross.setAttribute("x1", x(p.d)); cross.setAttribute("x2", x(p.d)); cross.setAttribute("visibility", "visible");
     dot.setAttribute("cx", x(p.d)); dot.setAttribute("cy", y(p.v)); dot.setAttribute("visibility", "visible");
     const diff = Math.round(p.v - ceiling);
-    tip.replaceChildren(el("strong", { text: money(p.v) + (p.est ? "*" : "") }), fmtDay(p.d) + (p.note ? ` · ${p.note}` : ""),
+    tip.replaceChildren(...[el("strong", { text: money(p.v) + (p.est ? "*" : "") }), fmtDay(p.d) + (p.note ? ` · ${p.note}` : ""),
       p.est ? el("div", { class: "small", text: "* includes an estimate" }) : null,
-      el("div", { class: "small", text: diff === 0 ? "At the ceiling (would alert)" : diff < 0 ? `${money(-diff)} under ceiling` : `${money(diff)} over ceiling` }));
+      el("div", { class: "small", text: diff === 0 ? "At the ceiling (would alert)" : diff < 0 ? `${money(-diff)} under ceiling` : `${money(diff)} over ceiling` })].filter(Boolean));
     tip.style.display = "block";
     const box = svg.getBoundingClientRect(), scale = box.width / W;
     const px = x(p.d) * scale, tw = tip.offsetWidth;
