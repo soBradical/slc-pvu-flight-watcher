@@ -44,6 +44,10 @@ date if it isn't there yet), for example under Changed:
   Puerto Vallarta or Caribbean islands), so they aren't used.
 
 ### Changed
+- **The dashboard starts at 1 traveler on a first visit** (it was 4); each browser still
+  remembers what was picked.
+- **With 1 traveler, the dashboard hides the ×N Travelers column** (and the "Total for N"
+  sort option), since it would repeat the per-person price.
 - **Dashboard layout:** fares (map and table) come first, then Recent alerts, the charts and
   Watcher health at the bottom. The header shows a status pill ("All OK · 130 credits") that
   links to Watcher health, and the theme button says what it's set to (Auto, Light or Dark).
