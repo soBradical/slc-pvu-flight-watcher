@@ -49,6 +49,8 @@ date if it isn't there yet), for example under Changed:
 - **Recent alerts are a small table** with the fare table's columns in the same order: city,
   alert price, vs. its usual price at the time, status vs. the ceiling, and the trip and day sent; 5 at first, and a
   city jumps to its row. Opening a checked trip no longer repeats the "Checked $X" line.
+- **"How to read these fares" has one short line per term** (Deal, Close, vs. usual, Price drop,
+  Lowest seen, Flight time, Flight back, Checked, Google Flights).
 - **Readable chart labels** (12 px), a destination's name opens its chart, and the phone
   filters fit on two rows.
 - **Dashboard wording:** the fare section is "Fares from SLC & PVU" with a one-line summary and
@@ -99,6 +101,10 @@ date if it isn't there yet), for example under Changed:
 - **Beaches and outdoors options in the Area test**, added earlier the same day. Both
   interests returned mostly US cities (see Added), so the one-month search and the Mexico
   search cover beach trips better.
+
+### Fixed
+- **"null" in chart tooltips** (after the date or city) and in the status pill when the credits
+  are unknown.
 
 ## 2026-12-04
 
