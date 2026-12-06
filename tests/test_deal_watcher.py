@@ -1,1691 +1,2264 @@
-"""Offline tests for deal_watcher.py.
-
-They use made-up search results only: no network, no secrets, no SerpAPI
-credits, no pushes. Run them with:
-
-    python -m unittest discover -s tests -v
-
-The settings you are expected to tune (ceilings, fees, hop estimates) are
-pinned to fixed test values in load(), so changing them in deal_watcher.py
-does not break these tests.
-"""
-
-import copy
+import argparse
 import csv
+import collections
 import glob
-import importlib.util
-import io
+import hashlib
 import json
 import os
 import re
-import shutil
 import sqlite3
-import subprocess
 import sys
-import tempfile
-import unittest
-import urllib.error
-import warnings
-from contextlib import redirect_stdout
+import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCRIPT = os.path.join(REPO, "deal_watcher.py")
-WORKFLOW = os.path.join(REPO, ".github", "workflows", "watch.yml")
+SERPAPI_KEY = os.environ.get("SERPAPI_KEY", "")
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "")
 
-# The program keeps its database open for the whole run; that is fine, so hide the warning.
-warnings.simplefilter("ignore", ResourceWarning)
+# Set by --dry-run / --fixture: alerts are printed instead of pushed and the
+# database on disk is never modified.
+DRY_RUN = False
+# Problems found during this run; reported in one push at the end.
+ERRORS: list[str] = []
+# SerpAPI credits left, as last reported by the (free) Account API; None if unknown.
+CREDITS_LEFT: int | None = None
+# False when running from a fixture: no live lookups are made.
+ALLOW_LOOKUPS = True
+# From the free Account API: the plan's monthly allowance, usage and next reset date.
+PLAN: dict = {}
+# What happened this run, saved to status.json for the dashboard.
+STATUS: dict = {"searches": {}, "feeds": {}}
 
-try:
-    import yaml  # only needed for the workflow tests
-except ImportError:
-    yaml = None
+# === 1. SEARCH SETTINGS ===
+DEPARTURE_AIRPORTS = "SLC,PVU"
+# Airlines that fly from Provo (checked Dec 5, 2026: Wikipedia's PVU table, SLC's airline list).
+# Allegiant and Breeze fly only from PVU, American from both; every other airline only from SLC.
+# Explore doesn't say which airport a SLC,PVU fare leaves from, so the airline decides the label.
+# Update this if an airline starts or stops flying from Provo.
+PVU_AIRLINES = {"allegiant": "PVU", "breeze": "PVU", "american": "SLC/PVU"}
+ADULTS = 1                    # Searches and ceilings are per person
+FAMILY_SIZE = 4               # Only used for the "family of N" estimate line in alerts
+MAX_STOPS = 2                 # 1 = nonstop only, 2 = up to 1 stop, 0 = any stops
+TRIP_DURATIONS = [2]          # 2 = 1 week (6-8 days)
+MAX_FLIGHT_HOURS = 11         # Longest flight out (layovers included) the searches accept. Explore then returns the
+                              # cheapest fare within it, not a 26-hour overnight layover that is $10 cheaper.
+                              # It limits the flight out only; deal checks pick a sensible flight back.
+DEALS_MAX_FLIGHT_HOURS = 16   # The same for the Deals search, which covers the Caribbean and the South Pacific
+# Deals is searched without its one-week and stops filters (trial from Dec 4, 2026: with them
+# it returned only US cities and no usual prices). The watcher keeps only these trips:
+DEALS_MIN_NIGHTS = 5
+DEALS_MAX_NIGHTS = 10
+MAX_DOMESTIC_HOURS = MAX_FLIGHT_HOURS  # Backstop: never alert on a longer US flight
+
+# === 2. REGIONAL ROUND-TRIP PRICE CEILINGS (USD, CARRY-ON INCLUDED) ===
+# Set Nov 29, 2026 from Google's typical price range (Price research, Mar 2-9, 2027) plus the
+# carry-on fee: about the cheapest 20% of fares. See CHANGELOG.md for the evidence.
+SHORT_HAUL_WEST_MAX = 135     # Vegas, Phoenix, Denver, California, Seattle, etc.
+CENTRAL_US_MAX = 195          # Rest of the mainland west of the Mississippi (Texas, Midwest, Plains)
+EASTERN_US_MAX = 270          # East of the Mississippi, except Florida & Gulf (Atlanta, Chicago, New York...)
+FLORIDA_GULF_MAX = 290        # Florida & Gulf Coast beach airports
+ALASKA_TERRITORY_MAX = 430    # Alaska, Puerto Rico, USVI
+HAWAII_MAX = 400              # Direct SLC/PVU -> Hawaii ceiling
+SEARCH_BAGS = 1               # Carry-on bags priced into every search (SerpAPI `bags`). Prices then already
+                              # include the carry-on fee and CARRY_ON_FEES_RT is not added. 0 = base fares +
+                              # the estimated fees below.
+CREDIT_RESERVE = 20           # Deal checks are skipped if they would leave fewer than this many credits
+MEXICO_BEACH_MAX = 400        # Mexico's beach towns (Cancún, Los Cabos, Puerto Vallarta...)
+CARIBBEAN_MAX = 500           # Caribbean islands and Central America
+NEAR_INTL_MAX = 340           # Canada and the rest of Mexico (not watched with WARM_BEACHES_ONLY_ABROAD)
+EUROPE_SA_MAX = 580           # Europe & South America
+LONG_HAUL_PACIFIC_MAX = 750   # Asia, Australia, New Zealand, Middle East, Africa
+RE_ALERT_DROP = 25            # Re-alert only if an already-seen fare drops $25+
+RE_ALERT_AFTER_DAYS = 14      # ...or, after this many days, if it's back at (or under) the last alert's price
+LOW_QUOTA_WARN = 20           # Push a warning (once a month) when SerpAPI credits left drop below this
+CARRY_ON_RETRY_DAYS = 7       # If the everywhere search can't price a carry-on, use fee estimates this many days
+# Which Utah weekdays the occasional searches run, on that day's first run (1 credit each).
+# Use day names like "Tue" or "Mon,Wed,Fri", "daily" for every day, or "" to turn one off.
+# There's no reliable "best day": airlines often launch sales early in the week, so Tuesday
+# is a reasonable pick, but prices change every day.
+# Region searches (1 credit each): Explore searched for one region, the way the Hawaii search
+# works. The everywhere search rarely or never returns these places (Cancún, Puerto Vallarta,
+# San Juan, St. Thomas, Anchorage). Each has its own days and flight-out limit; a search's
+# results only add places the everywhere search didn't return. "" days turns one off.
+AREA_SCANS = {
+    "Mexico": {"area": "/m/0b90_r", "days": "Mon,Wed,Fri", "max_hours": 11},  # beach towns 5-9h with a stop
+    "Caribbean": {"area": "/m/0261m", "days": "Tue", "max_hours": 14},         # islands 8-11h+ with a stop
+    "Alaska": {"area": "/m/0hjy", "days": "Thu", "max_hours": 11},
+}
+AREA_SCANS_FROM = "2026-12-27"    # They start when SerpAPI credits renew (not enough to spare before then)
+MONTH_SCAN_DAYS = "Tue,Wed,Thu"   # Evening runs: one extra everywhere search for a single month (1 credit).
+MONTH_SCAN_DAILY_FROM = "2026-12-27"  # ...every evening from when credits renew.
+# The normal search picks each destination's cheapest dates in the next 6 months, which in the
+# first week was January or February for 55 of 60 places; this one rotates through the months
+# after that (2-6 months ahead), so later trips and shoulder seasons get prices too.
+SLOW_EXTRA_MIN = 240              # A flight out this much slower than the fastest seen for that city is noted
+                                  # as a likely long layover (Explore doesn't say how long layovers are)
+DEALS_SCAN_DAYS = "Mon,Wed,Fri"  # Google Flights Deals search
+DEALS_DEPARTURE = "SLC"       # Deals finds nothing when given two airports, so it searches from SLC only
+DEAL_CHECK_BUDGET = 30        # SerpAPI credits per billing period for checking alerted fares (3 per deal)
+DEAL_CHECK_MAX_LAYOVER_MIN = 240  # A deal check prefers flights with no layover longer than this (or overnight)
+EXCEPTIONAL_DISCOUNT_PCT = 65 # A Deals fare this far below Google's usual price alerts even over its ceiling
+EMPTY_RESULTS_ALERT_RUNS = 3  # SerpAPI "Empty results" is usually a passing hiccup: only a warning until a
+                              # search has come back empty this many runs in a row (about 1.5 days)
+RSS_FAIL_ALERT_RUNS = 6       # A feed that fails this many runs in a row (~3 days) triggers one error push
+
+# === 3. ROUND-TRIP OVERHEAD CARRY-ON FEE SURCHARGES (USD) ===
+# Used only when a search can't price the carry-on itself (SEARCH_BAGS = 0, or the fallback).
+# Checked November 2026. Fees vary by route and date, so these are typical round-trip amounts.
+CARRY_ON_FEES_RT = {
+    "frontier": 80,           # Bags test: +$64 to +$80 round trip on 12 routes (median +$80)
+    "breeze": 90,             # Bags test: +$90 round trip on 3 routes (Nice fare has no carry-on)
+    "allegiant": 90,          # Allegiant lists $10-$75 per flight; about $45 each way when added at booking
+}
+# Spirit stopped flying in 2026, and JetBlue Blue Basic has included a carry-on since September 2024.
+UNITED_NA_CARRY_ON_RT = 45    # United Basic Economy allows no carry-on in the US; this is the typical extra
+                              # for a fare that includes one (bags test: +$4 and +$42)
+
+# === 4. FREE MISTAKE-FARE RSS FEEDS (0 SERPAPI CREDITS) ===
+RSS_FEEDS = [
+    ("The Flight Deal", "https://www.theflightdeal.com/feed/"),
+]
+RSS_ORIGIN_PATTERN = re.compile(r"\b(SLC|Salt Lake|PVU|Provo)\b", re.IGNORECASE)
+
+FLORIDA_GULF_CITIES = {
+    "Orlando", "Sanford", "Tampa", "St. Petersburg", "Clearwater",
+    "Miami", "Fort Lauderdale", "Fort Myers", "Sarasota", "Bradenton",
+    "Pensacola", "Panama City", "Fort Walton Beach", "Destin", "Valparaiso",
+    "West Palm Beach", "Key West", "Jacksonville", "Daytona Beach",
+    "Melbourne", "Punta Gorda", "Vero Beach", "Gulfport", "Biloxi", "Mobile"
+}
+
+SHORT_HAUL_WEST_CITIES = {
+    "Las Vegas", "Phoenix", "Denver", "Los Angeles", "San Diego",
+    "Burbank", "Santa Ana", "Ontario", "Long Beach", "San Francisco",
+    "Oakland", "San Jose", "Sacramento", "Seattle", "Portland",
+    "Boise", "Reno", "Spokane", "Palm Springs", "Tucson", "Albuquerque",
+    # Smaller western airports (added Nov 30, 2026: they were getting the Central US ceiling)
+    "Santa Rosa", "Monterey", "Fresno", "Bakersfield", "Santa Barbara", "San Luis Obispo",
+    "Redding", "Arcata", "Mammoth Lakes", "Eugene", "Medford", "Redmond", "Bend", "Bellingham",
+    "Pasco", "Wenatchee", "Yakima", "Walla Walla", "Pullman", "Lewiston", "Idaho Falls",
+    "Twin Falls", "Pocatello", "Sun Valley", "Hailey", "Missoula", "Bozeman", "Kalispell",
+    "Helena", "Butte", "Great Falls", "Billings", "Jackson", "Cody", "Casper", "Sheridan",
+    "Rock Springs", "Laramie", "Cheyenne", "Elko", "Grand Junction", "Aspen", "Vail", "Eagle",
+    "Steamboat Springs", "Hayden", "Montrose", "Gunnison", "Durango", "Telluride",
+    "Colorado Springs", "Flagstaff", "Prescott", "Yuma", "Mesa", "Sedona", "Santa Fe",
+}
+
+# Small airports you're not interested in (Dec 4, 2026): logged, never alert ("Not watched").
+NOT_WATCHED_CITIES = {
+    "Lanai", "Ho'olehua", "Hana",                                         # $800+ commuter flights
+    "Elko", "Twin Falls", "Idaho Falls", "Pocatello", "Grand Junction",   # Regional hops
+}
+
+# Utah destinations are close enough to drive, so they never alert ("Not watched").
+UTAH_CITIES = {
+    "Salt Lake City", "Provo", "Ogden", "Logan", "St. George", "Saint George", "Cedar City",
+    "Moab", "Vernal", "Canyonlands", "Kanab", "Bryce Canyon",
+}
+
+ALASKA_TERRITORY_CITIES = {
+    "Anchorage", "Fairbanks", "Juneau", "Ketchikan", "Sitka",
+    # Smaller Alaska airports the Alaska search may return (Explore only says "United States")
+    "Kodiak", "Homer", "Kenai", "Valdez", "Cordova", "Seward", "Talkeetna", "Denali", "Skagway",
+    "Haines", "Gustavus", "Petersburg", "Wrangell", "Yakutat", "King Salmon", "Dillingham",
+    "Bethel", "Nome", "Kotzebue", "Utqiagvik", "Barrow", "Deadhorse", "Prudhoe Bay",
+    "Unalaska", "Dutch Harbor", "Aniak", "Galena", "McGrath",
+    "San Juan", "Aguadilla", "Ponce", "Charlotte Amalie", "Christiansted",
+    "Saint Croix", "St. Croix", "Saint Thomas", "St. Thomas", "Saint John", "St. John"
+}
+
+# East of the Mississippi (Florida & Gulf cities have their own list). Ambiguous names
+# like Jackson (usually Jackson Hole from Utah) or Columbia are left to Central US.
+EASTERN_US_CITIES = {
+    "Atlanta", "Savannah", "Augusta", "Columbus", "Macon", "Birmingham", "Huntsville", "Montgomery",
+    "Nashville", "Memphis", "Knoxville", "Chattanooga", "Tri-Cities", "Louisville", "Lexington",
+    "Charlotte", "Raleigh", "Asheville", "Greensboro", "Wilmington", "Charleston", "Greenville",
+    "Myrtle Beach", "Hilton Head", "Richmond", "Norfolk", "Roanoke", "Washington, D.C.", "Washington",
+    "Baltimore", "Philadelphia", "Pittsburgh", "Harrisburg", "Allentown", "New York", "Newark",
+    "Albany", "Buffalo", "Rochester", "Syracuse", "Ithaca", "Boston", "Providence", "Hartford",
+    "Burlington", "Manchester", "Bangor", "Chicago", "Milwaukee", "Madison",
+    "Green Bay", "Detroit", "Grand Rapids", "Lansing", "Traverse City", "Indianapolis", "Cincinnati",
+    "Cleveland", "Dayton", "Akron", "Toledo", "Fort Wayne", "South Bend", "Atlantic City",
+}
+
+HAWAII_CITIES = {
+    "Honolulu", "Oahu", "Kahului", "Maui", "Kailua-Kona", "Kona",
+    "Big Island", "Lihue", "Kauai", "Hilo", "Kapalua", "Waimea", "Lanai City",
+    "Lanai", "Hana", "Ho'olehua", "Molokai", "Kaunakakai"
+}
+
+# Warm-beach places abroad (Caribbean, Central America, South Pacific). With
+# WARM_BEACHES_ONLY_ABROAD, these and the Mexican beach towns below are the only
+# international destinations that alert; everything abroad is still logged.
+WARM_BEACHES_ONLY_ABROAD = True
+CARIBBEAN_CENTRAL_AMERICA = {
+    "Bahamas", "The Bahamas", "Jamaica", "Dominican Republic", "Puerto Rico", "U.S. Virgin Islands",
+    "British Virgin Islands", "Cayman Islands", "Turks and Caicos", "Turks and Caicos Islands",
+    "Aruba", "Curaçao", "Curacao", "Bonaire", "Caribbean Netherlands", "Sint Maarten",
+    "Saint Martin", "Anguilla", "Antigua and Barbuda", "Saint Kitts and Nevis", "St. Kitts and Nevis",
+    "Montserrat", "Guadeloupe", "Martinique", "Dominica", "Saint Lucia", "St. Lucia",
+    "Saint Vincent and the Grenadines", "St. Vincent and the Grenadines", "Grenada", "Barbados",
+    "Trinidad and Tobago", "Bermuda", "Belize", "Costa Rica", "Honduras", "Panama", "Nicaragua",
+    "El Salvador",
+}
+SOUTH_PACIFIC = {"Fiji", "French Polynesia", "Cook Islands", "Samoa", "Tonga", "Vanuatu", "Guam"}
+WARM_BEACH_COUNTRIES = CARIBBEAN_CENTRAL_AMERICA | SOUTH_PACIFIC
+MEXICO_BEACH_CITIES = {
+    "Cancún", "Cancun", "San José del Cabo", "San Jose del Cabo", "Cabo San Lucas", "Los Cabos",
+    "Puerto Vallarta", "Nuevo Vallarta", "Mazatlán", "Mazatlan", "Cozumel", "Huatulco",
+    "Ixtapa", "Zihuatanejo", "Acapulco", "Loreto", "La Paz", "Manzanillo", "Tulum",
+    "Puerto Escondido", "Playa del Carmen",
+}
+
+NEAR_INTL_COUNTRIES = {"Mexico", "Canada", "Guatemala"} | CARIBBEAN_CENTRAL_AMERICA
+
+EUROPE_SA_COUNTRIES = {
+    "United Kingdom", "France", "Germany", "Italy", "Spain", "Netherlands",
+    "Ireland", "Portugal", "Switzerland", "Austria", "Belgium", "Denmark",
+    "Sweden", "Norway", "Finland", "Iceland", "Greece", "Poland", "Czechia",
+    "Hungary", "Croatia", "Scotland", "Colombia", "Peru", "Ecuador",
+    "Brazil", "Argentina", "Chile"
+}
+
+US_TERRITORIES = {"Puerto Rico", "U.S. Virgin Islands"}
+
+# Everything the watcher writes lives in data/ (the workflow commits it after each run).
+DATA_DIR = "data"
+DB_PATH = os.path.join(DATA_DIR, "deals.db")
+UTAH_TIME = timezone(timedelta(hours=-7))  # Mountain Standard Time; close enough for picking "today"
 
 
-def load(stub_network=True):
-    """A fresh copy of deal_watcher with fixed test settings and the network blocked.
-
-    stub_network=False keeps the real fetch functions (for tests that give it a fake urlopen).
-    """
-    os.environ["SERPAPI_KEY"] = "SECRETKEY123"
-    os.environ["NTFY_TOPIC"] = "secret-topic-abc"
-    spec = importlib.util.spec_from_file_location("deal_watcher_under_test", SCRIPT)
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-
-    # Pin everything you might tune, so tests check behavior, not today's numbers.
-    m.SHORT_HAUL_WEST_MAX = 110
-    m.CENTRAL_US_MAX = 195
-    m.EASTERN_US_MAX = 270
-    m.MEXICO_BEACH_MAX = 400
-    m.CARIBBEAN_MAX = 500
-    m.FLORIDA_GULF_MAX = 230
-    m.ALASKA_TERRITORY_MAX = 340
-    m.HAWAII_MAX = 360
-    m.NEAR_INTL_MAX = 340
-    m.EUROPE_SA_MAX = 580
-    m.LONG_HAUL_PACIFIC_MAX = 750
-    m.RE_ALERT_DROP = 25
-    m.CARRY_ON_FEES_RT = {"frontier": 95, "allegiant": 85, "breeze": 85, "spirit": 90, "jetblue": 80}
-    m.UNITED_NA_CARRY_ON_RT = 90
-    m.SEARCH_BAGS = 1
-    m.DEALS_SCAN_DAYS = ""  # Deals tests turn this on explicitly
-    m.AREA_SCANS = {}  # region-search tests set this explicitly
-    m.AREA_SCANS_FROM = "2000-01-01"
-    m.MONTH_SCAN_DAYS = ""  # month-search tests turn this on explicitly
-    m.MONTH_SCAN_DAILY_FROM = "2999-01-01"
-    m.EXCEPTIONAL_DISCOUNT_PCT = 65
-    m.WARM_BEACHES_ONLY_ABROAD = False  # the warm-beach tests turn this on explicitly
-    m.EMPTY_RESULTS_ALERT_RUNS = 3
-    m.CREDIT_RESERVE = 20
-    m.FAMILY_SIZE = 4
-
-    m.RSS_FEEDS = []
-    m.ALLOW_LOOKUPS = False  # deal-check tests turn this on explicitly
-
-    def no_network(*args, **kwargs):
-        raise AssertionError("a test tried to use the network")
-
-    m.urlopen = no_network
-    if stub_network:
-        m.fetch_flights = no_network
-        m.fetch_deals = no_network
-        m.fetch_explore_deals = no_network
-        m.check_quota = lambda conn: None
-    return m
-
-
-def dest(name, price, airline="Delta", country="United States", start="2027-03-01", end="2027-03-08",
-         code="XXX", stops=1, minutes=300):
-    return {"name": name, "country": country, "flight_price": price, "start_date": start, "end_date": end,
-            "airline": airline, "number_of_stops": stops, "flight_duration": minutes,
-            "destination_airport": {"code": code}}
-
-
-# Base fares (no "bags" key), like the files saved before carry-on pricing.
-FIXTURE = {"2": {
-    "general": [
-        dest("Las Vegas", 38, "Southwest", start="2027-01-30", end="2027-02-06", code="LAS", stops=0, minutes=90),
-        dest("Melbourne", 700, "Qantas", "Australia", "2027-02-01", "2027-02-08", "MEL", minutes=1200),
-        dest("Panama City", 300, "Copa", "Panama", "2027-02-02", "2027-02-09", "PTY", minutes=600),
-        dest("Orlando", 220, "Spirit", start="2027-01-23", end="2027-01-30", code="MCO", stops=0, minutes=240),
-        dest("Boston", 150, "Delta", code="BOS", minutes=420),
-        dest("Paris", 900, "Air France", "France", code="CDG", minutes=900),
-        {"name": "Nowhere", "country": "United States", "start_date": "2027-03-01", "end_date": "2027-03-08"},
-    ],
-    "hawaii": [dest("Honolulu", 300, "Alaska", start="2027-02-10", end="2027-02-17", code="HNL", stops=0, minutes=400)],
-    "hub_hawaii": [dest("Kahului", 200, "Hawaiian", start="2027-02-10", end="2027-02-17", code="OGG", stops=0, minutes=330)],
-}}
-ALERT_CITIES = {"Las Vegas", "Melbourne", "Panama City", "Boston", "Honolulu"}  # Kahului was a hub fare (hub scan removed Dec 5)
+def init_db(dry_run: bool = False):
+    if dry_run:
+        # Work on an in-memory copy so a dry run never touches deals.db.
+        conn = sqlite3.connect(":memory:")
+        if os.path.exists(DB_PATH):
+            disk = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+            disk.backup(conn)
+            disk.close()
+    else:
+        os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
+        conn = sqlite3.connect(DB_PATH)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS seen_deals (
+            deal_key TEXT PRIMARY KEY,
+            lowest_price INTEGER NOT NULL,
+            last_alerted TEXT NOT NULL
+        )
+    """)
+    # Results of deal checks (JSON), shown on the dashboard.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS deal_checks (
+            deal_key TEXT PRIMARY KEY,
+            checked_at TEXT NOT NULL,
+            data TEXT NOT NULL
+        )
+    """)
+    # Every alert sent, for the dashboard's "Recent alerts".
+    has_alerts = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'alerts'").fetchone()
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS alerts (
+            sent_at TEXT NOT NULL,
+            title TEXT NOT NULL,
+            city TEXT,
+            price INTEGER,
+            url TEXT
+        )
+    """)
+    # Where each destination is (Explore returns its coordinates), for the dashboard's map.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS places (
+            city TEXT NOT NULL,
+            country TEXT NOT NULL,
+            lat REAL NOT NULL,
+            lon REAL NOT NULL,
+            PRIMARY KEY (city, country)
+        )
+    """)
+    if not has_alerts:
+        # Alerts sent before this table existed: only the destination, price and time are known.
+        for key, price, sent_at in conn.execute(
+                "SELECT deal_key, lowest_price, last_alerted FROM seen_deals").fetchall():
+            parts = key.split("|")
+            if parts[0] in ("SLC/PVU", "SLC", "PVU") and len(parts) >= 2:
+                conn.execute("INSERT INTO alerts VALUES (?, ?, ?, ?, NULL)",
+                             (sent_at, f"${price}: {parts[1]}", parts[1], price))
+    conn.commit()
+    return conn
 
 
-class FakeResp(io.BytesIO):
-    def __enter__(self):
-        return self
+ALERTS_KEEP = 200  # alerts kept for the dashboard
 
-    def __exit__(self, *args):
+
+def remember_places(conn: sqlite3.Connection, destinations: list[dict]):
+    """Save each destination's coordinates (Explore's gps_coordinates) for the dashboard's map."""
+    if DRY_RUN:
+        return
+    for d in destinations:
+        gps = d.get("gps_coordinates") or {}
+        lat, lon, city = gps.get("latitude"), gps.get("longitude"), d.get("name")
+        if city and isinstance(lat, (int, float)) and isinstance(lon, (int, float)):
+            conn.execute("INSERT OR REPLACE INTO places VALUES (?, ?, ?, ?)",
+                         (city, d.get("country", "United States"), round(lat, 3), round(lon, 3)))
+    conn.commit()
+
+
+def places_for(conn: sqlite3.Connection, keys) -> dict:
+    """Coordinates by "city|country" for the destinations on the dashboard."""
+    wanted = {tuple(k.split("|")[1:3]) for k in keys}
+    return {f"{c}|{n}": [lat, lon] for c, n, lat, lon in conn.execute("SELECT city, country, lat, lon FROM places")
+            if (c, n) in wanted}
+
+
+def log_alert(conn: sqlite3.Connection, title: str, city: str | None, price, url: str):
+    """Remember a sent alert (the newest ALERTS_KEEP are kept)."""
+    conn.execute("INSERT INTO alerts VALUES (?, ?, ?, ?, ?)",
+                 (datetime.now(timezone.utc).isoformat(), title, city,
+                  price if isinstance(price, (int, float)) else None, url))
+    conn.execute("DELETE FROM alerts WHERE rowid NOT IN "
+                 "(SELECT rowid FROM alerts ORDER BY sent_at DESC LIMIT ?)", (ALERTS_KEEP,))
+    conn.commit()
+
+
+def recent_alerts(conn: sqlite3.Connection, limit: int = 20) -> list[dict]:
+    rows = conn.execute("SELECT sent_at, title, city, price, url FROM alerts ORDER BY sent_at DESC LIMIT ?",
+                        (limit,)).fetchall()
+    return [{"sent_at": a, "title": t, "city": c, "price": p, "url": u} for a, t, c, p, u in rows]
+
+
+def country_name(country: str) -> str:
+    """Google writes some countries with "&" ("St. Kitts & Nevis", "Turks & Caicos Islands");
+    the lists here use "and"."""
+    country = (country or "").replace(" & ", " and ")
+    return {"St. Vincent and Grenadines": "St. Vincent and the Grenadines"}.get(country, country)
+
+
+def get_region(city: str, country: str) -> str:
+    """The ceiling region a destination belongs to (also used by the dashboard)."""
+    country = country_name(country)
+    # The city lists below are US-only. Without the country check, "Melbourne,
+    # Australia" or "Panama City, Panama" would match the Florida lists.
+    in_us = country == "United States"
+    if in_us and city in HAWAII_CITIES:
+        return "Hawaii"
+    if (in_us or country in US_TERRITORIES) and city in ALASKA_TERRITORY_CITIES:
+        return "Alaska & territories"
+    if in_us and city in FLORIDA_GULF_CITIES:
+        return "Florida & Gulf"
+    if in_us and city in SHORT_HAUL_WEST_CITIES:
+        return "West"
+    if in_us and city in EASTERN_US_CITIES:
+        return "Eastern US"
+    if in_us:
+        return "Central US"
+    if country == "Mexico" and city in MEXICO_BEACH_CITIES:
+        return "Mexico beaches"
+    if country in CARIBBEAN_CENTRAL_AMERICA:
+        return "Caribbean & Central America"
+    if country in NEAR_INTL_COUNTRIES:
+        return "Near international"
+    if country in EUROPE_SA_COUNTRIES:
+        return "Europe & South America"
+    return "Long haul"
+
+
+def is_watched(city: str, country: str) -> bool:
+    """Whether this destination can alert. Everything in the US (and its territories)
+    can, except Utah (UTAH_CITIES: you'd drive); abroad, only warm beaches when
+    WARM_BEACHES_ONLY_ABROAD is on."""
+    country = country_name(country)
+    if country in ("United States", "") and (city in UTAH_CITIES or city in NOT_WATCHED_CITIES):
         return False
+    if country == "United States" or country in US_TERRITORIES or not WARM_BEACHES_ONLY_ABROAD:
+        return True
+    if country == "Mexico":
+        return city in MEXICO_BEACH_CITIES
+    return country in WARM_BEACH_COUNTRIES
 
 
-class InTempDir(unittest.TestCase):
-    """Each test runs in its own empty folder, so deals.db and history/ start fresh."""
-
-    def setUp(self):
-        warnings.simplefilter("ignore", ResourceWarning)  # unittest resets filters per test
-        self._old = os.getcwd()
-        self._dir = tempfile.mkdtemp()
-        os.chdir(self._dir)
-
-    def tearDown(self):
-        os.chdir(self._old)
-        shutil.rmtree(self._dir, ignore_errors=True)
-
-    def quiet(self, fn, *args, **kwargs):
-        """Run fn with its printing captured; returns (result, printed text)."""
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            result = fn(*args, **kwargs)
-        return result, buf.getvalue()
-
-    def keys(self, prefix=""):
-        conn = sqlite3.connect("deals.db")
-        rows = conn.execute("SELECT deal_key FROM seen_deals").fetchall()
-        conn.close()
-        return [r[0] for r in rows if r[0].startswith(prefix)]
+def region_ceilings() -> dict[str, int]:
+    # Built on each call so edited (or test-pinned) settings are always used.
+    return {
+        "Hawaii": HAWAII_MAX,
+        "Alaska & territories": ALASKA_TERRITORY_MAX,
+        "Florida & Gulf": FLORIDA_GULF_MAX,
+        "West": SHORT_HAUL_WEST_MAX,
+        "Central US": CENTRAL_US_MAX,
+        "Eastern US": EASTERN_US_MAX,
+        "Mexico beaches": MEXICO_BEACH_MAX,
+        "Caribbean & Central America": CARIBBEAN_MAX,
+        "Near international": NEAR_INTL_MAX,
+        "Europe & South America": EUROPE_SA_MAX,
+        "Long haul": LONG_HAUL_PACIFIC_MAX,
+    }
 
 
-def live_module(pushes):
-    """deal_watcher set up for a 'real' run whose pushes are collected instead of sent."""
-    m = load()
-    m.DRY_RUN = False
-    m.send_push = lambda title, body, url, **kw: pushes.append((title, body))
-    return m
+def get_threshold(city: str, country: str) -> int:
+    return region_ceilings()[get_region(city, country)]
 
 
-# ---------------------------------------------------------------------------
-class TestCeilingsAndFees(unittest.TestCase):
-    def setUp(self):
-        self.m = load()
-
-    def test_regions(self):
-        cases = [
-            ("Melbourne", "Australia", 750), ("Panama City", "Panama", 500),
-            ("Panama City", "United States", 230), ("Melbourne", "United States", 230),
-            ("Honolulu", "United States", 360), ("San Juan", "Puerto Rico", 340),
-            ("Anchorage", "United States", 340), ("Las Vegas", "United States", 110),
-            ("Boston", "United States", 270), ("Paris", "France", 580),
-            ("Cancun", "Mexico", 400), ("Tokyo", "Japan", 750),
-            ("Dallas", "United States", 195), ("Jackson", "United States", 110),
-            ("Santa Rosa", "United States", 110), ("Twin Falls", "United States", 110),
-            ("Atlanta", "United States", 270), ("Chicago", "United States", 270),
-            ("Washington, D.C.", "United States", 270), ("Monterrey", "Mexico", 340),
-            ("Toronto", "Canada", 340), ("Nassau", "Bahamas", 500),
-            ("Hana", "United States", 360), ("Ho'olehua", "United States", 360), ("Lanai", "United States", 360),
-        ]
-        for city, country, want in cases:
-            with self.subTest(city=city, country=country):
-                self.assertEqual(self.m.get_threshold(city, country), want)
-
-    def test_alaska_towns(self):
-        for city in ("Anchorage", "Kodiak", "Nome", "Juneau"):
-            self.assertEqual(self.m.get_region(city, "United States"), "Alaska & territories", city)
-
-    def test_utah_is_not_watched(self):
-        for city in ("St. George", "Cedar City", "Moab", "Lanai", "Ho'olehua", "Hana", "Elko", "Twin Falls",
-                     "Idaho Falls", "Pocatello", "Grand Junction"):
-            self.assertFalse(self.m.is_watched(city, "United States"), city)
-        self.assertTrue(self.m.is_watched("Las Vegas", "United States"))
-
-    def test_region_names(self):
-        region = self.m.get_region
-        self.assertEqual(region("Dallas", "United States"), "Central US")
-        self.assertEqual(region("New York", "United States"), "Eastern US")
-        self.assertEqual(region("Cancún", "Mexico"), "Mexico beaches")
-        self.assertEqual(region("Monterrey", "Mexico"), "Near international")
-        self.assertEqual(region("Montego Bay", "Jamaica"), "Caribbean & Central America")
-        self.assertEqual(region("San Juan", "Puerto Rico"), "Alaska & territories")
-        self.assertEqual(set(self.m.region_ceilings()), {
-            "Hawaii", "Alaska & territories", "Florida & Gulf", "West", "Central US",
-            "Eastern US", "Mexico beaches", "Caribbean & Central America", "Near international",
-            "Europe & South America", "Long haul"})
-
-    def test_shipped_settings(self):
-        spec = importlib.util.spec_from_file_location("deal_watcher_as_shipped", SCRIPT)
-        shipped = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(shipped)
-        self.assertEqual(shipped.AREA_SCANS, {
-            "Mexico": {"area": "/m/0b90_r", "days": "Mon,Wed,Fri", "max_hours": 11},
-            "Caribbean": {"area": "/m/0261m", "days": "Tue", "max_hours": 14},
-            "Alaska": {"area": "/m/0hjy", "days": "Thu", "max_hours": 11}})
-        self.assertEqual(shipped.AREA_SCANS_FROM, "2026-12-27")
-        self.assertEqual((shipped.MONTH_SCAN_DAYS, shipped.MONTH_SCAN_DAILY_FROM), ("Tue,Wed,Thu", "2026-12-27"))
-        self.assertFalse(hasattr(shipped, "HUB_SCAN_DAYS"), "hub scan removed Dec 5")
-        self.assertEqual((shipped.DEALS_MIN_NIGHTS, shipped.DEALS_MAX_NIGHTS, shipped.RE_ALERT_AFTER_DAYS), (5, 10, 14))
-
-    def test_shipped_ceilings(self):
-        """The ceilings approved on Nov 29, 2026 (load() pins test values, so read the file as shipped)."""
-        spec = importlib.util.spec_from_file_location("deal_watcher_as_shipped", SCRIPT)
-        shipped = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(shipped)
-        self.assertEqual(shipped.region_ceilings(), {
-            "Hawaii": 400, "Alaska & territories": 430, "Florida & Gulf": 290,
-            "West": 135, "Central US": 195, "Eastern US": 270, "Mexico beaches": 400,
-            "Caribbean & Central America": 500, "Near international": 340,
-            "Europe & South America": 580, "Long haul": 750})
-
-    def test_carry_on_fees(self):
-        fee = self.m.get_carry_on_surcharge
-        self.assertEqual(fee("United", "United States"), 90)
-        self.assertEqual(fee("Delta and United", "Canada"), 0)
-        self.assertEqual(fee("United and Delta", "United States"), 0)
-        self.assertEqual(fee("United", "France"), 0)
-        self.assertEqual(fee("Frontier", "United States"), 95)
-        self.assertEqual(fee("Delta", "United States"), 0)
-        self.assertEqual(fee("", "United States"), 0)
+def get_carry_on_surcharge(airline: str, country: str) -> int:
+    if not airline:
+        return 0
+    lower = airline.lower()
+    surcharge = 0
+    for carrier, fee in CARRY_ON_FEES_RT.items():
+        if carrier in lower:
+            surcharge = max(surcharge, fee)
+    # United Basic excludes a carry-on, but an itinerary like "Delta and United"
+    # is sold by another airline, so only charge when United is the only carrier.
+    only_united = all("united" in part for part in re.split(r",| and ", lower) if part.strip())
+    if only_united and country in {"United States", "Canada", "Mexico"}:
+        surcharge = max(surcharge, UNITED_NA_CARRY_ON_RT)
+    return surcharge
 
 
-# ---------------------------------------------------------------------------
-class TestDryRun(InTempDir):
-    def test_fixture_dry_run_prints_alerts_and_changes_nothing(self):
-        with open("f.json", "w") as fh:
-            json.dump(FIXTURE, fh)
-        m = load()
-        sys.argv = ["deal_watcher.py", "--fixture", "f.json"]
-        rc, out = self.quiet(m.main)
-        alerts = [l for l in out.splitlines() if l.startswith("[DRY RUN] push:")]
-        self.assertEqual(rc, 0, m.ERRORS)
-        self.assertEqual(len(alerts), 5, alerts)
-        for city in ALERT_CITIES:
-            self.assertTrue(any(city in a for a in alerts), city)
-        self.assertFalse(any("Orlando" in a for a in alerts), "Orlando is $220 + $90 Spirit bag = $310 > $230")
-        self.assertFalse(any("Paris" in a for a in alerts))
-        self.assertTrue(all("RT/person" in a for a in alerts))
-        self.assertNotIn("Hub", out, "hub results in old saved runs are ignored")
-        self.assertIn("Family of 4: ~$152", out)  # Las Vegas $38 x 4
-        self.assertIn("Carrier: Southwest (Nonstop, 1h 30m flight out)", out)
-        self.assertIn("Carrier: Delta (1 stop, 7h 00m flight out)", out)
-        self.assertFalse(os.path.exists("deals.db"))
-        self.assertFalse(os.path.exists("history"))
+def fetch_explore_deals(
+    travel_duration: int,
+    departure_id: str = DEPARTURE_AIRPORTS,
+    arrival_area_id: str | None = None,
+    bags: int = 0,
+    max_duration: int | None = None,
+    month: int = 0,
+) -> list[dict]:
+    """One Travel Explore search (1 credit). max_duration is in minutes for the flight
+    out; None uses MAX_FLIGHT_HOURS, 0 means no limit. month 1-12 searches only that month
+    (0: the next 6 months)."""
+    if max_duration is None:
+        max_duration = MAX_FLIGHT_HOURS * 60
+    params = {
+        "engine": "google_travel_explore",
+        "departure_id": departure_id,
+        "adults": ADULTS,
+        "stops": MAX_STOPS,
+        "travel_duration": travel_duration,
+        "travel_mode": 1,  # flights only; by default Explore also lists places reached by other ways of travel
+        "currency": "USD",
+        "gl": "us",
+        "hl": "en",
+        "api_key": SERPAPI_KEY,
+    }
+    if month:
+        params["month"] = month
+    if arrival_area_id:
+        params["arrival_area_id"] = arrival_area_id
+    if bags:
+        params["bags"] = bags
+    if max_duration:
+        params["max_duration"] = max_duration  # minutes
+
+    query = urlencode(params)
+    req = Request(f"https://serpapi.com/search?{query}")
+    with urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if "error" in data:
+        raise RuntimeError(data["error"])
+    return data.get("destinations", [])
 
 
-# ---------------------------------------------------------------------------
-class TestLiveRun(InTempDir):
-    def test_alerts_once_then_dedupes_and_logs_history(self):
-        pushes = []
-        m = live_module(pushes)
-        self.quiet(m.run, copy.deepcopy(FIXTURE))
-        self.assertEqual(len(pushes), 5)
-        self.assertEqual(len(self.keys("SLC/PVU|")), 5)
-        self.quiet(m.run, copy.deepcopy(FIXTURE))
-        self.assertEqual(len(pushes), 5, "second run must not repeat alerts")
-
-        files = glob.glob("history/prices-*.csv")
-        self.assertEqual(len(files), 1)
-        with open(files[0], newline="") as fh:
-            rows = list(csv.reader(fh))
-        self.assertEqual(rows[0], m.HISTORY_COLUMNS)
-        self.assertEqual(len(rows), 1 + 14)  # 7 usable fares x 2 runs (the old hub fare is ignored)
-        cols = rows[0]
-        cities = {r[cols.index("city")] for r in rows[1:]}
-        self.assertTrue({"Orlando", "Paris"} <= cities, "fares that don't alert are logged too")
-        self.assertEqual({r[cols.index("scan")] for r in rows[1:]}, {"direct"})
-
-    def test_price_drop_realerts(self):
-        pushes = []
-        m = live_module(pushes)
-        boston = {"2": {"general": [dest("Boston", 150)], "hawaii": [], "hub_hawaii": []}}
-        self.quiet(m.run, boston)
-        boston["2"]["general"][0]["flight_price"] = 140  # only $10 cheaper
-        self.quiet(m.run, boston)
-        self.assertEqual(len(pushes), 1)
-        boston["2"]["general"][0]["flight_price"] = 120  # $30 cheaper
-        self.quiet(m.run, boston)
-        self.assertEqual(len(pushes), 2)
-        self.assertIn("down from $150", pushes[-1][0])
-
-    def test_failed_push_is_retried_later(self):
-        pushes = []
-        m = live_module(pushes)
-
-        def flaky(title, body, url, **kw):
-            if "Boston" in title:
-                raise OSError("ntfy down")
-            pushes.append((title, body))
-
-        m.send_push = flaky
-        self.quiet(m.run, copy.deepcopy(FIXTURE))
-        self.assertFalse(any("Boston" in k for k in self.keys()))
-        self.assertEqual(len(self.keys("SLC/PVU|")), 4)
-        self.assertTrue(any("Boston" in e for e in m.ERRORS))
-        self.assertTrue(any(t == "Flight watcher error" for t, _ in pushes))
+def send_push(
+    title: str,
+    body: str,
+    click_url: str,
+    priority: str = "high",
+    tags: str = "airplane,money_with_wings",
+):
+    if DRY_RUN:
+        print(f"[DRY RUN] push: {title}\n{body}\n(click: {click_url})\n")
+        return
+    headers = {
+        "Title": title,
+        "Priority": priority,
+        "Tags": tags,
+        "Click": click_url,
+    }
+    req = Request(
+        f"https://ntfy.sh/{NTFY_TOPIC}",
+        data=body.encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    with urlopen(req, timeout=15):
+        pass
 
 
-# ---------------------------------------------------------------------------
-class TestCarryOnPricing(InTempDir):
-    def test_live_searches_ask_for_a_carry_on_and_add_no_fee(self):
-        calls = []
-        m = load()
-        m.DRY_RUN = True
-
-        def fake(dur, departure_id=None, arrival_area_id=None, bags=0):
-            calls.append(bags)
-            if arrival_area_id is None:
-                return [dest("Las Vegas", 102, "Frontier", code="LAS"), dest("Phoenix", 130, "Frontier", code="PHX")]
-            return []
-
-        m.fetch_explore_deals = fake
-        _, out = self.quiet(m.run, None, "saved.json")
-        self.assertEqual(calls, [1, 1])
-        self.assertIn("$102 RT/person: SLC -> Las Vegas", out)
-        self.assertIn("Total: $102 w/ carry-on", out)
-        self.assertNotIn("-> Phoenix", out)
-        with open("saved.json") as fh:
-            self.assertEqual(json.load(fh)["2"]["bags"], 1)
-
-    def test_old_fixture_still_adds_fees(self):
-        m = load()
-        m.DRY_RUN = True
-        fx = {"2": {"general": [dest("Las Vegas", 38, "Frontier", code="LAS")], "hawaii": [], "hub_hawaii": []}}
-        _, out = self.quiet(m.run, fx)
-        self.assertNotIn("RT/person", out, "$38 + $95 fee = $133 is over $110")
-
-    def test_bags_param_sent_only_when_asked(self):
-        m = load(stub_network=False)
-        urls = []
-        m.urlopen = lambda req, timeout=0: (urls.append(req.full_url), FakeResp(b'{"destinations": []}'))[1]
-        m.fetch_explore_deals(2, bags=1)
-        m.fetch_explore_deals(2)
-        self.assertIn("bags=1", urls[0])
-        self.assertNotIn("bags", urls[1])
-        self.assertIn("max_duration=660", urls[0], "11-hour limit on the flight out by default")
-        m.fetch_explore_deals(2, max_duration=0)
-        self.assertNotIn("max_duration", urls[2])
+def redact(text: str) -> str:
+    # Logs on a public repo and ntfy are both public, so never let a secret through.
+    for secret in (SERPAPI_KEY, NTFY_TOPIC):
+        if secret:
+            text = text.replace(secret, "***")
+    return text
 
 
+def record_error(message: str):
+    message = redact(message)
+    print(f"ERROR: {message}")
+    ERRORS.append(message)
 
-# ---------------------------------------------------------------------------
-class TestCarryOnFallback(InTempDir):
-    """SerpAPI sometimes returns "Empty results" for the everywhere search with bags=1."""
 
-    def env(self, carry_on_works=False):
-        self.calls, self.pushes = [], []
-        m = live_module(self.pushes)
-        self.works = {"on": carry_on_works}
+def guarded(label: str, fn, *args, **kwargs):
+    """Run one stage; a failure is recorded and the remaining stages still run."""
+    try:
+        return fn(*args, **kwargs)
+    except Exception as exc:
+        record_error(f"{label} failed: {exc}")
 
-        def fake(dur, departure_id=None, arrival_area_id=None, bags=0):
-            self.calls.append((departure_id, arrival_area_id, bags))
-            if arrival_area_id is None:
-                if bags and not self.works["on"]:
-                    raise RuntimeError('Empty results for departure_id: "SLC,PVU".')
-                return [dest("Las Vegas", 10 if not bags else 102, "Frontier", code="LAS")]
-            return []
 
-        m.fetch_explore_deals = fake
-        self.m = m
-        return m
+def new_errors_today(conn: sqlite3.Connection, errors: list[str]) -> list[str]:
+    """Errors not already pushed today (Utah time). Each one is remembered for the rest of the day."""
+    today = f"{datetime.now(UTAH_TIME):%Y-%m-%d}"
+    conn.execute(
+        "DELETE FROM seen_deals WHERE deal_key LIKE 'error|%' AND deal_key NOT LIKE ?",
+        (f"error|{today}|%",),
+    )
+    fresh = []
+    for message in errors:
+        key = f"error|{today}|{hashlib.sha1(message.encode('utf-8')).hexdigest()[:16]}"
+        if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (key,)).fetchone():
+            continue
+        fresh.append(message)
+        conn.execute(
+            "INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, 0, ?)",
+            (key, datetime.now(timezone.utc).isoformat()),
+        )
+    conn.commit()
+    return fresh
 
-    def general_calls(self):
-        return [c[2] for c in self.calls if c[1] is None]
 
-    def test_falls_back_to_fee_estimates_without_an_error(self):
-        m = self.env()
-        _, out = self.quiet(m.run)
-        self.assertEqual(self.general_calls(), [1, 0], "carry-on try, then the plain search")
-        self.assertEqual(m.ERRORS, [])
-        self.assertIn("using fee estimates", out)
-        title, body = self.pushes[0]
-        self.assertIn("$105 RT/person", title)  # $10 + $95 estimated Frontier fee
-        self.assertIn("est. bag fee", body)
-        with open("status.json") as fh:
-            st = json.load(fh)
-        self.assertEqual(st["searches"]["general"]["carry_on"], "estimated")
-        self.assertIsNotNone(st["carry_on_estimated_until"])
-        with open(glob.glob("history/prices-*.csv")[0], newline="") as fh:
-            rows = list(csv.reader(fh))
-        cols = rows[0]
-        vegas = [r for r in rows[1:] if r[cols.index("city")] == "Las Vegas"][0]
-        self.assertEqual(vegas[cols.index("bag_fee")], "95")
+def report_errors(conn: sqlite3.Connection | None = None):
+    """One push listing this run's errors. With conn, an error already pushed today is left out
+    (it is still in the log, and the run is still marked failed)."""
+    errors = ERRORS
+    if conn is not None and errors:
+        errors = new_errors_today(conn, errors)
+        if not errors:
+            print("Errors were already reported today; no new error push.")
+    if not errors:
+        return
+    server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+    repo = os.environ.get("GITHUB_REPOSITORY", "soBradical/slc-pvu-flight-watcher")
+    lines = errors[:10]
+    if len(errors) > len(lines):
+        lines.append(f"...and {len(errors) - len(lines)} more (see the Actions log)")
+    try:
+        send_push(
+            "Flight watcher error",
+            "\n".join(lines),
+            f"{server}/{repo}/actions",
+            priority="high",
+            tags="warning",
+        )
+    except Exception as exc:
+        # The run still exits non-zero, so GitHub's own failure email covers this.
+        print(f"Could not send error push: {redact(str(exc))}")
 
-    def test_skips_the_carry_on_try_while_paused(self):
-        m = self.env()
-        self.quiet(m.run)
-        self.calls.clear()
-        self.quiet(m.run)
-        self.assertEqual(self.general_calls(), [0], "no wasted credit on the second run")
 
-    def test_tries_again_after_the_pause_and_clears_it(self):
-        m = self.env()
-        self.quiet(m.run)
-        conn = sqlite3.connect("deals.db")
-        conn.execute("UPDATE seen_deals SET lowest_price = 1 WHERE deal_key = ?", (m.CARRY_ON_PAUSE_KEY,))
+def billing_cycle() -> str:
+    """Names the current SerpAPI billing period, for once-per-period counters.
+
+    Uses the plan's next renewal date when the Account API gives one, so budgets
+    reset when your credits do; otherwise the calendar month.
+    """
+    renews = PLAN.get("renews")
+    return f"until-{renews}" if renews else f"{datetime.now(timezone.utc):%Y-%m}"
+
+
+def check_quota(conn: sqlite3.Connection):
+    """Read credits left, the monthly allowance and the reset date (the Account API is
+    free), and warn once per billing period when credits run low."""
+    global CREDITS_LEFT
+    if not SERPAPI_KEY:
+        return
+    try:
+        req = Request(
+            f"https://serpapi.com/account.json?{urlencode({'api_key': SERPAPI_KEY})}"
+        )
+        with urlopen(req, timeout=15) as resp:
+            # Never print this response: it contains the API key and account email.
+            account = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        print(f"Quota check skipped: {redact(str(exc))}")
+        return
+    left = account.get("total_searches_left")
+    if not isinstance(left, int):
+        return
+    # Keep only the few numbers the watcher needs; nothing identifying.
+    renewal = re.match(r"\d{4}-\d{2}-\d{2}", str(account.get("plan_renewal_date") or ""))
+    PLAN.clear()
+    PLAN.update({
+        "per_month": account.get("searches_per_month") if isinstance(account.get("searches_per_month"), int) else None,
+        "used": account.get("this_month_usage") if isinstance(account.get("this_month_usage"), int) else None,
+        "renews": renewal.group(0) if renewal else None,
+    })
+    renew_note = f", resets {PLAN['renews']}" if PLAN["renews"] else ""
+    print(f"SerpAPI credits left: {left}{renew_note}")
+    CREDITS_LEFT = left
+    if left >= LOW_QUOTA_WARN:
+        return
+
+    warn_key = f"quota-warning|{billing_cycle()}"
+    if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (warn_key,)).fetchone():
+        return
+    try:
+        send_push(
+            "Flight watcher: SerpAPI credits low",
+            f"Only {left} SerpAPI credits left"
+            f"{' until ' + PLAN['renews'] if PLAN.get('renews') else ' this month'}. "
+            f"Each month uses about {monthly_scan_credits()}.",
+            "https://serpapi.com/dashboard",
+            priority="default",
+            tags="warning",
+        )
+    except Exception as exc:
+        record_error(f"Low-quota push failed: {exc}")
+        return
+    conn.execute(
+        "INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, ?, ?)",
+        (warn_key, left, datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+
+
+def out_of_credits(conn: sqlite3.Connection) -> bool:
+    """True when the free credit check says 0 searches are left.
+
+    Searches would only fail, so the run skips them and sends one push a month
+    instead of an error push (and a failed run) twice a day until the reset.
+    """
+    if CREDITS_LEFT is None or CREDITS_LEFT > 0:
+        return False
+    print("SerpAPI credits used up: skipping flight searches this run.")
+    key = f"quota-empty|{billing_cycle()}"
+    if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (key,)).fetchone():
+        return True
+    try:
+        send_push(
+            "Flight watcher: out of SerpAPI credits",
+            "No credits left, so flight searches are paused until your SerpAPI plan resets"
+            f"{' on ' + PLAN['renews'] if PLAN.get('renews') else ''}. "
+            "The deal feed is still checked.",
+            "https://serpapi.com/dashboard",
+            priority="default",
+            tags="warning",
+        )
+    except Exception as exc:
+        record_error(f"Out-of-credits push failed: {exc}")
+        return True
+    if not DRY_RUN:
+        remember_price(conn, key, 0)
+    return True
+
+
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def scan_days(setting: str) -> set[str]:
+    """Weekday names from a setting like "Tue", "Mon,Wed,Fri", "daily" or ""."""
+    text = (setting or "").strip().lower()
+    if text in ("daily", "every day", "all"):
+        return set(WEEKDAYS)
+    return {d for d in WEEKDAYS if d.lower() in {p.strip()[:3] for p in text.split(",")}}
+
+
+def scan_day_today(setting: str) -> bool:
+    return WEEKDAYS[datetime.now(UTAH_TIME).weekday()] in scan_days(setting)
+
+
+def monthly_scan_credits() -> int:
+    """Rough credits a month for the scheduled searches (not counting deal checks)."""
+    per_week = 7 * 2 * 2 * len(TRIP_DURATIONS)  # 2 runs a day: everywhere + Hawaii
+    per_week += len(scan_days(DEALS_SCAN_DAYS))
+    if area_scans_started():  # region searches only count once they've started (AREA_SCANS_FROM)
+        per_week += sum(len(scan_days(a["days"])) for a in AREA_SCANS.values())
+    per_week += 7 if f"{datetime.now(UTAH_TIME):%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else len(scan_days(MONTH_SCAN_DAYS))
+    return round(per_week * 30 / 7)
+
+
+def month_scan_key() -> str:
+    return f"month-scan|{datetime.now(UTAH_TIME):%Y-%m-%d}"
+
+
+def month_scan_due(conn: sqlite3.Connection) -> bool:
+    """True on an evening run (after 3 PM Utah time) of a month-search day, once a day.
+    Daily from MONTH_SCAN_DAILY_FROM."""
+    now = datetime.now(UTAH_TIME)
+    days = "daily" if f"{now:%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else MONTH_SCAN_DAYS
+    if now.hour < 15 or not scan_day_today(days):
+        return False
+    return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (month_scan_key(),)).fetchone() is None
+
+
+def month_scan_state(conn: sqlite3.Connection) -> str:
+    """Why the month search didn't run, for status.json: not a month-search day, a morning run,
+    or it already ran today."""
+    now = datetime.now(UTAH_TIME)
+    days = "daily" if f"{now:%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else MONTH_SCAN_DAYS
+    if not scan_day_today(days):
+        return "off-day"
+    return "evenings" if now.hour < 15 else "skipped"
+
+
+def month_to_scan(today: date | None = None) -> int:
+    """The month (1-12) for today's month search: 2 to 6 months ahead, taking turns by date
+    (Explore only lets you pick a month within the next 6)."""
+    today = today or datetime.now(UTAH_TIME).date()
+    ahead = 2 + today.toordinal() % 5
+    return (today.month - 1 + ahead) % 12 + 1
+
+
+def area_scan_key(name: str) -> str:
+    return f"area-scan|{name}|{datetime.now(UTAH_TIME):%Y-%m-%d}"
+
+
+def area_scans_started() -> bool:
+    return f"{datetime.now(UTAH_TIME):%Y-%m-%d}" >= AREA_SCANS_FROM
+
+
+def area_scan_due(conn: sqlite3.Connection, name: str) -> bool:
+    """True if region searches have started, today is one of this one's days, and it hasn't run today."""
+    if not (area_scans_started() and scan_day_today(AREA_SCANS[name]["days"])):
+        return False
+    return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (area_scan_key(name),)).fetchone() is None
+
+
+def run_area_scans(conn: sqlite3.Connection, dur: int) -> dict[str, list[dict]]:
+    """The region searches due today (AREA_SCANS), by name."""
+    batches: dict[str, list[dict]] = {}
+    for name, cfg in AREA_SCANS.items():
+        if not cfg.get("days"):
+            continue
+        if area_scan_due(conn, name):
+            batches[name] = safe_fetch(name, dur, arrival_area_id=cfg["area"], bags=SEARCH_BAGS,
+                                       max_duration=cfg["max_hours"] * 60, conn=conn)
+            if STATUS["searches"].get(name, {}).get("status") == "ok" and not DRY_RUN:
+                remember_price(conn, area_scan_key(name), 0)
+        elif area_scans_started() and scan_day_today(cfg["days"]):
+            print(f"{name} search skipped: already ran today.")
+            STATUS["searches"][name] = {"status": "skipped"}
+        else:
+            STATUS["searches"][name] = ({"status": "off-day"} if area_scans_started()
+                                        else {"status": "starts", "from": AREA_SCANS_FROM})
+    return batches
+
+
+def deals_scan_key() -> str:
+    return f"deals-scan|{datetime.now(UTAH_TIME):%Y-%m-%d}"
+
+
+def deals_scan_due(conn: sqlite3.Connection) -> bool:
+    """True if today is a Deals day and its Deals search hasn't run yet."""
+    if not scan_day_today(DEALS_SCAN_DAYS):
+        return False
+    return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (deals_scan_key(),)).fetchone() is None
+
+
+def deals_as_destinations(deals: list[dict]) -> list[dict]:
+    """Reshape Google Flights Deals results to look like Travel Explore destinations,
+    so they go through the same ceilings, fee estimates, alerts and price history."""
+    out = []
+    for d in deals:
+        out.append({
+            "name": d.get("name"),
+            "country": d.get("country") or "",
+            "flight_price": d.get("price"),
+            "start_date": d.get("outbound_date") or d.get("start_date"),
+            "end_date": d.get("return_date") or d.get("end_date"),
+            "airline": d.get("airline") or "Multiple airlines",
+            "number_of_stops": d.get("stops"),
+            "flight_duration": d.get("flight_duration"),
+            "destination_airport": {"code": d.get("arrival_airport_code", "")},
+            "link": d.get("flight_link"),
+            "_departure": d.get("departure_airport_code") or DEALS_DEPARTURE,
+            "_source": "deals",
+            "_usual": d.get("average_price") or "",
+            "_discount": d.get("discount_percentage") or "",
+        })
+    return out
+
+
+def fetch_deal_destinations(conn: sqlite3.Connection) -> list[dict]:
+    """Today's Deals search (1 credit), counted against credits left. [] on failure."""
+    global CREDITS_LEFT
+    if CREDITS_LEFT is not None:
+        CREDITS_LEFT -= 1
+    try:
+        data = fetch_deals(DEALS_DEPARTURE)
+    except Exception as exc:
+        if is_empty_results(exc):
+            note_empty_results(conn, "Deals", exc)
+        else:
+            record_error(f"SerpAPI 'Deals' call failed: {exc}")
+            STATUS["searches"]["Deals"] = {"status": "failed"}
+        return []
+    clear_empty_results(conn, "Deals")
+    deals = data.get("deals") or []
+    kept = [d for d in deals if deal_trip_fits(d)]
+    print(f"Deals: kept {len(kept)} of {len(deals)} ({DEALS_MIN_NIGHTS}-{DEALS_MAX_NIGHTS} nights, "
+          f"up to 1 stop, flight out {DEALS_MAX_FLIGHT_HOURS}h or less).")
+    STATUS["searches"]["Deals"] = {"status": "ok", "results": len(deals), "kept": len(kept)}
+    if not DRY_RUN:
+        remember_price(conn, deals_scan_key(), 0)
+    return deals_as_destinations(kept)
+
+
+def deal_trip_fits(d: dict) -> bool:
+    """A Deals result worth considering: DEALS_MIN_NIGHTS-DEALS_MAX_NIGHTS nights, up to 1
+    stop and a flight out of DEALS_MAX_FLIGHT_HOURS or less (when the result says)."""
+    try:
+        nights = (date.fromisoformat(d.get("return_date") or "")
+                  - date.fromisoformat(d.get("outbound_date") or "")).days
+    except ValueError:
+        return False
+    if not DEALS_MIN_NIGHTS <= nights <= DEALS_MAX_NIGHTS:
+        return False
+    stops = d.get("stops")
+    if isinstance(stops, int) and stops > 1:
+        return False
+    minutes = d.get("flight_duration")
+    if isinstance(minutes, (int, float)) and minutes > DEALS_MAX_FLIGHT_HOURS * 60:
+        return False
+    return True
+
+
+def counted_fetch(*args, **kwargs) -> list[dict]:
+    """fetch_explore_deals, counted against the credits-left estimate. Raises on errors."""
+    global CREDITS_LEFT
+    # Keep the running count honest so the deal-check reserve check sees this run's searches too.
+    if CREDITS_LEFT is not None:
+        CREDITS_LEFT -= 1
+    return fetch_explore_deals(*args, **kwargs)
+
+
+def is_empty_results(exc: Exception) -> bool:
+    return "empty results" in str(exc).lower()
+
+
+def note_empty_results(conn: sqlite3.Connection | None, label: str, exc: Exception):
+    """SerpAPI found nothing. Usually it clears by itself, so this is only a warning;
+    one error is raised once the same search has been empty EMPTY_RESULTS_ALERT_RUNS
+    runs in a row."""
+    if conn is None:  # manual tests: just report it
+        record_error(f"SerpAPI '{label}' call failed: {exc}")
+        STATUS["searches"][label] = {"status": "failed"}
+        return
+    key = f"empty|{label}"
+    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (key,)).fetchone()
+    count = (row[0] if row else 0) + 1
+    if not DRY_RUN:
+        remember_price(conn, key, count)
+    print(f"Warning: SerpAPI '{label}' returned no results ({redact(str(exc))}); {count} run(s) in a row.")
+    STATUS["searches"][label] = {"status": "empty", "runs_in_a_row": count}
+    if count == EMPTY_RESULTS_ALERT_RUNS:
+        record_error(f"SerpAPI '{label}' has returned no results {count} runs in a row ({exc}).")
+
+
+def clear_empty_results(conn: sqlite3.Connection | None, label: str):
+    if conn is not None:
+        conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (f"empty|{label}",))
         conn.commit()
-        conn.close()
-        self.works["on"] = True
-        self.calls.clear()
-        self.quiet(m.run)
-        self.assertEqual(self.general_calls(), [1])
-        self.assertEqual(self.keys("carry-on-paused|"), [])
 
-    def test_other_errors_are_still_errors(self):
-        m = self.env()
 
-        def broken(dur, departure_id=None, arrival_area_id=None, bags=0):
-            if arrival_area_id is None:
-                raise RuntimeError("Invalid API key")
+def safe_fetch(label: str, *args, conn: sqlite3.Connection | None = None, **kwargs) -> list[dict]:
+    """One Explore search; errors are recorded and [] returned. With conn, "Empty
+    results" counts toward EMPTY_RESULTS_ALERT_RUNS instead of being an error."""
+    try:
+        results = counted_fetch(*args, **kwargs)
+    except Exception as exc:
+        if is_empty_results(exc):
+            note_empty_results(conn, label, exc)
             return []
-
-        m.fetch_explore_deals = broken
-        self.quiet(m.run)
-        self.assertTrue(any("Invalid API key" in e for e in m.ERRORS))
-        self.assertEqual(self.keys("carry-on-paused|"), [])
-
-
-# ---------------------------------------------------------------------------
-class TestDepartureAirport(InTempDir):
-    def test_known_only_for_single_airport_searches(self):
-        m = load()
-        self.assertEqual(m.departure_airport({"_departure": "SLC"}, ["SLC", "PVU"]), "SLC")
-        self.assertEqual(m.departure_airport({"link": "https://www.google.com/travel/explore?tfs=x"}, ["SLC", "PVU"]), "")
-        self.assertEqual(m.departure_airport({"_departure": "LAX"}, ["SLC", "PVU"]), "")
-
-    def test_logged_and_used_in_alerts(self):
-        pushes = []
-        m = live_module(pushes)
-        vegas = dest("Las Vegas", 90, "Allegiant", code="LAS")
-        dallas = dest("Dallas", 150, "American", code="DFW")
-        honolulu = dest("Honolulu", 300, code="HNL")
-
-        def fake(dur, departure_id=None, arrival_area_id=None, bags=0):
-            if arrival_area_id is None:
-                return [vegas, dallas]
-            return [honolulu] if departure_id == "SLC" else []
-
-        m.fetch_explore_deals = fake
-        _, out = self.quiet(m.run)
-        titles = [t for t, _ in pushes]
-        self.assertTrue(any("PVU -> Las Vegas" in t for t in titles), "Allegiant flies only from PVU")
-        self.assertTrue(any("SLC/PVU -> Dallas" in t for t in titles), "American flies from both")
-        self.assertTrue(any("SLC -> Honolulu" in t for t in titles), titles)
-        with open(glob.glob("history/prices-*.csv")[0], newline="") as fh:
-            rows = list(csv.DictReader(fh))
-        self.assertEqual({r["city"]: r["departure_airport"] for r in rows if r["scan"] == "direct"},
-                         {"Las Vegas": "PVU", "Dallas": "", "Honolulu": "SLC"})
-
-    def test_airport_from_the_airline(self):
-        m = load()
-        for airline, label in [("Frontier", "SLC"), ("Breeze", "PVU"), ("Allegiant", "PVU"), ("American", ""),
-                               ("American Eagle", ""), ("Delta and United", "SLC"),
-                               ("Alaska, Delta, and WestJet", "SLC"), ("American and Delta", ""),
-                               ("Multiple airlines", ""), ("", "")]:
-            self.assertEqual(m.departure_airport({"airline": airline}, ["SLC", "PVU"]), label, airline)
-        self.assertEqual(m.departure_airport({"airline": "Delta"}, ["LAX", "SEA"]), "", "hub searches can't tell")
-
-    def test_old_history_files_get_the_new_column(self):
-        m = load()
-        os.makedirs("history")
-        path = f"history/prices-{datetime.now(timezone.utc):%Y-%m}.csv"
-        old_cols = m.HISTORY_COLUMNS[:-1]
-        with open(path, "w", newline="") as fh:
-            w = csv.writer(fh)
-            w.writerow(old_cols)
-            w.writerow(["2026-11-01T00:00:00+00:00", "direct", "SLC/PVU", "Boston", "United States", "BOS",
-                        "2027-03-01", "2027-03-08", "Delta", "1", "300", "250", "0", "250", "195"])
-        m.log_prices([dest("Denver", 99, code="DEN")], "SLC/PVU", True)
-        with open(path, newline="") as fh:
-            rows = list(csv.DictReader(fh))
-        self.assertEqual(list(rows[0].keys()), m.HISTORY_COLUMNS)
-        self.assertEqual([r["city"] for r in rows], ["Boston", "Denver"])
-        self.assertEqual(rows[0]["departure_airport"], "")
-        self.assertEqual(rows[0]["total_price"], "250")
+        record_error(f"SerpAPI '{label}' call failed: {exc}")
+        STATUS["searches"][label] = {"status": "failed"}
+        return []
+    clear_empty_results(conn, label)
+    STATUS["searches"][label] = {"status": "ok", "results": len(results)}
+    return results
 
 
-# ---------------------------------------------------------------------------
-def deal(name, price, country="United States", avg=None, pct=None, airline="American", code="XXX",
-         out="2027-01-17", back="2027-01-25", stops=1, minutes=400):
-    d = {"name": name, "country": country, "price": price, "outbound_date": out, "return_date": back,
-         "airline": airline, "stops": stops, "flight_duration": minutes, "departure_airport_code": "SLC",
-         "arrival_airport_code": code, "flight_link": "https://www.google.com/travel/flights?x"}
-    if avg:
-        d["average_price"], d["discount_percentage"] = avg, pct
-    return d
+CARRY_ON_PAUSE_KEY = "carry-on-paused|general"
 
 
-class TestDealsSearch(InTempDir):
-    def env(self, deals, fail=False):
-        self.pushes, self.deal_calls, self.max_hours = [], [], []
-        m = live_module(self.pushes)
-        m.DEALS_SCAN_DAYS = "daily"
-        m.fetch_explore_deals = lambda *a, **k: []
-
-        def fake_deals(departure_id=None, week=False, one_stop=False, max_hours=None):
-            self.deal_calls.append((departure_id, week, one_stop))
-            self.max_hours.append(max_hours)
-            if fail:
-                raise RuntimeError("Deals down")
-            return {"deals": deals}
-
-        m.fetch_deals = fake_deals
-        self.m = m
-        return m
-
-    def test_alerts_under_ceiling_with_usual_price(self):
-        m = self.env([deal("Saint Croix", 299, "U.S. Virgin Islands", 785, 62, code="STX"),
-                      deal("Warsaw", 596, "Poland", 1411, 58, airline="Delta", code="WAW")])
-        self.quiet(m.run)
-        self.assertEqual(self.deal_calls, [("SLC", False, False)], "no Deals filters; the watcher filters")
-        self.assertEqual(self.max_hours, [None])
-        self.assertEqual(len(self.pushes), 1, [t for t, _ in self.pushes])
-        title, body = self.pushes[0]
-        self.assertIn("$299 RT/person: SLC -> Saint Croix (STX)", title)
-        self.assertIn("Google's usual price: $785 (62% below)", body)
-        self.assertIn("Carrier: American (1 stop, 6h 40m flight out)", body)
-        self.assertNotIn("% OFF]", title)
-
-    def test_exceptional_bargain_over_ceiling(self):
-        m = self.env([deal("Poznan", 649, "Poland", 2290, 72, airline="Delta", code="POZ"),
-                      deal("Akron", 287, avg=438, pct=34, code="CAK")])
-        self.quiet(m.run)
-        titles = [t for t, _ in self.pushes]
-        self.assertEqual(len(titles), 1, titles)
-        self.assertIn("[72% OFF] $649 RT/person: SLC -> Poznan (POZ)", titles[0])
-        self.assertIn("Over your $580 ceiling, but an exceptional bargain", self.pushes[0][1])
-
-    def test_fee_estimate_added_for_budget_airlines(self):
-        m = self.env([deal("Las Vegas", 38, avg=91, pct=58, airline="Frontier", code="LAS", stops=0, minutes=99)])
-        self.quiet(m.run)
-        self.assertEqual(self.pushes, [], "$38 + $95 estimated fee = $133 is over $110")
-        with open(glob.glob("history/prices-*.csv")[0], newline="") as fh:
-            rows = [r for r in csv.DictReader(fh) if r["source"] == "deals"]
-        self.assertEqual(len(rows), 1)
-        r = rows[0]
-        self.assertEqual((r["total_price"], r["bag_fee"], r["usual_price"], r["discount_pct"], r["departure_airport"]),
-                         ("133", "95", "91", "58", "SLC"))
-        self.assertEqual((r["start_date"], r["end_date"], r["scan"]), ("2027-01-17", "2027-01-25", "direct"))
-
-    def test_runs_once_a_day_and_reports_status(self):
-        m = self.env([deal("Saint Thomas", 288, "U.S. Virgin Islands", 689, 58, code="STT")])
-        self.quiet(m.run)
-        _, out = self.quiet(m.run)
-        self.assertEqual(len(self.deal_calls), 1)
-        self.assertIn("Deals search skipped: already ran today.", out)
-        with open("status.json") as fh:
-            self.assertEqual(json.load(fh)["searches"]["Deals"], {"status": "skipped"})
-        self.assertEqual(len(self.pushes), 1, "no repeat alert")
-
-    def test_failure_is_an_error_and_retried(self):
-        m = self.env([], fail=True)
-        self.quiet(m.run)
-        self.assertTrue(any("'Deals' call failed" in e for e in m.ERRORS))
-        self.assertEqual(self.keys("deals-scan|"), [])
-
-    def test_only_adds_what_explore_missed(self):
-        m = self.env([deal("Pittsburgh", 249, code="PIT"), deal("Saint Croix", 299, "U.S. Virgin Islands", code="STX"),
-                      deal("Lihue", 380, code="LIH")])
-        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: (
-            [dest("Pittsburgh", 300, code="PIT")] if arrival_area_id is None else [dest("Kauai", 500, code="LIH")])
-        _, out = self.quiet(m.run)
-        self.assertIn("Deals: 3 results, 0 with Google's usual price; 1 not in the Explore searches "
-                      "(abroad: U.S. Virgin Islands).", out)
-        self.assertEqual([t.split(" -> ")[1] for t, _ in self.pushes], ["Saint Croix (STX)"])
-        with open("history/" + os.listdir("history")[0]) as fh:
-            sources = [(r["city"], r["source"]) for r in csv.DictReader(fh)]
-        self.assertNotIn(("Pittsburgh", "deals"), sources)
-        with open("status.json") as fh:
-            self.assertEqual(json.load(fh)["searches"]["Deals"], {"status": "ok", "results": 3, "kept": 3, "new": 1, "with_usual": 0})
-
-    def test_keeps_5_to_10_night_trips_with_up_to_1_stop(self):
-        m = self.env([deal("Saint Croix", 299, "U.S. Virgin Islands", code="STX"),                     # 8 nights
-                      deal("Nassau", 280, "Bahamas", code="NAS", out="2027-01-15", back="2027-01-17"),  # weekend
-                      deal("Aruba", 350, "Aruba", code="AUA", out="2027-01-10", back="2027-01-24"),     # 2 weeks
-                      deal("Belize City", 330, "Belize", code="BZE", stops=2),
-                      deal("Bridgetown", 390, "Barbados", code="BGI", minutes=17 * 60),
-                      deal("Punta Cana", 360, "Dominican Republic", code="PUJ", out="2027-02-01", back="2027-02-06")])
-        _, out = self.quiet(m.run)
-        self.assertIn("Deals: kept 2 of 6 (5-10 nights, up to 1 stop, flight out 16h or less).", out)
-        self.assertEqual(sorted(t.split(" -> ")[1] for t, _ in self.pushes), ["Punta Cana (PUJ)", "Saint Croix (STX)"])
-
-    def test_turned_off(self):
-        m = self.env([deal("Saint Croix", 299, "U.S. Virgin Islands", code="STX")])
-        m.DEALS_SCAN_DAYS = ""
-        self.quiet(m.run)
-        self.assertEqual(self.deal_calls, [])
+def carry_on_paused_until(conn: sqlite3.Connection) -> str | None:
+    """The Utah date until which the everywhere search skips carry-on pricing, or None."""
+    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (CARRY_ON_PAUSE_KEY,)).fetchone()
+    if row is None:
+        return None
+    until = datetime.fromordinal(row[0]).date()
+    return until.isoformat() if datetime.now(UTAH_TIME).date() < until else None
 
 
-# ---------------------------------------------------------------------------
-def fl(a, at, b, bt, airline="Frontier"):
-    return {"departure_airport": {"id": a, "time": at}, "arrival_airport": {"id": b, "time": bt}, "airline": airline}
+def fetch_general(conn: sqlite3.Connection, dur: int) -> tuple[list[dict], bool]:
+    """The SLC/PVU -> everywhere search. Returns (results, carry_on_included).
 
-
-OUTBOUND = {"best_flights": [
-    {"price": 210, "total_duration": 689, "departure_token": "D1", "layovers": [{"id": "DEN", "duration": 480}],
-     "flights": [fl("SLC", "2027-01-30 12:05", "DEN", "2027-01-30 13:37"), fl("DEN", "2027-01-30 21:37", "DFW", "2027-01-31 00:34")]},
-    {"price": 239, "total_duration": 178, "departure_token": "D2",
-     "flights": [fl("PVU", "2027-01-30 07:00", "DFW", "2027-01-30 10:58", "American")]},
-]}
-RETURNS = {"other_flights": [
-    {"price": 250, "total_duration": 1016, "booking_token": "B1", "layovers": [{"id": "LAS", "duration": 729, "overnight": True}],
-     "flights": [fl("DFW", "2027-02-08 22:52", "LAS", "2027-02-09 00:03"), fl("LAS", "2027-02-09 12:12", "PVU", "2027-02-09 14:48")]},
-    {"price": 262, "total_duration": 175, "booking_token": "B2",
-     "flights": [fl("DFW", "2027-02-08 15:00", "PVU", "2027-02-08 16:55", "American")]},
-]}
-BOOKING = {"booking_options": [{"together": {"book_with": "American", "option_title": "Main Cabin", "price": 262,
-                                              "baggage_prices": ["1 free carry-on"]}}]}
-
-
-class TestDealCheckOnAlerts(InTempDir):
-    def env(self, price=150, fail_at=None, credits=None, spent=0):
-        self.pushes, self.calls = [], []
-        m = live_module(self.pushes)
-        m.ALLOW_LOOKUPS = True
-        m.CREDITS_LEFT = credits
-
-        def fake(params):
-            self.calls.append(params)
-            step = 3 if "booking_token" in params else 2 if "departure_token" in params else 1
-            if step == fail_at:
-                raise RuntimeError("SerpAPI hiccup")
-            return BOOKING if step == 3 else RETURNS if step == 2 else OUTBOUND
-
-        m.fetch_flights = fake
-        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: (
-            [dest("Dallas", price, "Frontier", code="DFW", start="2027-01-30", end="2027-02-08")] if arrival_area_id is None else [])
-        if spent:
-            conn = m.init_db()
-            conn.execute("INSERT INTO seen_deals VALUES (?, ?, 'x')", (m.deal_budget_key(), spent))
+    SerpAPI has returned "Empty results" for this search with a carry-on priced in,
+    while the same search without one works. When that happens, search again
+    without the carry-on (fee estimates are added instead) and skip carry-on
+    pricing here for CARRY_ON_RETRY_DAYS, so a broken option costs about one
+    extra credit a week rather than one a run.
+    """
+    if SEARCH_BAGS and carry_on_paused_until(conn) is None:
+        try:
+            results = counted_fetch(dur, bags=SEARCH_BAGS)
+        except Exception as exc:
+            if not is_empty_results(exc):
+                record_error(f"SerpAPI 'general' call failed: {exc}")
+                STATUS["searches"]["general"] = {"status": "failed"}
+                return [], True
+            until = datetime.now(UTAH_TIME).date() + timedelta(days=CARRY_ON_RETRY_DAYS)
+            print(
+                "Carry-on pricing unavailable for the everywhere search; using fee estimates "
+                f"until {until.isoformat()}."
+            )
+            if not DRY_RUN:
+                remember_price(conn, CARRY_ON_PAUSE_KEY, until.toordinal())
+        else:
+            conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (CARRY_ON_PAUSE_KEY,))
             conn.commit()
-            conn.close()
-        self.m = m
-        return m
+            clear_empty_results(conn, "general")
+            STATUS["searches"]["general"] = {"status": "ok", "results": len(results)}
+            return results, True
+    results = safe_fetch("general", dur, conn=conn)
+    if STATUS["searches"].get("general", {}).get("status") == "ok":
+        STATUS["searches"]["general"]["carry_on"] = "estimated"
+    return results, False
 
-    def test_checks_the_trip_and_adds_details(self):
-        m = self.env(price=150)
-        self.quiet(m.run)
-        self.assertEqual(len(self.calls), 2, "American includes a carry-on: no booking-options search")
-        self.assertEqual(self.calls[1]["departure_token"], "D2", "skips the 8-hour layover")
-        title, body = self.pushes[0]
-        # The cheapest outbound ($210, 8 hours in Denver) leads; the sensible trip is $262.
-        self.assertIn("$210 RT/person: PVU -> Dallas (DFW) (up from $150)", title)
-        self.assertIn("Checked: $210 with a carry-on (over your $195 ceiling); search showed $150 w/ carry-on", body)
-        self.assertIn("Cheapest: $210, flight out SLC 12:05 PM -> DFW 12:34 AM, 1 stop (8h 00m in DEN), 11h 29m "
-                      "(Frontier). Without layovers over 4 hours: $262:", body)
-        self.assertTrue(m.sensible({"layovers": [{"duration": 238}, {"duration": 235}]}), "Kauai's 3h 58m and 3h 55m")
-        self.assertFalse(m.sensible({"layovers": [{"duration": 241}]}))
-        self.assertFalse(m.sensible({"layovers": [{"duration": 90, "overnight": True}]}))
-        self.assertIn("Family of 4: ~$840", body)
-        self.assertIn("Out: PVU 7:00 AM -> DFW 10:58 AM, nonstop, 2h 58m (American)", body)
-        self.assertIn("Back: DFW 3:00 PM -> PVU 4:55 PM, nonstop, 2h 55m (American)", body)
-        self.assertIn("Bags: carry-on included on every fare", body)
-        self.assertEqual(m.deal_credits_used(sqlite3.connect("deals.db")), 2)
-        with open("status.json") as fh:
-            st = json.load(fh)
-        chk = st["deal_checks"]["SLC/PVU|Dallas|2027-01-30|2027-02-08"]
-        self.assertEqual((chk["status"], chk["price"], chk["out"]["from"]), ("ok", 262, "PVU"))
-        self.assertEqual(chk["cheapest"]["price"], 210)
-        self.assertEqual(st["deal_checks_used"], 2)
 
-    def test_no_alert_when_the_checked_trip_is_well_over(self):
-        global OUTBOUND
-        saved = OUTBOUND
-        OUTBOUND = {"best_flights": [saved["best_flights"][1]]}  # only the $239 nonstop; return $262
+def note_feed_failure(conn: sqlite3.Connection, source_name: str, exc: Exception):
+    """Feeds are a bonus and some sites block GitHub's servers, so one failure is
+    only a warning. Raise a real error once, after RSS_FAIL_ALERT_RUNS in a row."""
+    key = f"rss-fail|{source_name}"
+    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (key,)).fetchone()
+    count = (row[0] if row else 0) + 1
+    conn.execute(
+        """
+        INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, ?, ?)
+        ON CONFLICT(deal_key) DO UPDATE SET
+            lowest_price = excluded.lowest_price, last_alerted = excluded.last_alerted
+        """,
+        (key, count, datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+    print(f"RSS warning ({source_name}): {redact(str(exc))} (failed {count} run(s) in a row)")
+    STATUS["feeds"][source_name] = {"status": "failing", "runs_in_a_row": count}
+    if count == RSS_FAIL_ALERT_RUNS:
+        record_error(
+            f"RSS feed '{source_name}' has failed {count} runs in a row ({exc}). "
+            f"If it stays blocked, remove it from RSS_FEEDS."
+        )
+
+
+def check_rss_feeds(conn: sqlite3.Connection):
+    for source_name, feed_url in RSS_FEEDS:
         try:
-            m = self.env(price=150)
-            _, out = self.quiet(m.run)
-            self.assertEqual(self.pushes, [], "$262 is more than $25 over the $195 ceiling")
-            self.assertIn("Alert skipped: Dallas checked at $262, over the $195 ceiling (search showed $150).", out)
-            calls = len(self.calls)
-            self.quiet(m.run)
-            self.assertEqual((len(self.calls), self.pushes), (calls, []), "not checked again at the same price")
-        finally:
-            OUTBOUND = saved
-
-    def test_same_price_re_alerts_after_14_days(self):
-        m = self.env(price=150)
-        m.ALLOW_LOOKUPS = False
-        conn = m.init_db()
-        old = (datetime.now(timezone.utc) - timedelta(days=13)).isoformat()
-        conn.execute("INSERT INTO seen_deals VALUES ('SLC/PVU|Dallas', 150, ?)", (old,))
+            req = Request(feed_url, headers={"User-Agent": "Mozilla/5.0"})
+            with urlopen(req, timeout=15) as resp:
+                xml_bytes = resp.read()
+            root = ET.fromstring(xml_bytes)
+        except Exception as exc:
+            note_feed_failure(conn, source_name, exc)
+            continue
+        # Feed is reachable again: reset its failure streak.
+        conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (f"rss-fail|{source_name}",))
         conn.commit()
-        self.quiet(m.run)
-        self.assertEqual(self.pushes, [], "13 days: too soon")
-        conn.execute("UPDATE seen_deals SET last_alerted = ? WHERE deal_key = 'SLC/PVU|Dallas'",
-                     ((datetime.now(timezone.utc) - timedelta(days=15)).isoformat(),))
-        conn.commit()
-        conn.close()
-        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: (
-            [dest("Dallas", 160, "Frontier", code="DFW")] if arrival_area_id is None else [])
-        self.quiet(m.run)
-        self.assertEqual(self.pushes, [], "15 days but $10 higher than the last alert")
-        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: (
-            [dest("Dallas", 150, "Frontier", code="DFW")] if arrival_area_id is None else [])
-        self.quiet(m.run)
-        self.assertEqual(len(self.pushes), 1, "15 days and back at $150")
-        self.assertIn("(back at $150 or less)", self.pushes[0][0])
-        self.quiet(m.run)
-        self.assertEqual(len(self.pushes), 1, "the clock restarts")
+        STATUS["feeds"][source_name] = {"status": "ok"}
 
-    def test_one_alert_per_destination_whatever_the_dates(self):
-        m = self.env(price=150)
-        m.ALLOW_LOOKUPS = False
-        conn = m.init_db()
-        # An alert remembered the old way, with its dates.
-        conn.execute("INSERT INTO seen_deals VALUES ('SLC/PVU|Dallas|2027-01-23|2027-01-30', 150, 'x')")
-        conn.commit()
-        conn.close()
-        self.quiet(m.run)
-        self.assertEqual(self.pushes, [], "same price, other dates: no new alert")
-        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: (
-            [dest("Dallas", 125, "Frontier", code="DFW", start="2027-02-06", end="2027-02-13")]
-            if arrival_area_id is None else [])
-        self.quiet(m.run)
-        self.assertEqual(len(self.pushes), 1, "a $25 drop alerts")
-        self.assertIn("(down from $150)", self.pushes[0][0])
-        conn = sqlite3.connect("deals.db")
-        self.assertEqual(conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = 'SLC/PVU|Dallas'").fetchone(), (125,))
-        self.quiet(m.run)
-        self.assertEqual(len(self.pushes), 1)
+        for item in root.findall(".//item"):
+            title_text = (item.findtext("title") or "").strip()
+            link_text = (item.findtext("link") or "").strip()
+            desc_text = (item.findtext("description") or "").strip()
+            combined = f"{title_text} {desc_text}"
 
-    def test_budget_airline_gets_booking_options(self):
-        global RETURNS
-        saved = RETURNS
-        RETURNS = {"other_flights": [{"price": 180, "total_duration": 170, "booking_token": "BF",
-                                      "flights": [fl("DFW", "2027-02-08 15:00", "SLC", "2027-02-08 16:50", "Frontier")]}]}
+            if not title_text or not RSS_ORIGIN_PATTERN.search(combined):
+                continue
+
+            rss_key = f"rss|{link_text or title_text}"
+            already_seen = conn.execute(
+                "SELECT 1 FROM seen_deals WHERE deal_key = ?", (rss_key,)
+            ).fetchone()
+            if already_seen:
+                continue
+
+            push_title = f"[{source_name}] {title_text[:90]}"
+            push_body = f"{title_text}\nTap to view deal details"
+            try:
+                send_push(
+                    push_title,
+                    push_body,
+                    link_text or "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD",
+                )
+            except Exception as exc:
+                # Not saved as seen, so it is retried on the next run.
+                record_error(f"RSS push failed ('{title_text[:60]}'): {exc}")
+                continue
+            print(f"RSS alert sent: {push_title}")
+            log_alert(conn, push_title, None, None, link_text or "")
+
+            conn.execute(
+                """
+                INSERT INTO seen_deals (deal_key, lowest_price, last_alerted)
+                VALUES (?, 0, ?)
+                """,
+                (rss_key, datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
+
+
+HISTORY_DIR = os.path.join(DATA_DIR, "history")
+HISTORY_COLUMNS = [
+    "observed_at", "scan", "origin", "city", "country", "airport", "start_date",
+    "end_date", "airline", "stops", "flight_duration_min", "base_price", "bag_fee",
+    "total_price", "ceiling", "departure_airport", "source", "usual_price", "discount_pct",
+]
+def airline_names(text: str) -> list[str]:
+    """ "Alaska, Delta, and WestJet" -> ["alaska", "delta", "westjet"]."""
+    parts = re.split(r",\s*(?:and\s+)?|\s+and\s+", (text or "").strip().lower())
+    return [p.strip() for p in parts if p.strip()]
+
+
+def departure_airport(dest: dict, allowed: list[str]) -> str:
+    """Which airport this fare leaves from, or "" when it can't be told.
+
+    Travel Explore results don't name the departure airport, and their links point to
+    the whole search. Searches from one airport mark it ("_departure"). For SLC,PVU the
+    airline tells: Allegiant and Breeze fly only from PVU, most airlines only from SLC,
+    American from both (PVU_AIRLINES).
+    """
+    code = dest.get("_departure", "")
+    if code:
+        return code if code in allowed else ""
+    if sorted(allowed) != ["PVU", "SLC"]:
+        return ""
+    names = airline_names(dest.get("airline", ""))
+    if not names or "multiple airlines" in names:
+        return ""
+    labels = set()
+    for name in names:
+        match = next((v for k, v in PVU_AIRLINES.items() if name.startswith(k)), "SLC")
+        labels.add(match)
+    return labels.pop() if len(labels) == 1 and "SLC/PVU" not in labels else ""
+
+
+def upgrade_history_file(path: str):
+    """Add any new columns to an existing monthly file (old rows get blanks)."""
+    with open(path, newline="", encoding="utf-8") as fh:
+        rows = list(csv.reader(fh))
+    if not rows or rows[0] == HISTORY_COLUMNS:
+        return
+    old = rows[0]
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(HISTORY_COLUMNS)
+        for row in rows[1:]:
+            values = dict(zip(old, row))
+            writer.writerow([values.get(col, "") for col in HISTORY_COLUMNS])
+
+
+def log_prices(destinations: list[dict], origin_label: str, bags_included: bool = False):
+    """Append every fare seen (not just alerts) to a monthly CSV.
+
+    Used later to set the price ceilings from real data. total_price includes
+    the carry-on fee; ceiling is the
+    limit that applied to that fare at the time. When the search already priced
+    in a carry-on (bags_included), base_price holds that price and bag_fee is 0.
+    """
+    if DRY_RUN:
+        return
+    now = datetime.now(timezone.utc)
+    rows = []
+    for dest in destinations:
+        base_price = dest.get("flight_price")
+        city = dest.get("name")
+        start_date = dest.get("start_date")
+        end_date = dest.get("end_date")
+        if not all([base_price, city, start_date, end_date]):
+            continue
+        country = dest.get("country", "United States")
+        airline = dest.get("airline", "Multiple airlines")
+        bag_fee = 0 if bags_included else get_carry_on_surcharge(airline, country)
+        total_price = base_price + bag_fee
+        rows.append([
+            now.isoformat(timespec="seconds"),
+            "direct",
+            origin_label,
+            city,
+            country,
+            (dest.get("destination_airport") or {}).get("code", ""),
+            start_date,
+            end_date,
+            airline,
+            dest.get("number_of_stops", ""),
+            dest.get("flight_duration", ""),
+            base_price,
+            bag_fee,
+            total_price,
+            get_threshold(city, country),
+            departure_airport(dest, DEPARTURE_AIRPORTS.split(",")),
+            dest.get("_source", "explore"),
+            dest.get("_usual", ""),
+            dest.get("_discount", ""),
+        ])
+    if not rows:
+        return
+    path = os.path.join(HISTORY_DIR, f"prices-{now:%Y-%m}.csv")
+    try:
+        os.makedirs(HISTORY_DIR, exist_ok=True)
+        is_new = not os.path.exists(path)
+        if not is_new:
+            upgrade_history_file(path)
+        with open(path, "a", newline="", encoding="utf-8") as fh:
+            writer = csv.writer(fh)
+            if is_new:
+                writer.writerow(HISTORY_COLUMNS)
+            writer.writerows(rows)
+    except Exception as exc:
+        # Logging is a nice-to-have; never let it break alerts.
+        print(f"Price history not saved: {redact(str(exc))}")
+
+
+def fetch_flights(params: dict) -> dict:
+    """One SerpAPI Google Flights search (uses 1 credit). Raises on API errors."""
+    query = urlencode({
+        **params,
+        "engine": "google_flights",
+        "adults": ADULTS,
+        "currency": "USD",
+        "gl": "us",
+        "hl": "en",
+        "api_key": SERPAPI_KEY,
+    })
+    req = Request(f"https://serpapi.com/search?{query}")
+    with urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if "error" in data:
+        raise RuntimeError(data["error"])
+    return data
+
+
+def flight_options(data: dict) -> list[dict]:
+    return (data.get("best_flights") or []) + (data.get("other_flights") or [])
+
+
+def parse_flight_time(text) -> datetime | None:
+    # Flight times are local to their airport, e.g. "2027-01-07 10:15".
+    try:
+        return datetime.strptime(text, "%Y-%m-%d %H:%M")
+    except (TypeError, ValueError):
+        return None
+
+
+def fmt_clock(moment: datetime) -> str:
+    return moment.strftime("%I:%M %p").lstrip("0")
+
+
+def fmt_gap(minutes: int) -> str:
+    return f"{minutes // 60}h {minutes % 60:02d}m"
+
+
+def remember_price(conn: sqlite3.Connection, key: str, price: int):
+    conn.execute(
+        """
+        INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, ?, ?)
+        ON CONFLICT(deal_key) DO UPDATE SET
+            lowest_price = excluded.lowest_price, last_alerted = excluded.last_alerted
+        """,
+        (key, price, datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+
+
+# ---------- deal check: the exact trip, before an alert goes out (about 3 credits) ----------
+def deal_budget_key() -> str:
+    return f"deal-credits|{billing_cycle()}"
+
+
+def deal_credits_used(conn: sqlite3.Connection) -> int:
+    row = conn.execute("SELECT lowest_price FROM seen_deals WHERE deal_key = ?", (deal_budget_key(),)).fetchone()
+    return row[0] if row else 0
+
+
+def spend_deal_credit(conn: sqlite3.Connection):
+    """Count one deal-check search (before the call, so failures count too)."""
+    global CREDITS_LEFT
+    conn.execute(
+        """
+        INSERT INTO seen_deals (deal_key, lowest_price, last_alerted) VALUES (?, 1, ?)
+        ON CONFLICT(deal_key) DO UPDATE SET
+            lowest_price = lowest_price + 1, last_alerted = excluded.last_alerted
+        """,
+        (deal_budget_key(), datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+    if CREDITS_LEFT is not None:
+        CREDITS_LEFT -= 1
+
+
+def can_afford_deal_check(conn: sqlite3.Connection) -> bool:
+    if not ALLOW_LOOKUPS or not SERPAPI_KEY or not DEAL_CHECK_BUDGET:
+        return False
+    if DEAL_CHECK_BUDGET - deal_credits_used(conn) < 3:
+        print("  Deal check skipped: this period's deal-check budget is used up.")
+        return False
+    if CREDITS_LEFT is not None and CREDITS_LEFT - 3 < CREDIT_RESERVE:
+        print("  Deal check skipped: SerpAPI credits too low.")
+        return False
+    return True
+
+
+def sensible(option: dict) -> bool:
+    """No layover longer than DEAL_CHECK_MAX_LAYOVER_MIN, and none overnight."""
+    return all(
+        isinstance(l.get("duration"), int) and l["duration"] <= DEAL_CHECK_MAX_LAYOVER_MIN and not l.get("overnight")
+        for l in option.get("layovers") or []
+    )
+
+
+def pick_option(options: list[dict], token: str) -> dict | None:
+    """Cheapest sensible option that has the token needed for the next step, else the cheapest."""
+    usable = sorted((o for o in options if o.get(token) and isinstance(o.get("price"), (int, float))),
+                    key=lambda o: o["price"])
+    return next((o for o in usable if sensible(o)), usable[0] if usable else None)
+
+
+def trip_summary(option: dict) -> dict:
+    legs = option.get("flights") or []
+    first, last = (legs[0] if legs else {}), (legs[-1] if legs else {})
+    return {
+        "from": (first.get("departure_airport") or {}).get("id", ""),
+        "to": (last.get("arrival_airport") or {}).get("id", ""),
+        "depart": (first.get("departure_airport") or {}).get("time", ""),
+        "arrive": (last.get("arrival_airport") or {}).get("time", ""),
+        "airline": " / ".join(dict.fromkeys(l.get("airline", "") for l in legs if l.get("airline"))),
+        "layovers": [[l.get("id", ""), l.get("duration")] for l in option.get("layovers") or []],
+        "total_min": option.get("total_duration"),
+    }
+
+
+def describe_trip(t: dict) -> str:
+    def clock(text):
+        moment = parse_flight_time(text)
+        return fmt_clock(moment) if moment else "?"
+    stops = (f"{len(t['layovers'])} stop ("
+             + ", ".join(f"{fmt_gap(d)} in {a}" for a, d in t["layovers"] if isinstance(d, int)) + ")"
+             ) if t["layovers"] else "nonstop"
+    total = f", {fmt_gap(t['total_min'])}" if isinstance(t.get("total_min"), int) else ""
+    return f"{t['from']} {clock(t['depart'])} -> {t['to']} {clock(t['arrive'])}, {stops}{total} ({t['airline']})"
+
+
+def check_deal(conn: sqlite3.Connection, deal_key: str, airport_code: str, start_date: str, end_date: str) -> dict | None:
+    """Look up the exact trip from SLC/PVU with a carry-on: outbound, return and booking
+    options (3 credits). Returns a summary, or None when no check was made."""
+    if not airport_code or not can_afford_deal_check(conn):
+        return None
+    base = {
+        "departure_id": DEPARTURE_AIRPORTS, "arrival_id": airport_code,
+        "outbound_date": start_date, "return_date": end_date,
+        "type": 1, "stops": MAX_STOPS, "bags": SEARCH_BAGS,
+    }
+    result: dict = {"status": "partial", "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    try:
+        spend_deal_credit(conn)
+        options = flight_options(fetch_flights(base))
+        outbound = pick_option(options, "departure_token")
+        if outbound is None:
+            result["status"] = "no-flights"
+            return result
+        result["out"] = trip_summary(outbound)
+        result["price"] = outbound["price"]
+        priced = [o for o in options if isinstance(o.get("price"), (int, float))]
+        cheapest = min(priced, key=lambda o: o["price"]) if priced else None
+        if cheapest is not None and cheapest["price"] < outbound["price"]:
+            # Google's round-trip price for its cheapest outbound, skipped because of a long
+            # or overnight layover (its return isn't looked up).
+            result["cheapest"] = {"price": cheapest["price"], "out": trip_summary(cheapest)}
+        spend_deal_credit(conn)
+        ret = pick_option(flight_options(fetch_flights({**base, "departure_token": outbound["departure_token"]})),
+                          "booking_token")
+        if ret is not None:
+            result["back"] = trip_summary(ret)
+            result["price"] = ret.get("price", result["price"])
+            airlines = f"{result['out']['airline']} / {result['back']['airline']}".lower()
+            if not (any(a in airlines for a in CARRY_ON_FEES_RT) or "united" in airlines):
+                # These airlines include a carry-on on every fare, and the price above already
+                # has one, so the booking options would only repeat it: save the credit.
+                result["fares"] = []
+                result["bags_note"] = "carry-on included on every fare"
+                result["status"] = "ok"
+                return result
+            spend_deal_credit(conn)
+            booking = fetch_flights({**base, "booking_token": ret["booking_token"]})
+            fares = []
+            for opt in (booking.get("booking_options") or [])[:4]:
+                t = opt.get("together") or {}
+                bags = t.get("baggage_prices") or []
+                fares.append({"seller": t.get("book_with", ""), "title": t.get("option_title", ""),
+                              "price": t.get("price"), "bags": bags[:3]})
+            result["fares"] = fares
+            result["status"] = "ok"
+    except Exception as exc:
+        print(f"  Deal check incomplete: {redact(str(exc))}")
+        result["error"] = redact(str(exc))[:200]
+    finally:
+        if "out" in result:
+            conn.execute(
+                """
+                INSERT INTO deal_checks (deal_key, checked_at, data) VALUES (?, ?, ?)
+                ON CONFLICT(deal_key) DO UPDATE SET checked_at = excluded.checked_at, data = excluded.data
+                """,
+                (deal_key, result["checked_at"], json.dumps(result)),
+            )
+            conn.commit()
+    return result
+
+
+def deal_check_lines(check: dict | None, ceiling: int, exceptional: bool) -> str:
+    """The alert lines for a deal check."""
+    if not check or "out" not in check:
+        return ""
+    lines = []
+    cheap = check.get("cheapest")
+    if cheap and isinstance(check.get("price"), (int, float)):
+        lines.append(f"Cheapest: ${cheap['price']}, flight out {describe_trip(cheap['out'])}. "
+                     f"Without layovers over {DEAL_CHECK_MAX_LAYOVER_MIN / 60:g} hours: ${check['price']}:")
+    lines.append("Out: " + describe_trip(check["out"]))
+    if check.get("back"):
+        lines.append("Back: " + describe_trip(check["back"]))
+    fares = [f for f in check.get("fares") or [] if f.get("price") is not None]
+    if check.get("bags_note"):
+        lines.append(f"Bags: {check['bags_note']}")
+    if fares:
+        lines.append("Fares: " + "; ".join(
+            f"{f['title'] or f['seller']} ${f['price']}"
+            + (f" ({', '.join(f['bags'])})" if f["bags"] else " (bags not listed)") for f in fares))
+    return "\n".join(lines) + "\n"
+
+
+FASTEST_OUT: dict[tuple[str, str], int] = {}
+
+
+def fastest_flight_out(city: str, country: str) -> int | None:
+    """The fastest flight out (minutes, layovers included) seen for this destination in the
+    price history, read once per run. None if there's none."""
+    if not FASTEST_OUT:
+        FASTEST_OUT[("", "")] = 0  # marks the history as read
+        for path in glob.glob(os.path.join(HISTORY_DIR, "prices-*.csv")):
+            try:
+                with open(path, newline="", encoding="utf-8") as fh:
+                    for row in csv.DictReader(fh):
+                        try:
+                            mins = int(float(row.get("flight_duration_min") or 0))
+                        except ValueError:
+                            continue
+                        key = (row.get("city") or "", row.get("country") or "")
+                        if mins > 0 and (key not in FASTEST_OUT or mins < FASTEST_OUT[key]):
+                            FASTEST_OUT[key] = mins
+            except OSError:
+                continue
+    return FASTEST_OUT.get((city, country))
+
+
+def slow_note(city: str, country: str, minutes) -> str:
+    """ "about 8h slower than the fastest seen (2h 49m): likely a long layover", or ""."""
+    if not isinstance(minutes, (int, float)) or minutes <= 0:
+        return ""
+    fastest = fastest_flight_out(city, country)
+    if not fastest or minutes - fastest <= SLOW_EXTRA_MIN:
+        return ""
+    return (f"about {round((minutes - fastest) / 60)}h slower than the fastest seen ({fmt_gap(fastest)}): "
+            "likely a long layover")
+
+
+def metro_twins(destinations: list[dict]) -> tuple[dict, set]:
+    """Explore lists every city an airport serves, so one fare can show up twice (Washington, D.C.
+    and Baltimore are both PVU-IAD). Same airport, dates and price = one destination, named
+    "First / Second" in the order Explore returned them. Returns (names by id, ids to skip)."""
+    groups: dict = {}
+    for d in destinations:
+        code = (d.get("destination_airport") or {}).get("code")
+        if code and d.get("name") and isinstance(d.get("flight_price"), (int, float)):
+            groups.setdefault((code, d.get("start_date"), d.get("end_date"), d["flight_price"]), []).append(d)
+    shown, skip = {}, set()
+    for group in groups.values():
+        names = list(dict.fromkeys(d["name"] for d in group))
+        if len(names) > 1:
+            shown[id(group[0])] = " / ".join(names)
+            skip.update(id(d) for d in group[1:])
+    return shown, skip
+
+
+def process_destinations(
+    conn: sqlite3.Connection,
+    destinations: list[dict],
+    origin_label: str,
+    bags_included: bool = False,
+):
+    log_prices(destinations, origin_label, bags_included)
+    remember_places(conn, destinations)
+
+    def priority(dest: dict):
+        """Best deals first, so limited deal-check credits go to them: fares under their
+        ceiling by how far under, then bargains over the ceiling by discount."""
+        price = dest.get("flight_price")
+        if not isinstance(price, (int, float)):
+            return (2, 0)
+        city, country = dest.get("name") or "", dest.get("country", "United States")
+        est = price + (0 if bags_included else get_carry_on_surcharge(dest.get("airline", ""), country))
+        ratio = est / get_threshold(city, country)
+        discount = dest.get("_discount") if isinstance(dest.get("_discount"), (int, float)) else 0
+        return (0, ratio) if ratio <= 1 else (1, -discount)
+
+    shown_as, merged_away = metro_twins(destinations)
+
+    for dest in sorted(destinations, key=priority):
+        if id(dest) in merged_away:
+            continue  # the same flight as a city listed before it (e.g. Baltimore under Washington, D.C.)
+        base_price = dest.get("flight_price")
+        city = dest.get("name")
+        country = dest.get("country", "United States")
+        start_date = dest.get("start_date")
+        end_date = dest.get("end_date")
+        airline = dest.get("airline", "Multiple airlines")
+        stops = dest.get("number_of_stops")
+        duration_mins = dest.get("flight_duration")
+        airport_code = (dest.get("destination_airport") or {}).get("code", "")
+
+        if not all([base_price, city, start_date, end_date]):
+            continue
+
+        if country == "United States" and duration_mins and duration_mins > (MAX_DOMESTIC_HOURS * 60):
+            continue
+
+        # With bags_included the search already priced a carry-on, so nothing is added.
+        bag_fee = 0 if bags_included else get_carry_on_surcharge(airline, country)
+        effective_price = base_price + bag_fee
+        total_price = effective_price
+        ceiling = get_threshold(city, country)
+
+        if city in HAWAII_CITIES or city in FLORIDA_GULF_CITIES:
+            fee_note = f" (${base_price}+${bag_fee} bag)" if bag_fee else ""
+            print(
+                f"  Beach watch -> {city}: ${effective_price}{fee_note} "
+                f"({start_date} to {end_date}, {airline})"
+            )
+
+        if not is_watched(city, country):
+            continue  # logged above, but not a place you'd go (see WARM_BEACHES_ONLY_ABROAD)
+
+        discount = dest.get("_discount") if isinstance(dest.get("_discount"), (int, float)) else 0
+        exceptional = discount >= EXCEPTIONAL_DISCOUNT_PCT and total_price > ceiling
+        if total_price > ceiling and not exceptional:
+            continue
+
+        # One alert per destination: a fare re-alerts only when it drops $25 below the last
+        # one, whatever its dates. Keys with dates (before Nov 30, 2026) still count.
+        deal_key = f"{origin_label}|{city}"
+        trip_key = f"{origin_label}|{city}|{start_date}|{end_date}"
+        row = conn.execute(
+            "SELECT MIN(lowest_price), MAX(last_alerted) FROM seen_deals WHERE deal_key = ? OR deal_key LIKE ?",
+            (deal_key, deal_key.replace("%", "") + "|%"),
+        ).fetchone()
+        row = row if row is not None and row[0] is not None else None
+        stale = False
+        if row is not None and row[1]:
+            try:
+                age = datetime.now(timezone.utc) - datetime.fromisoformat(row[1])
+                stale = age >= timedelta(days=RE_ALERT_AFTER_DAYS) and effective_price <= row[0]
+            except ValueError:
+                pass
+        seen_prices = [row[0]] if row is not None else []
+        if seen_prices and effective_price > (min(seen_prices) - RE_ALERT_DROP) and not stale:
+            continue
+
+        check = check_deal(conn, trip_key, airport_code, start_date, end_date)
+        check_text = deal_check_lines(check, ceiling, exceptional)
+        checked_prices = [p for p in ((check or {}).get("price"), ((check or {}).get("cheapest") or {}).get("price"))
+                          if isinstance(p, (int, float))]
+        best_checked = min(checked_prices) if checked_prices else None
+        if best_checked is not None and best_checked > ceiling + RE_ALERT_DROP and not exceptional:
+            # The real trip costs well over the ceiling: no push. Remembered at the search
+            # price, so it's checked again only after a $25 drop.
+            print(f"  Alert skipped: {city} checked at ${best_checked}, over the ${ceiling} ceiling "
+                  f"(search showed ${effective_price}).")
+            remember_price(conn, deal_key, effective_price)
+            continue
+        rose = best_checked is not None and best_checked > ceiling and not exceptional
+
+        flights_url = dest.get("link") or (
+            "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD"
+        )
+
+        code_label = f" ({airport_code})" if airport_code else ""
+        stop_label = "Nonstop" if stops == 0 else (f"{stops} stop" if stops else "1 stop or less")
+        if isinstance(duration_mins, int):
+            stop_label += f", {fmt_gap(duration_mins)} flight out"
+        drop_note = ""
+        if row:
+            if effective_price > row[0] - RE_ALERT_DROP:
+                drop_note = f" (back at ${row[0]} or less)"
+            else:
+                drop_note = f" (down from ${row[0]})"
+        tag = f"[{discount}% OFF] " if exceptional else ""
+        usual = dest.get("_usual")
+        usual_line = f"Google's usual price: ${usual} ({discount}% below)\n" if usual and discount else ""
+        if exceptional:
+            usual_line += f"Over your ${ceiling} ceiling, but an exceptional bargain\n"
+        if bag_fee:
+            bag_label = f" w/ carry-on (${base_price} + ${bag_fee} est. bag fee)"
+        else:
+            bag_label = " w/ carry-on" if bags_included else ""
+
+        route_label = departure_airport(dest, DEPARTURE_AIRPORTS.split(",")) or origin_label
+        price_label = f"${total_price}"
+        total_line = f"Total: ${effective_price}{bag_label}"
+        checked_price = best_checked
+        if checked_price is not None:
+            # The check priced this exact trip with a carry-on, so it leads; the search price
+            # (often with an estimated bag fee) is shown for comparison.
+            verdict = "under" if checked_price <= ceiling else "over"
+            price_label = f"${checked_price}"
+            total_line = (
+                f"Checked: ${checked_price} with a carry-on ({verdict} your ${ceiling} ceiling); "
+                f"search showed ${effective_price}{bag_label}"
+            )
+        headline_price = checked_price if checked_price is not None else total_price
+        family_line = (
+            f"Family of {FAMILY_SIZE}: ~${headline_price * FAMILY_SIZE} "
+            f"(if {FAMILY_SIZE} seats are available at this fare)"
+        )
+
+        if check and check.get("out", {}).get("from"):
+            route_label = check["out"]["from"]
+        rose_note = f" (up from ${effective_price})" if rose else ""
+        title = (
+            f"{tag}{price_label} RT/person: {route_label} -> "
+            f"{shown_as.get(id(dest), city)}{code_label}{drop_note}{rose_note}"
+        )
+        body = (
+            f"{shown_as.get(id(dest), city)}, {country}\n"
+            f"{total_line}\n"
+            f"{usual_line}"
+            f"{family_line}\n"
+            f"Dates: {start_date} to {end_date}\n"
+            f"Carrier: {airline} ({stop_label})\n"
+            f"{('Flight out ' + slow + chr(10)) if (slow := slow_note(city, country, duration_mins)) else ''}"
+            f"{check_text}"
+            f"Tap to view flights"
+        )
+
         try:
-            m = self.env(price=150)
-            self.quiet(m.run)
-        finally:
-            RETURNS = saved
-        self.assertEqual(len(self.calls), 3)
-        self.assertEqual(self.calls[2]["booking_token"], "BF")
-        title, body = self.pushes[0]
-        self.assertIn("$180 RT/person: PVU -> Dallas (DFW)", title)
-        self.assertNotIn("up from", title)
-        self.assertIn("Checked: $180 with a carry-on (under your $195 ceiling)", body)
-        self.assertIn("Fares: Main Cabin $262 (1 free carry-on)", body)
+            send_push(title, body, flights_url)
+        except Exception as exc:
+            # Not saved as seen, so it is retried on the next run.
+            record_error(f"Push failed for {city}: {exc}")
+            continue
+        print(f"Alert sent: {title}")
+        log_alert(conn, title, shown_as.get(id(dest), city), checked_price if checked_price is not None else total_price, flights_url)
 
-    def test_best_deals_get_the_limited_checks_first(self):
-        m = self.env(spent=27)  # room for one check
-        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: (
-            [dest("Boston", 190, "Delta", code="BOS", start="2027-03-01", end="2027-03-08"),
-             dest("Dallas", 120, "Delta", code="DFW", start="2027-01-30", end="2027-02-08")]
-            if arrival_area_id is None else [])
-        self.quiet(m.run)
-        self.assertEqual(self.calls[0]["arrival_id"], "DFW", "Dallas is furthest under its ceiling")
-        self.assertEqual({c["arrival_id"] for c in self.calls}, {"DFW"})
-        self.assertEqual(len(self.pushes), 2, "Boston still alerts, just unchecked")
-
-    def test_failure_still_sends_the_alert(self):
-        m = self.env(price=150, fail_at=2)
-        _, out = self.quiet(m.run)
-        self.assertEqual(len(self.pushes), 1)
-        self.assertIn("Out: PVU 7:00 AM", self.pushes[0][1])
-        self.assertNotIn("Back:", self.pushes[0][1])
-        self.assertIn("Deal check incomplete", out)
-        self.assertEqual(m.ERRORS, [])
-        m2 = self.env(price=150, fail_at=1)
-        os.remove("deals.db")
-        self.quiet(m2.run)
-        self.assertNotIn("Checked now", self.pushes[0][1])
-        self.assertIn("RT/person: SLC -> Dallas", self.pushes[0][0])
-
-    def test_budget_and_reserve(self):
-        m = self.env(price=150, spent=28)
-        _, out = self.quiet(m.run)
-        self.assertEqual(self.calls, [])
-        self.assertIn("deal-check budget is used up", out)
-        self.assertEqual(len(self.pushes), 1)
-        os.remove("deals.db")
-        m = self.env(price=150, credits=24)
-        _, out = self.quiet(m.run)
-        self.assertEqual(self.calls, [], "24 - 2 searches = 22; 22 - 3 < 20")
-        self.assertIn("credits too low", out)
-
-    def test_offline_runs_are_not_checked(self):
-        m = self.env()
-        m.ALLOW_LOOKUPS = False
-        self.quiet(m.run)
-        self.assertEqual(self.calls, [])
-        self.assertEqual(len(self.pushes), 1)
-
-
-class TestWarmBeachesOnly(InTempDir):
-    def test_which_places_are_watched(self):
-        m = load()
-        m.WARM_BEACHES_ONLY_ABROAD = True
-        cases = [("Dallas", "United States", True), ("Saint Croix", "U.S. Virgin Islands", True),
-                 ("San Juan", "Puerto Rico", True), ("Cancún", "Mexico", True), ("Chihuahua", "Mexico", False),
-                 ("Nassau", "Bahamas", True), ("Montego Bay", "Jamaica", True), ("Nadi", "Fiji", True),
-                 ("Montreal", "Canada", False), ("Poznan", "Poland", False), ("Tokyo", "Japan", False)]
-        for city, country, want in cases:
-            with self.subTest(city=city):
-                self.assertEqual(m.is_watched(city, country), want)
-        m.WARM_BEACHES_ONLY_ABROAD = False
-        self.assertTrue(m.is_watched("Poznan", "Poland"))
-
-    def test_caribbean_gets_its_own_ceiling(self):
-        m = load()
-        for country in ("St. Kitts & Nevis", "Turks & Caicos Islands", "Antigua & Barbuda",
-                        "Trinidad & Tobago", "St. Vincent & Grenadines"):  # Explore's spellings
-            self.assertEqual(m.get_region("X", country), "Caribbean & Central America", country)
-        m.WARM_BEACHES_ONLY_ABROAD = True
-        self.assertTrue(m.is_watched("Providenciales", "Turks & Caicos Islands"))
-        self.assertFalse(m.is_watched("Havana", "Cuba"))
-        for country in ("Barbados", "Saint Lucia", "Curaçao", "Bermuda", "Honduras"):
-            self.assertEqual(m.get_threshold("X", country), 500, country)
-        self.assertEqual(m.get_region("Saint Croix", "U.S. Virgin Islands"), "Alaska & territories")
-
-    def test_only_beaches_alert_abroad_but_everything_is_logged(self):
-        pushes = []
-        m = live_module(pushes)
-        m.WARM_BEACHES_ONLY_ABROAD = True
-        m.DEALS_SCAN_DAYS = "daily"
-        m.fetch_explore_deals = lambda *a, **k: []
-        m.fetch_deals = lambda *a, **k: {"deals": [
-            deal("Poznan", 600, "Poland", 2290, 74, airline="Delta", code="POZ"),
-            deal("Montego Bay", 300, "Jamaica", 700, 57, code="MBJ"),
-            deal("Chihuahua", 250, "Mexico", 1100, 77, airline="Delta", code="CUU"),
-        ]}
-        self.quiet(m.run)
-        self.assertEqual([t for t, _ in pushes if "RT/person" in t and "Montego Bay" not in t], [])
-        self.assertTrue(any("Montego Bay" in t for t, _ in pushes))
-        with open(glob.glob("history/prices-*.csv")[0], newline="") as fh:
-            self.assertEqual({r["city"] for r in csv.DictReader(fh)}, {"Poznan", "Montego Bay", "Chihuahua"})
-        with open("status.json") as fh:
-            regions = json.load(fh)["regions"]
-        self.assertEqual(regions["direct|Poznan|Poland"], "Not watched")
-        self.assertEqual(regions["direct|Montego Bay|Jamaica"], "Caribbean & Central America")
-
-
-# ---------------------------------------------------------------------------
-class TestEmptyResults(InTempDir):
-    """SerpAPI's "Empty results" is a warning until it repeats EMPTY_RESULTS_ALERT_RUNS runs in a row."""
-
-    def env(self):
-        self.pushes = []
-        m = live_module(self.pushes)
-        m.SEARCH_BAGS = 0  # one everywhere search per run keeps the counting simple
-        self.state = {"empty": True}
-
-        def fake(dur, departure_id=None, arrival_area_id=None, bags=0):
-            if self.state["empty"]:
-                raise RuntimeError(f'Empty results for departure_id: "{departure_id}".')
-            return []
-
-        m.fetch_explore_deals = fake
-        self.m = m
-        return m
-
-    def run_once(self):
-        self.m.ERRORS.clear()
-        _, out = self.quiet(self.m.run)
-        with open("status.json") as fh:
-            return out, json.load(fh)
-
-    def test_warns_twice_then_errors_once(self):
-        m = self.env()
-        out, st = self.run_once()
-        self.assertEqual(m.ERRORS, [])
-        self.assertIn("returned no results", out)
-        self.assertEqual(st["searches"]["general"], {"status": "empty", "runs_in_a_row": 1})
-        self.assertEqual(st["searches"]["SLC-Hawaii"]["status"], "empty")
-        self.run_once()
-        self.assertEqual(m.ERRORS, [])
-        self.assertFalse(any(t == "Flight watcher error" for t, _ in self.pushes))
-        self.run_once()
-        self.assertTrue(any("'general' has returned no results 3 runs in a row" in e for e in m.ERRORS))
-        self.assertEqual([t for t, _ in self.pushes].count("Flight watcher error"), 1)
-        self.run_once()
-        self.assertEqual(m.ERRORS, [], "only one error per streak")
-
-    def test_a_good_search_resets_the_count(self):
-        m = self.env()
-        self.run_once()
-        self.run_once()
-        self.state["empty"] = False
-        _, st = self.run_once()
-        self.assertEqual(st["searches"]["general"]["status"], "ok")
-        self.assertEqual(self.keys("empty|"), [])
-        self.state["empty"] = True
-        self.run_once()
-        self.run_once()
-        self.assertEqual(m.ERRORS, [])
-
-    def test_other_errors_still_alert_right_away(self):
-        m = self.env()
-        m.fetch_explore_deals = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("Invalid API key"))
-        self.run_once()
-        self.assertTrue(any("Invalid API key" in e for e in m.ERRORS))
-
-    def test_empty_deals_is_a_warning(self):
-        m = self.env()
-        self.state["empty"] = False
-        m.DEALS_SCAN_DAYS = "daily"
-        m.fetch_deals = lambda *a, **k: (_ for _ in ()).throw(RuntimeError('Empty results for departure_id: "SLC".'))
-        _, st = self.run_once()
-        self.assertEqual(m.ERRORS, [])
-        self.assertEqual(st["searches"]["Deals"], {"status": "empty", "runs_in_a_row": 1})
-        self.assertEqual(self.keys("deals-scan|"), [])
-
-    def test_manual_tests_still_report_it(self):
-        m = self.env()
-        sys.argv = ["deal_watcher.py", "--bags-test"]
-        rc, _ = self.quiet(m.main)
-        self.assertEqual(rc, 1)
-
-# ---------------------------------------------------------------------------
-class TestErrorsAndCredits(InTempDir):
-    def test_one_failed_search_does_not_stop_the_others(self):
-        pushes = []
-        m = live_module(pushes)
-
-        def fake(dur, departure_id=None, arrival_area_id=None, bags=0):
-            if departure_id == "SLC":
-                raise RuntimeError("Your account has run out of searches. key=SECRETKEY123")
-            return FIXTURE["2"]["general"] if arrival_area_id is None else FIXTURE["2"]["hub_hawaii"]
-
-        m.fetch_explore_deals = fake
-        _, out = self.quiet(m.run)
-        errors = [b for t, b in pushes if t == "Flight watcher error"]
-        self.assertGreaterEqual(sum("RT/person" in t for t, _ in pushes), 4)
-        self.assertEqual(len(errors), 1)
-        self.assertIn("run out of searches", errors[0])
-        self.assertNotIn("SECRETKEY123", errors[0] + out)
-
-    def test_same_error_pushed_once_a_day(self):
-        pushes = []
-        m = live_module(pushes)
-
-        def broken(*args, **kwargs):
-            raise RuntimeError("HTTP Error 500")
-
-        m.fetch_explore_deals = broken
-        self.quiet(m.run)
-        m.ERRORS.clear()
-        _, out = self.quiet(m.run)
-        self.assertEqual([t for t, _ in pushes].count("Flight watcher error"), 1)
-        self.assertTrue(m.ERRORS, "the second run still counts as failed")
-        self.assertIn("already reported today", out)
-
-    def test_old_error_records_are_cleaned_up(self):
-        m = live_module([])
-        conn = m.init_db()
-        conn.execute("INSERT INTO seen_deals VALUES ('error|2000-01-01|x', 0, 'x')")
+        conn.execute(
+            """
+            INSERT INTO seen_deals (deal_key, lowest_price, last_alerted)
+            VALUES (?, ?, ?)
+            ON CONFLICT(deal_key) DO UPDATE SET
+                lowest_price = excluded.lowest_price,
+                last_alerted = excluded.last_alerted
+            """,
+            (deal_key, effective_price, datetime.now(timezone.utc).isoformat()),
+        )
         conn.commit()
-        m.ERRORS.append("something new")
-        self.quiet(m.report_errors, conn)
-        self.assertEqual(self.keys("error|2000"), [])
-
-    def test_low_credit_warning_once_a_month_and_response_never_printed(self):
-        pushes = []
-        dw = load(stub_network=False)
-        dw.DRY_RUN = False
-        dw.send_push = lambda title, body, url, **kw: pushes.append((title, body))
-        body = {"total_searches_left": 7, "api_key": "SECRETKEY123", "account_email": "x@y.z"}
-        dw.urlopen = lambda req, timeout=0: FakeResp(json.dumps(body).encode())
-        conn = dw.init_db()
-        _, out = self.quiet(lambda: (dw.check_quota(conn), dw.check_quota(conn)))
-        self.assertEqual([t for t, _ in pushes].count("Flight watcher: SerpAPI credits low"), 1)
-        self.assertNotIn("SECRETKEY123", out)
-        self.assertNotIn("x@y.z", out)
-
-    def test_plan_details_set_the_billing_cycle(self):
-        pushes = []
-        dw = load(stub_network=False)
-        dw.DRY_RUN = False
-        dw.send_push = lambda title, body, url, **kw: pushes.append((title, body))
-        body = {"total_searches_left": 7, "searches_per_month": 250, "this_month_usage": 243,
-                "plan_renewal_date": "2026-12-14", "api_key": "SECRETKEY123", "account_email": "x@y.z"}
-        dw.urlopen = lambda req, timeout=0: FakeResp(json.dumps(body).encode())
-        conn = dw.init_db()
-        _, out = self.quiet(dw.check_quota, conn)
-        self.assertEqual(dw.PLAN, {"per_month": 250, "used": 243, "renews": "2026-12-14"})
-        self.assertEqual(dw.billing_cycle(), "until-2026-12-14")
-        self.assertEqual(dw.deal_budget_key(), "deal-credits|until-2026-12-14")
-        self.assertIn("resets 2026-12-14", out)
-        self.assertIn("until 2026-12-14", pushes[0][1])
-        self.assertNotIn("SECRETKEY123", out + pushes[0][1])
-        self.assertNotIn("x@y.z", out + pushes[0][1])
-        self.assertEqual(self.keys("quota-warning|"), ["quota-warning|until-2026-12-14"])
-
-    def test_without_a_renewal_date_the_calendar_month_is_used(self):
-        dw = load(stub_network=False)
-        body = {"total_searches_left": 100, "plan_renewal_date": None}
-        dw.urlopen = lambda req, timeout=0: FakeResp(json.dumps(body).encode())
-        self.quiet(dw.check_quota, dw.init_db())
-        self.assertIsNone(dw.PLAN["renews"])
-        self.assertEqual(dw.billing_cycle(), f"{datetime.now(timezone.utc):%Y-%m}")
-
-    def test_out_of_credits_skips_searches_and_pushes_once(self):
-        pushes, calls = [], []
-        m = live_module(pushes)
-
-        def no_credits(conn):
-            m.CREDITS_LEFT = 0
-
-        m.check_quota = no_credits
-        m.fetch_explore_deals = lambda *a, **k: calls.append(1) or []
-        self.quiet(m.run)
-        self.quiet(m.run)
-        self.assertEqual(calls, [])
-        self.assertEqual([t for t, _ in pushes], ["Flight watcher: out of SerpAPI credits"])
-        self.assertEqual(m.ERRORS, [])
-
-    def test_searches_are_subtracted_from_credits_left(self):
-        m = live_module([])
-
-        def some_credits(conn):
-            m.CREDITS_LEFT = 50
-
-        m.check_quota = some_credits
-        m.fetch_explore_deals = lambda *a, **k: []
-        self.quiet(m.run)
-        self.assertEqual(m.CREDITS_LEFT, 48)  # general + Hawaii
 
 
-class TestScanDays(InTempDir):
-    def test_parsing(self):
-        m = load()
-        self.assertEqual(m.scan_days("Tue"), {"Tue"})
-        self.assertEqual(m.scan_days("mon, Wed,FRIDAY"), {"Mon", "Wed", "Fri"})
-        self.assertEqual(m.scan_days("daily"), set(m.WEEKDAYS))
-        self.assertEqual(m.scan_days(""), set())
-        m.DEALS_SCAN_DAYS = "Mon,Wed,Fri"
-        self.assertEqual(m.monthly_scan_credits(), round((28 + 3) * 30 / 7))
-        m.AREA_SCANS = {"Mexico": {"area": "x", "days": "Mon,Wed,Fri", "max_hours": 11}}
-        m.MONTH_SCAN_DAYS = "Tue,Wed,Thu"
-        self.assertEqual(m.monthly_scan_credits(), round((28 + 3 + 3 + 3) * 30 / 7))
-
-    def test_off_days_skip_without_credits(self):
-        calls = []
-        m = live_module([])
-        today = m.WEEKDAYS[datetime.now(m.UTAH_TIME).weekday()]
-        other = m.WEEKDAYS[(m.WEEKDAYS.index(today) + 1) % 7]
-        m.DEALS_SCAN_DAYS = other
-        m.fetch_deals = lambda *a, **k: calls.append("deals") or {"deals": []}
-        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: []
-        self.quiet(m.run)
-        self.assertNotIn("deals", calls)
-        with open("status.json") as fh:
-            searches = json.load(fh)["searches"]
-        self.assertEqual(searches["Deals"], {"status": "off-day"})
-        self.assertNotIn("Hub-Hawaii", searches)
-        m.DEALS_SCAN_DAYS = today
-        self.quiet(m.run)
-        self.assertIn("deals", calls)
-
-# ---------------------------------------------------------------------------
-class TestFeeds(InTempDir):
-    def test_blocked_feed_warns_then_errors_once_after_six_runs(self):
-        m = live_module([])
-        m.RSS_FEEDS = [("Blocked", "http://example.invalid/feed"), ("Good", "http://example.invalid/good")]
-        good = b"<rss><channel><item><title>x</title><link>http://a</link></item></channel></rss>"
-        blocked = {"on": True}
-
-        def fake_urlopen(req, timeout=0):
-            if "good" in req.full_url or not blocked["on"]:
-                return FakeResp(good)
-            raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, None)
-
-        m.urlopen = fake_urlopen
-        conn = m.init_db()
-        for _ in range(5):
-            self.quiet(m.check_rss_feeds, conn)
-        self.assertEqual(m.ERRORS, [])
-        self.quiet(m.check_rss_feeds, conn)
-        self.assertEqual(len(m.ERRORS), 1)
-        self.quiet(m.check_rss_feeds, conn)
-        self.assertEqual(len(m.ERRORS), 1)
-        blocked["on"] = False
-        self.quiet(m.check_rss_feeds, conn)
-        self.assertEqual(self.keys("rss-fail|"), [])
-
-    def test_feed_post_about_slc_alerts_once(self):
-        pushes = []
-        m = live_module(pushes)
-        m.RSS_FEEDS = [("Feed", "http://example.invalid/feed")]
-        xml = (b"<rss><channel><item><title>Salt Lake City to Lisbon $398</title>"
-               b"<link>http://a/1</link></item><item><title>Boston to Rome</title>"
-               b"<link>http://a/2</link></item></channel></rss>")
-        m.urlopen = lambda req, timeout=0: FakeResp(xml)
-        conn = m.init_db()
-        self.quiet(m.check_rss_feeds, conn)
-        self.quiet(m.check_rss_feeds, conn)
-        self.assertEqual(len(pushes), 1)
-        self.assertIn("Lisbon", pushes[0][0])
+AREA_IDS = {  # Google's IDs for regions, used as Explore's arrival_area_id (Hawaii is /m/03gh4)
+    "caribbean": "/m/0261m",
+    "mexico": "/m/0b90_r",
+    "alaska": "/m/0hjy",
+    "central-america": "/m/01tzh",
+}
+AREA_SEARCHES = set(AREA_IDS) | {"everywhere"}
 
 
-# ---------------------------------------------------------------------------
-class TestManualCommands(InTempDir):
-    def test_test_push(self):
-        pushes = []
-        m = live_module(pushes)
-        sys.argv = ["deal_watcher.py", "--test-push"]
-        rc, _ = self.quiet(m.main)
-        self.assertEqual((rc, [t for t, _ in pushes]), (0, ["Flight watcher test"]))
-        self.assertFalse(os.path.exists("deals.db"))
+def run_area_test(areas: list[str], month: int = 0):
+    """Manual test (1 SerpAPI credit per search): what Explore returns from SLC/PVU for a
+    region or for "everywhere", optionally for one month only. No alerts."""
+    for area in areas:
+        name = area.lower()
+        kwargs = {"bags": SEARCH_BAGS}
+        if month:
+            kwargs["month"] = month
+        if name == "everywhere":
+            area_id = "no area"
+        else:
+            area_id = AREA_IDS.get(name, area)
+            kwargs["arrival_area_id"] = area_id
+        label = f"{area} ({area_id}{f', month {month}' if month else ''})"
+        try:
+            dests = fetch_explore_deals(TRIP_DURATIONS[0], **kwargs)
+        except Exception as exc:
+            print(f"{label}: failed - {redact(str(exc))[:150]}")
+            continue
+        priced = sorted((d for d in dests if isinstance(d.get("flight_price"), (int, float))),
+                        key=lambda d: d["flight_price"])
+        countries = collections.Counter(d.get("country") or "?" for d in dests)
+        watched = sum(1 for d in priced if is_watched(d.get("name") or "", d.get("country") or ""))
+        print(f"{label}: {len(dests)} destinations, {len(priced)} with a price ({watched} watched); "
+              + ", ".join(f"{c} {n}" for c, n in countries.most_common()))
+        for d in priced[:40]:
+            watched = "" if is_watched(d.get("name") or "", d.get("country") or "") else "  [not watched]"
+            print(f"  {d.get('name')}, {d.get('country')}: ${d['flight_price']} {d.get('airline') or '?'}"
+                  f", {d.get('number_of_stops')} stop(s), {fmt_gap(d.get('flight_duration') or 0)} out, "
+                  f"{d.get('start_date')} to {d.get('end_date')}; ceiling ${get_threshold(d.get('name') or '', d.get('country') or '')}"
+                  + watched)
 
-    def test_failed_test_push_hides_the_topic(self):
-        m = load()
 
-        def boom(*args, **kwargs):
-            raise OSError("ntfy unreachable secret-topic-abc")
+def run_bags_test():
+    """Spend 2 SerpAPI credits to see what the `bags` option does to Explore prices.
 
-        m.send_push = boom
-        sys.argv = ["deal_watcher.py", "--test-push"]
-        rc, out = self.quiet(m.main)
-        self.assertEqual(rc, 1)
-        self.assertNotIn("secret-topic-abc", out)
+    Prints the cheapest fare per destination without and with one carry-on bag.
+    If prices rise by about the fees in CARRY_ON_FEES_RT, `bags=1` can replace
+    the fee table. If the cheapest airline changes, it also shows carry-on-friendly
+    fares that the normal search hides behind a cheaper budget fare.
 
-    def test_bags_test(self):
-        calls, pushes = [], []
-        m = live_module(pushes)
-
-        def fake(dur, departure_id=None, arrival_area_id=None, bags=0):
-            calls.append(bags)
-            if not bags:
-                return [dest("Las Vegas", 38, "Frontier"), dest("Dallas", 124, "Frontier")]
-            return [dest("Las Vegas", 110, "Southwest"), dest("Dallas", 219, "Frontier")]
-
-        m.fetch_explore_deals = fake
-        sys.argv = ["deal_watcher.py", "--bags-test"]
-        rc, out = self.quiet(m.main)
-        self.assertEqual((rc, calls, pushes), (0, [0, 1], []))
-        self.assertIn("Dallas: Frontier $124 -> Frontier $219 (+95)", out)
-        self.assertIn("changed for 1 of 2", out)
-        self.assertFalse(os.path.exists("deals.db"), "no database, nothing to clear")
-
-    def test_bags_test_ends_the_carry_on_pause(self):
-        m = live_module([])
-        conn = m.init_db()
-        until = (datetime.now(m.UTAH_TIME).date() + timedelta(days=5))
-        m.remember_price(conn, m.CARRY_ON_PAUSE_KEY, until.toordinal())
+    If the carry-on search works while the scan is using fee estimates (see
+    fetch_general), the pause ends, so the next scan prices carry-ons directly.
+    """
+    dur = TRIP_DURATIONS[0]
+    plain = safe_fetch("no bags", dur)
+    with_bag = safe_fetch("1 carry-on bag", dur, bags=1)
+    if with_bag and not DRY_RUN and os.path.exists(DB_PATH):
+        conn = init_db()
+        paused = carry_on_paused_until(conn)
+        if paused:
+            conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (CARRY_ON_PAUSE_KEY,))
+            conn.commit()
+            print(f"Carry-on pricing works again: the fee-estimate pause (until {paused}) is over, "
+                  "so the next scan prices carry-ons directly.")
         conn.close()
-        results = {0: [dest("Las Vegas", 38, "Frontier")], 1: []}
-        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: results[bags]
-        sys.argv = ["deal_watcher.py", "--bags-test"]
-        self.quiet(m.main)
-        conn = m.init_db()
-        self.assertEqual(m.carry_on_paused_until(conn), until.isoformat(), "carry-on search empty: pause stays")
-        conn.close()
-        results[1] = [dest("Las Vegas", 102, "Frontier")]
-        _, out = self.quiet(m.main)
-        self.assertIn(f"the fee-estimate pause (until {until.isoformat()}) is over", out)
-        conn = m.init_db()
-        self.assertIsNone(m.carry_on_paused_until(conn))
 
-    def test_explore_month(self):
-        m = load(stub_network=False)
-        urls = []
-        m.urlopen = lambda req, timeout=0: (urls.append(req.full_url), FakeResp(b'{"destinations": []}'))[1]
-        m.fetch_explore_deals(2)
-        self.assertIn("travel_mode=1", urls[0])
-        self.assertNotIn("month=", urls[0])
-        m.fetch_explore_deals(2, month=4)
-        self.assertIn("month=4", urls[1])
-        self.assertIn("travel_mode=1", urls[1])
+    def cheapest_by_city(batch):
+        best = {}
+        for d in batch:
+            price, city = d.get("flight_price"), d.get("name")
+            if price and city and (city not in best or price < best[city]["flight_price"]):
+                best[city] = d
+        return best
 
-    def test_fetch_deals_url(self):
-        m = load(stub_network=False)
-        urls = []
-        m.urlopen = lambda req, timeout=0: (urls.append(req.full_url), FakeResp(b'{"deals": []}'))[1]
-        m.fetch_deals("SLC", week=True, one_stop=True, max_hours=16)
-        self.assertIn("engine=google_flights_deals", urls[0])
-        self.assertIn("departure_id=SLC&", urls[0])
-        for part in ("travel_duration=1", "stops=2", "max_duration=960"):
-            self.assertIn(part, urls[0])
-
-    def test_deal_check(self):
-        m = live_module([])
-        calls = []
-
-        def leg(a, at, b, bt, airline="Frontier", num="F9 1"):
-            return {"departure_airport": {"id": a, "time": at}, "arrival_airport": {"id": b, "time": bt},
-                    "airline": airline, "flight_number": num}
-
-        out1 = {"price_insights": {"lowest_price": 189, "price_level": "low", "typical_price_range": [230, 340],
-                                   "price_history": [[1, 200], [2, 190]]},
-                "best_flights": [{"price": 189, "total_duration": 324, "departure_token": "DEP",
-                                  "flights": [leg("SLC", "2027-01-30 06:00", "DEN", "2027-01-30 07:10"),
-                                              leg("DEN", "2027-01-30 08:30", "DFW", "2027-01-30 11:24")],
-                                  "layovers": [{"duration": 80, "id": "DEN"}]}],
-                "other_flights": [{"price": 250, "total_duration": 160, "departure_token": "DEP2",
-                                   "flights": [leg("PVU", "2027-01-30 09:00", "DFW", "2027-01-30 12:40", "Allegiant")]}]}
-        out2 = {"other_flights": [{"price": 189, "total_duration": 170, "booking_token": "BOOK",
-                                   "flights": [leg("DFW", "2027-02-08 13:00", "SLC", "2027-02-08 14:50")]}]}
-        out3 = {"baggage_prices": {"together": ["1 carry-on: 79"]},
-                "booking_options": [{"together": {"book_with": "Frontier", "price": 189, "option_title": "Basic",
-                                                  "baggage_prices": ["1 carry-on: 79"]}}]}
-
-        def fake(params):
-            calls.append(params)
-            return out3 if "booking_token" in params else out2 if "departure_token" in params else out1
-
-        m.fetch_flights = fake
-        sys.argv = ["deal_watcher.py", "--deal-check", "DFW", "2027-01-30", "2027-02-08"]
-        rc, out = self.quiet(m.main)
-        self.assertEqual(rc, 0, m.ERRORS)
-        self.assertEqual(len(calls), 3)
-        self.assertEqual((calls[0]["departure_id"], calls[0]["arrival_id"], calls[0]["bags"]), ("SLC,PVU", "DFW", 1))
-        self.assertEqual(calls[1]["departure_token"], "DEP")
-        self.assertEqual(calls[2]["booking_token"], "BOOK")
-        self.assertIn("level 'low', typical $230-$340, 2 days of history", out)
-        self.assertIn("$189 2027-01-30: SLC 06:00 -> DEN 07:10 (Frontier F9 1) | DEN 08:30 -> DFW 11:24", out)
-        self.assertIn("layover 1h 20m in DEN | total 5h 24m", out)
-        self.assertIn("PVU 09:00 -> DFW 12:40 (Allegiant F9 1) | nonstop", out)
-        self.assertIn("DFW 13:00 -> SLC 14:50", out)
-        self.assertIn("Frontier: $189 Basic | bags: ['1 carry-on: 79']", out)
-        self.assertFalse(os.path.exists("deals.db"))
-
-    def test_deal_check_rejects_bad_input(self):
-        m = load()
-        sys.argv = ["deal_watcher.py", "--deal-check", "dfw", "2027-01-30", "2027-02-08"]
-        with self.assertRaises(SystemExit):
-            self.quiet(m.main)
-
-    def test_price_research(self):
-        m = live_module([])
-        calls = []
-        legs = [{"airline": "Alaska", "departure_airport": {"id": "SLC"}}, {"airline": "Alaska"}]
-
-        def fake(params):
-            calls.append(params)
-            if params["arrival_id"] == "BAD":
-                raise RuntimeError("Google Flights hasn't returned any results for this query.")
-            if params["arrival_id"] == "OGG":
-                return {"price_insights": {"lowest_price": 397, "price_level": "low",
-                                           "typical_price_range": [450, 620],
-                                           "price_history": [[1, 520], [2, 430], [3, 470]]},
-                        "best_flights": [{"price": 410, "flights": legs}],
-                        "other_flights": [{"price": 397, "flights": legs}]}
-            return {"best_flights": [{"price": 38, "flights": [{"airline": "Allegiant", "departure_airport": {"id": "PVU"}}]}]}
-
-        m.fetch_flights = fake
-        sys.argv = ["deal_watcher.py", "--price-research", "ogg,las,OGG,BAD", "2027-02-09", "2027-02-16"]
-        rc, out = self.quiet(m.main)
-        self.assertEqual(rc, 1, "the failed airport is reported")
-        self.assertEqual([c["arrival_id"] for c in calls], ["OGG", "LAS", "BAD"], "duplicates searched once")
-        self.assertEqual(calls[0]["departure_id"], "SLC")
-        self.assertNotIn("bags", calls[0])
-        self.assertIn("SLC-OGG 2027-02-09 to 2027-02-16: cheapest $397 Alaska from SLC (1 stop); Google typical "
-                      "$450-$620, level 'low', last 3 days $430-$520 (median $470)", out)
-        self.assertIn("SLC-LAS 2027-02-09 to 2027-02-16: cheapest $38 Allegiant from PVU (nonstop); "
-                      "no price insights in this response", out)
-        with open(m.PRICE_RESEARCH_PATH) as fh:
-            rows = list(csv.DictReader(fh))
-        self.assertEqual([(r["airport"], r["cheapest_from"], r["typical_low"], r["history_median"]) for r in rows],
-                         [("OGG", "SLC", "450", "470"), ("LAS", "PVU", "", "")])
-        self.assertFalse(os.path.exists("deals.db"))
-
-        sys.argv = ["deal_watcher.py", "--price-research", "LAS", "2027-02-09", "2027-02-16", "SLC,PVU"]
-        calls.clear()
-        m.ERRORS.clear()
-        rc, _ = self.quiet(m.main)
-        self.assertEqual((rc, calls[0]["departure_id"]), (0, "SLC,PVU"))
-        with open(m.PRICE_RESEARCH_PATH) as fh:
-            self.assertEqual(len(list(csv.DictReader(fh))), 3, "appends")
-
-    def test_area_test(self):
-        m = live_module([])
-        calls = []
-
-        def fake(dur, departure_id=None, arrival_area_id=None, bags=0, **kw):
-            calls.append((arrival_area_id, bags) + ((kw,) if kw else ()))
-            return [dest("Montego Bay", 420, "American", "Jamaica", code="MBJ"),
-                    dest("Toronto", 300, "Air Canada", "Canada", code="YYZ"),
-                    {"name": "Nassau", "country": "Bahamas"}]
-
-        m.fetch_explore_deals = fake
-        m.WARM_BEACHES_ONLY_ABROAD = True
-        sys.argv = ["deal_watcher.py", "--area-test"]
-        rc, out = self.quiet(m.main)
-        self.assertEqual((rc, calls), (0, [("/m/0261m", m.SEARCH_BAGS)]), "Caribbean by default")
-        self.assertIn("caribbean (/m/0261m): 3 destinations, 2 with a price (1 watched); Jamaica 1, Canada 1, Bahamas 1", out)
-        self.assertIn("  Toronto, Canada: $300 Air Canada", out)
-        self.assertIn("[not watched]", out.split("Toronto")[1].split("\n")[0])
-        self.assertIn("ceiling $500", out.split("Montego Bay")[1].split("\n")[0])
-        sys.argv = ["deal_watcher.py", "--area-test", "mexico", "/m/01tzh"]
-        calls.clear()
-        self.quiet(m.main)
-        self.assertEqual([c[0] for c in calls], ["/m/0b90_r", "/m/01tzh"])
-        sys.argv = ["deal_watcher.py", "--area-test", "everywhere", "month=4"]
-        calls.clear()
-        _, out = self.quiet(m.main)
-        self.assertEqual(calls, [(None, m.SEARCH_BAGS, {"month": 4})])
-        self.assertIn("everywhere (no area, month 4): 3 destinations", out)
-        for bad in (["month=13"], ["europe"], ["beaches"]):
-            sys.argv = ["deal_watcher.py", "--area-test", *bad]
-            with self.assertRaises(SystemExit):
-                self.quiet(m.main)
-        sys.argv = ["deal_watcher.py", "--area-test", "europe"]
-        with self.assertRaises(SystemExit):
-            self.quiet(m.main)
-        self.assertFalse(os.path.exists("deals.db"))
-
-    def test_price_research_rejects_bad_input(self):
-        m = load()
-        for argv in (["LAS", "2027-02-09"], ["LAS", "Feb", "2027-02-16"],
-                     ["LAS", "2027-02-09", "2027-02-16", "Salt Lake"],
-                     [",".join(f"A{c}A" for c in "BCDEFGHIJKLMNOPQ"), "2027-02-09", "2027-02-16"]):
-            sys.argv = ["deal_watcher.py", "--price-research", *argv]
-            with self.assertRaises(SystemExit):
-                self.quiet(m.main)
-
-# ---------------------------------------------------------------------------
-class TestStatusFile(InTempDir):
-    """status.json feeds the public dashboard, so it must be complete and never hold a secret."""
-
-    def run_live(self, fetch, credits=100):
-        pushes = []
-        m = live_module(pushes)
-
-        def quota(conn):
-            m.CREDITS_LEFT = credits
-
-        m.check_quota = quota
-        m.fetch_explore_deals = fetch
-        self.quiet(m.run)
-        with open("status.json") as fh:
-            return m, json.load(fh)
-
-    def test_live_run_writes_status(self):
-        def fetch(dur, departure_id=None, arrival_area_id=None, bags=0):
-            if arrival_area_id is None:
-                return [dest("Boston", 300, code="BOS"), dest("Las Vegas", 200, code="LAS")]
-            return [dest("Honolulu", 500, code="HNL")]
-
-        m, st = self.run_live(fetch)
-        self.assertEqual(st["schema"], 1)
-        self.assertEqual(st["credits_left"], 98)
-        self.assertFalse(st["out_of_credits"])
-        self.assertEqual(st["searches"]["general"], {"status": "ok", "results": 2})
-        self.assertNotIn("Hub-Hawaii", st["searches"])
-        self.assertEqual(st["errors"], [])
-        self.assertEqual(st["ceilings"]["West"], 110)
-        self.assertEqual(st["family_size"], 4)
-        self.assertEqual(st["plan"], {"searches_per_month": None, "renews": None})
-        self.assertEqual(len(st["history_files"]), 1)
-        self.assertTrue(st["history_files"][0].startswith("history/prices-"))
-        self.assertEqual(st["regions"]["direct|Boston|United States"], "Eastern US")
-        self.assertEqual(st["regions"]["direct|Las Vegas|United States"], "West")
-        self.assertEqual(st["regions"]["direct|Honolulu|United States"], "Hawaii")
-        self.assertNotIn("hub|Honolulu|United States", st["regions"])
-        datetime.fromisoformat(st["last_run"])
-
-    def test_failures_and_secrets(self):
-        def fetch(dur, departure_id=None, arrival_area_id=None, bags=0):
-            raise RuntimeError("bad request key=SECRETKEY123 topic=secret-topic-abc")
-
-        _, st = self.run_live(fetch)
-        self.assertEqual(st["searches"]["general"], {"status": "failed"})
-        self.assertTrue(st["errors"])
-        with open("status.json") as fh:
-            raw = fh.read()
-        self.assertNotIn("SECRETKEY123", raw)
-        self.assertNotIn("secret-topic-abc", raw)
-
-    def test_out_of_credits_is_flagged(self):
-        _, st = self.run_live(lambda *a, **k: [], credits=0)
-        self.assertTrue(st["out_of_credits"])
-        self.assertEqual(st["searches"], {})
-
-    def test_feed_status(self):
-        m = live_module([])
-        m.RSS_FEEDS = [("Feed", "http://example.invalid/feed")]
-
-        def blocked(req, timeout=0):
-            raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, None)
-
-        m.urlopen = blocked
-        m.fetch_explore_deals = lambda *a, **k: []
-        self.quiet(m.run)
-        with open("status.json") as fh:
-            self.assertEqual(json.load(fh)["feeds"]["Feed"], {"status": "failing", "runs_in_a_row": 1})
-
-    def test_dry_and_fixture_runs_write_no_status(self):
-        m = load()
-        m.DRY_RUN = True
-        self.quiet(m.run, copy.deepcopy(FIXTURE))
-        m2 = load()
-        m2.DRY_RUN = True
-        m2.fetch_explore_deals = lambda *a, **k: []
-        self.quiet(m2.run)
-        self.assertFalse(os.path.exists("status.json"))
-
-# ---------------------------------------------------------------------------
-@unittest.skipIf(yaml is None, "PyYAML not installed")
-class TestWorkflowMenu(unittest.TestCase):
-    """Runs the workflow's own shell script with 'python' swapped for 'echo'."""
-
-    @classmethod
-    def setUpClass(cls):
-        with open(WORKFLOW) as fh:
-            wf = yaml.safe_load(fh)
-        steps = wf["jobs"]["scan"]["steps"]
-        script = next(s["run"] for s in steps if "deal_watcher.py" in s.get("run", ""))
-        cls.script = script.replace("python deal_watcher.py", "echo RUN")
-        cls.mode = wf[True]["workflow_dispatch"]["inputs"]["mode"]  # YAML reads the key "on" as True
-
-    def sh(self, mode, hub=""):
-        r = subprocess.run(["bash", "-e", "-c", self.script], capture_output=True, text=True,
-                           env={"MODE": mode, "HUB_CHECK": hub, "PATH": os.environ["PATH"]})
-        return r.returncode, r.stdout.strip()
-
-    def test_menu(self):
-        normal, test, bags, check, research, area = self.mode["options"]
-        self.assertIn(self.mode["default"], self.mode["options"])
-        self.assertEqual(self.sh(""), (0, "RUN"), "scheduled runs have no inputs")
-        self.assertEqual(self.sh(normal), (0, "RUN"))
-        self.assertEqual(self.sh(test), (0, "RUN --test-push"))
-        self.assertEqual(self.sh(bags, "LIH 2027-01-07 2027-01-13"), (0, "RUN --bags-test"))
-        self.assertEqual(self.sh(check, "DFW 2027-01-30 2027-02-08"), (0, "RUN --deal-check DFW 2027-01-30 2027-02-08"))
-        self.assertEqual(self.sh(check)[0], 1)
-        self.assertEqual(self.sh(research, "LAS,OGG 2027-02-09 2027-02-16"),
-                         (0, "RUN --price-research LAS,OGG 2027-02-09 2027-02-16"))
-        self.assertEqual(self.sh(research)[0], 1)
-        self.assertEqual(self.sh(area), (0, "RUN --area-test"))
-        self.assertEqual(self.sh(area, "caribbean mexico"), (0, "RUN --area-test caribbean mexico"))
-        rc, out = self.sh(normal, "LIH 2027-01-07 2027-01-13")
-        self.assertEqual(rc, 0)
-        self.assertTrue(out.endswith("RUN") and "Note:" in out)
+    a, b = cheapest_by_city(plain), cheapest_by_city(with_bag)
+    both = sorted(set(a) & set(b))
+    print(
+        f"Bags test: {len(a)} destinations without bags, {len(b)} with 1 carry-on, "
+        f"{len(both)} in both. (Dates can differ between the two searches.)"
+    )
+    changed = 0
+    deltas: dict[str, list[int]] = {}
+    for city in both:
+        x, y = a[city], b[city]
+        delta = y["flight_price"] - x["flight_price"]
+        if x.get("airline") == y.get("airline"):
+            deltas.setdefault(x.get("airline", "?"), []).append(delta)
+        else:
+            changed += 1
+        dates = "" if x.get("start_date") == y.get("start_date") else f" [dates {x.get('start_date')} vs {y.get('start_date')}]"
+        print(
+            f"  {city}: {x.get('airline')} ${x['flight_price']} -> "
+            f"{y.get('airline')} ${y['flight_price']} ({delta:+d}){dates}"
+        )
+    print(f"Cheapest airline changed for {changed} of {len(both)} destinations.")
+    for airline, vals in sorted(deltas.items()):
+        vals.sort()
+        print(f"  Same airline, price change with 1 carry-on: {airline}: median {vals[len(vals) // 2]:+d} (n={len(vals)})")
+    report_errors()
 
 
-class TestFileSanity(unittest.TestCase):
-    def test_no_secrets_or_leftovers_in_code(self):
-        with open(SCRIPT) as fh:
-            src = fh.read()
-        self.assertNotIn("secretflying", src)
-        self.assertIsNone(re.search(r"api_key=[0-9a-f]{20,}", src), "looks like a real API key")
+def fetch_deals(departure_id: str | None = None, week: bool = False, one_stop: bool = False,
+                max_hours: int | None = None) -> dict:
+    """One SerpAPI Google Flights Deals search (uses 1 credit). Raises on errors.
+
+    With no departure_id: SLC/PVU, one-week trips, up to 1 stop. With one: only the
+    filters asked for (week = one-week trips, one_stop = up to 1 stop).
+    """
+    params = {"engine": "google_flights_deals", "departure_id": departure_id or DEPARTURE_AIRPORTS}
+    if not departure_id:
+        week = one_stop = True
+    if week:
+        params["travel_duration"] = 1  # Deals numbers these differently from Explore: 1 = one week
+    if one_stop:
+        params["stops"] = MAX_STOPS
+    if max_hours:
+        params["max_duration"] = max_hours * 60
+    query = urlencode({
+        **params,
+        "adults": ADULTS,
+        "currency": "USD",
+        "gl": "us",
+        "hl": "en",
+        "api_key": SERPAPI_KEY,
+    })
+    with urlopen(Request(f"https://serpapi.com/search?{query}"), timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if "error" in data:
+        raise RuntimeError(data["error"])
+    return data
+
+
+def describe_option(option: dict) -> str:
+    """One Google Flights itinerary on a line: price, legs with airports and times, layovers."""
+    legs = option.get("flights") or []
+    parts = []
+    for leg in legs:
+        dep, arr = leg.get("departure_airport") or {}, leg.get("arrival_airport") or {}
+        parts.append(
+            f"{dep.get('id', '?')} {str(dep.get('time', ''))[11:]} -> {arr.get('id', '?')} "
+            f"{str(arr.get('time', ''))[11:]} ({leg.get('airline', '?')} {leg.get('flight_number', '')})".rstrip()
+        )
+    layovers = ", ".join(
+        f"{fmt_gap(l['duration'])} in {l.get('id', '?')}{' overnight' if l.get('overnight') else ''}"
+        for l in option.get("layovers") or [] if isinstance(l.get("duration"), int)
+    )
+    total = option.get("total_duration")
+    first_day = str(((legs[0] if legs else {}).get("departure_airport") or {}).get("time", ""))[:10]
+    return (
+        f"${option.get('price', '?')} {first_day}: " + " | ".join(parts)
+        + (f" | layover {layovers}" if layovers else " | nonstop")
+        + (f" | total {fmt_gap(total)}" if isinstance(total, int) else "")
+        + (f" | {'; '.join(option['extensions'])}" if option.get("extensions") else "")
+    )
+
+
+def run_deal_check(airport: str, start_date: str, end_date: str):
+    """Manual test (up to 3 SerpAPI credits): look up one fare in full. Sends no alerts, saves nothing.
+
+    1. The round trip SLC/PVU -> AIRPORT on these dates with a carry-on: outbound
+       options, departure airport, times, layovers, Google's typical price range.
+    2. The return flights for the cheapest outbound option.
+    3. Booking options for that pair, including baggage prices.
+    """
+    base = {
+        "departure_id": DEPARTURE_AIRPORTS,
+        "arrival_id": airport,
+        "outbound_date": start_date,
+        "return_date": end_date,
+        "type": 1,
+        "stops": MAX_STOPS,
+        "bags": SEARCH_BAGS,
+    }
+    try:
+        data = fetch_flights(base)
+        insights = data.get("price_insights") or {}
+        if insights:
+            low, high = (insights.get("typical_price_range") or [None, None])[:2]
+            print(
+                f"Price insights: lowest ${insights.get('lowest_price')}, level "
+                f"'{insights.get('price_level')}', typical ${low}-${high}, "
+                f"{len(insights.get('price_history') or [])} days of history"
+            )
+        else:
+            print("Price insights: none in this response")
+        outbound = sorted(flight_options(data), key=lambda o: o.get("price") or 10**9)
+        print(f"Outbound options with a carry-on ({len(outbound)}), cheapest first:")
+        for option in outbound[:6]:
+            print("  " + describe_option(option))
+        pick = next((o for o in outbound if o.get("departure_token")), None)
+        if pick is None:
+            print("No departure_token on the outbound options; can't look up returns.")
+            return
+        returns_data = fetch_flights({**base, "departure_token": pick["departure_token"]})
+        returns = sorted(flight_options(returns_data), key=lambda o: o.get("price") or 10**9)
+        print(f"Return options for the cheapest outbound ({len(returns)}), cheapest first:")
+        for option in returns[:6]:
+            print("  " + describe_option(option))
+        ret = next((o for o in returns if o.get("booking_token")), None)
+        if ret is None:
+            print("No booking_token on the return options; skipping booking options.")
+            return
+        booking = fetch_flights({**base, "booking_token": ret["booking_token"]})
+        top_bags = booking.get("baggage_prices")
+        if top_bags:
+            print(f"Baggage (whole trip): {top_bags}")
+        options = booking.get("booking_options") or []
+        print(f"Booking options ({len(options)}):")
+        for opt in options[:8]:
+            together = opt.get("together") or {}
+            print(
+                f"  {together.get('book_with', '?')}: ${together.get('price', '?')} "
+                f"{together.get('option_title', '')} | bags: {together.get('baggage_prices') or 'not listed'}"
+                f"{' | separate tickets' if opt.get('separate_tickets') else ''}"
+            )
+    except Exception as exc:
+        record_error(f"Deal check failed: {exc}")
+    finally:
+        report_errors()
+
+
+PRICE_RESEARCH_PATH = os.path.join(HISTORY_DIR, "price-research.csv")
+PRICE_RESEARCH_MAX_AIRPORTS = 15
+PRICE_RESEARCH_COLUMNS = [
+    "checked_at", "departure", "airport", "start_date", "end_date", "cheapest", "cheapest_from",
+    "cheapest_airline", "cheapest_stops", "lowest_price", "price_level", "typical_low", "typical_high",
+    "history_days", "history_min", "history_median", "history_max",
+]
+
+
+def price_research_row(departure: str, airport: str, start_date: str, end_date: str, data: dict) -> dict:
+    """One line of price research: the cheapest fare found and Google's price insights."""
+    options = sorted((o for o in flight_options(data) if isinstance(o.get("price"), int)),
+                     key=lambda o: o["price"])
+    cheapest = options[0] if options else {}
+    airlines = sorted({leg.get("airline", "?") for leg in cheapest.get("flights") or []})
+    insights = data.get("price_insights") or {}
+    low, high = (list(insights.get("typical_price_range") or []) + [None, None])[:2]
+    prices = sorted(p[1] for p in insights.get("price_history") or []
+                    if isinstance(p, (list, tuple)) and len(p) > 1 and isinstance(p[1], (int, float)))
+    return {
+        "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "departure": departure,
+        "airport": airport,
+        "start_date": start_date,
+        "end_date": end_date,
+        "cheapest": cheapest.get("price", ""),
+        "cheapest_from": (((cheapest.get("flights") or [{}])[0].get("departure_airport") or {}).get("id", "")
+                          if cheapest else ""),
+        "cheapest_airline": " and ".join(airlines),
+        "cheapest_stops": max(len(cheapest.get("flights") or []) - 1, 0) if cheapest else "",
+        "lowest_price": insights.get("lowest_price", ""),
+        "price_level": insights.get("price_level", ""),
+        "typical_low": low if low is not None else "",
+        "typical_high": high if high is not None else "",
+        "history_days": len(prices),
+        "history_min": prices[0] if prices else "",
+        "history_median": prices[len(prices) // 2] if prices else "",
+        "history_max": prices[-1] if prices else "",
+    }
+
+
+def run_price_research(airports: list[str], start_date: str, end_date: str, departure: str = "SLC"):
+    """Manual research (1 SerpAPI credit per airport): Google's typical price range for each route.
+
+    Searches a round trip from DEPARTURE (SLC by default; "SLC,PVU" includes Provo's budget
+    flights, though Google may then leave out its price insights) on these dates, up to 1 stop, with no
+    bags, so the prices are comparable with Google Flights and fare sites (add the carry-on fee
+    yourself for budget airlines). Prints each result and adds it to
+    data/history/price-research.csv, which the workflow saves. Sends no alerts; deals.db is untouched.
+    """
+    rows = []
+    for airport in airports:
+        try:
+            data = fetch_flights({
+                "departure_id": departure,
+                "arrival_id": airport,
+                "outbound_date": start_date,
+                "return_date": end_date,
+                "type": 1,
+                "stops": MAX_STOPS,
+            })
+        except Exception as exc:
+            record_error(f"Price research for {airport} failed: {exc}")
+            continue
+        row = price_research_row(departure, airport, start_date, end_date, data)
+        rows.append(row)
+        if row["typical_low"] != "":
+            insight = (f"Google typical ${row['typical_low']}-${row['typical_high']}, "
+                       f"level '{row['price_level']}'")
+            if row["history_days"]:
+                insight += (f", last {row['history_days']} days ${row['history_min']}-"
+                            f"${row['history_max']} (median ${row['history_median']})")
+        else:
+            insight = "no price insights in this response"
+        cheapest = (f"${row['cheapest']} {row['cheapest_airline']} from {row['cheapest_from'] or '?'}"
+                    f" ({'nonstop' if row['cheapest_stops'] == 0 else '1 stop'})"
+                    if row["cheapest"] != "" else "no fares")
+        print(f"{departure}-{airport} {start_date} to {end_date}: cheapest {cheapest}; {insight}")
+    if rows and not DRY_RUN:
+        try:
+            os.makedirs(HISTORY_DIR, exist_ok=True)
+            new_file = not os.path.exists(PRICE_RESEARCH_PATH)
+            with open(PRICE_RESEARCH_PATH, "a", newline="", encoding="utf-8") as fh:
+                writer = csv.DictWriter(fh, fieldnames=PRICE_RESEARCH_COLUMNS)
+                if new_file:
+                    writer.writeheader()
+                writer.writerows(rows)
+            print(f"Saved {len(rows)} line(s) to {PRICE_RESEARCH_PATH}.")
+        except Exception as exc:
+            print(f"Price research not saved: {redact(str(exc))}")
+    report_errors()
+
+
+STATUS_PATH = os.path.join(DATA_DIR, "status.json")
+
+
+def move_old_data():
+    """deals.db, status.json and history/ used to sit at the top of the repo. Move them into
+    data/ once, so the next run's commit carries the move (nothing to upload by hand)."""
+    for old, new in (("deals.db", DB_PATH), ("status.json", STATUS_PATH), ("history", HISTORY_DIR)):
+        if os.path.abspath(old) != os.path.abspath(new) and os.path.exists(old) and not os.path.exists(new):
+            os.makedirs(os.path.dirname(new) or ".", exist_ok=True)
+            os.replace(old, new)
+            print(f"Moved {old} to {new}.")
+
+
+def recent_deal_checks(conn: sqlite3.Connection, limit: int = 30) -> dict:
+    """The latest deal checks by deal key ("SLC/PVU|City|start|end"), for the dashboard."""
+    out = {}
+    for key, data in conn.execute(
+        "SELECT deal_key, data FROM deal_checks ORDER BY checked_at DESC LIMIT ?", (limit,)
+    ):
+        try:
+            out[key] = json.loads(data)
+        except ValueError:
+            continue
+    return out
+
+
+BOOKKEEPING_KEEP_DAYS = 45
+BOOKKEEPING_PREFIXES = ("deals-scan|", "area-scan|", "mexico-scan|", "month-scan|", "hub-scan|", "hub-credits|",
+                        "hubcheck|", "error|", "quota-empty|", "quota-warning|", "deal-credits|",
+                        "rss-fail|", "rss|")
+
+
+def prune_bookkeeping(conn: sqlite3.Connection) -> int:
+    """Delete the watcher's own day-to-day notes ("Deals ran today", error and quota pushes
+    sent, deal-check credits of past periods, feed posts already seen) older than
+    BOOKKEEPING_KEEP_DAYS. Alerts (the prices remembered per destination) are kept."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=BOOKKEEPING_KEEP_DAYS)).isoformat()
+    removed = 0
+    for prefix in BOOKKEEPING_PREFIXES:
+        removed += conn.execute(
+            "DELETE FROM seen_deals WHERE substr(deal_key, 1, ?) = ? AND last_alerted < ?",
+            (len(prefix), prefix, cutoff),
+        ).rowcount
+    conn.commit()
+    return removed
+
+
+def search_schedule() -> dict:
+    """When each search runs, for the dashboard's search schedule (the run times themselves are
+    set in cron-job.org). Days are weekday names; "once" searches run on the first run of the day."""
+    sched = {
+        "general": {"days": "daily"},
+        "SLC-Hawaii": {"days": "daily"},
+        "Month": {"days": MONTH_SCAN_DAYS, "daily_from": MONTH_SCAN_DAILY_FROM, "evenings": True},
+        "Deals": {"days": DEALS_SCAN_DAYS, "once": True, "trial": True},
+    }
+    for name, cfg in AREA_SCANS.items():
+        sched[name] = {"days": cfg["days"], "from": AREA_SCANS_FROM, "once": True}
+    return {k: {**v, "days": sorted(scan_days(v["days"]), key=WEEKDAYS.index)} for k, v in sched.items()
+            if scan_days(v["days"])}
+
+
+def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
+    """Save what happened this run for the dashboard. Public, so never anything secret:
+    the only free text is the error list, and each error goes through redact() again."""
+    files = sorted(glob.glob(os.path.join(HISTORY_DIR, "prices-*.csv")))
+    regions: dict[str, str] = {}
+    for path in files:
+        try:
+            with open(path, newline="", encoding="utf-8") as fh:
+                for row in csv.DictReader(fh):
+                    if row["scan"] == "hub":
+                        continue  # the hub scan (LAX/SEA/SFO/PHX -> Hawaii) was removed on Dec 5, 2026
+                    key = f"{row['scan']}|{row['city']}|{row['country']}"
+                    if key not in regions:
+                        regions[key] = (get_region(row["city"], row["country"])
+                                        if is_watched(row["city"], row["country"]) else "Not watched")
+        except Exception as exc:
+            print(f"Status: could not read {path}: {redact(str(exc))}")
+    status = {
+        "schema": 1,
+        "last_run": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "credits_left": CREDITS_LEFT,
+        "plan": {"searches_per_month": PLAN.get("per_month"), "renews": PLAN.get("renews")},
+        "out_of_credits": out_of_credits_now,
+        "searches": STATUS["searches"],
+        "feeds": STATUS["feeds"],
+        "errors": [redact(e) for e in ERRORS[:20]],
+        "carry_on_estimated_until": carry_on_paused_until(conn),
+        "deal_checks_used": deal_credits_used(conn),
+        "deal_check_budget": DEAL_CHECK_BUDGET,
+        "deal_check_max_layover_min": DEAL_CHECK_MAX_LAYOVER_MIN,
+        "pvu_airlines": PVU_AIRLINES,
+        "schedule": search_schedule(),
+        "recent_alerts": recent_alerts(conn),
+        "exceptional_discount_pct": EXCEPTIONAL_DISCOUNT_PCT,
+        "deal_checks": recent_deal_checks(conn),
+        "family_size": FAMILY_SIZE,
+        "ceilings": region_ceilings(),
+        "history_files": [p.replace(os.sep, "/") for p in files],
+        "regions": regions,
+        "places": places_for(conn, regions),
+    }
+    try:
+        os.makedirs(os.path.dirname(STATUS_PATH) or ".", exist_ok=True)
+        with open(STATUS_PATH, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(status, indent=1, ensure_ascii=False) + "\n")
+    except Exception as exc:
+        print(f"Status not saved: {redact(str(exc))}")
+
+
+def run(fixture: dict | None = None, save_fixture: str | None = None):
+    global ALLOW_LOOKUPS, STATUS
+    STATUS = {"searches": {}, "feeds": {}}
+    FASTEST_OUT.clear()
+    if fixture is not None:
+        ALLOW_LOOKUPS = False  # offline run: no live deal checks
+    conn = init_db(dry_run=DRY_RUN)
+    recorded: dict[str, dict] = {}
+
+    if fixture is None:
+        guarded("SerpAPI quota check", check_quota, conn)
+    skip_searches = fixture is None and out_of_credits(conn)
+
+    for dur in ([] if skip_searches else TRIP_DURATIONS):
+        if fixture is not None:
+            entry = fixture.get(str(dur), {})
+            general_batch = entry.get("general", [])
+            hawaii_batch = entry.get("hawaii", [])
+            area_batches = entry.get("areas") or ({"Mexico": entry["mexico"]} if entry.get("mexico") else {})
+            month_batch = entry.get("month", [])
+            bags_included = bool(entry.get("bags", 0))  # older fixtures have base fares
+            general_bags = bool(entry.get("general_bags", bags_included))
+        else:
+            # Each call is independent: one failure doesn't stop the others.
+            bags_included = bool(SEARCH_BAGS)
+            general_batch, general_bags = fetch_general(conn, dur)
+            hawaii_batch = safe_fetch(
+                "SLC-Hawaii", dur, departure_id="SLC", arrival_area_id="/m/03gh4", bags=SEARCH_BAGS, conn=conn
+            )
+            for d in hawaii_batch:
+                d["_departure"] = "SLC"  # this search only leaves from SLC
+            month_batch = []
+            if month_scan_due(conn):
+                month = month_to_scan()
+                month_batch = safe_fetch("Month", dur, bags=SEARCH_BAGS, month=month, conn=conn)
+                for d in month_batch:
+                    d["_source"] = f"month-{month}"
+                if STATUS["searches"].get("Month", {}).get("status") == "ok":
+                    STATUS["searches"]["Month"]["month"] = month
+                    if not DRY_RUN:
+                        remember_price(conn, month_scan_key(), 0)
+            elif MONTH_SCAN_DAYS:
+                STATUS["searches"]["Month"] = {"status": month_scan_state(conn)}
+            area_batches = run_area_scans(conn, dur)
+        deals_batch: list[dict] = []
+        if fixture is not None:
+            deals_batch = entry.get("deals", [])
+        elif deals_scan_due(conn):
+            deals_batch = fetch_deal_destinations(conn)
+        elif scan_day_today(DEALS_SCAN_DAYS):
+            print("Deals search skipped: already ran today.")
+            STATUS["searches"]["Deals"] = {"status": "skipped"}
+        elif DEALS_SCAN_DAYS:
+            STATUS["searches"]["Deals"] = {"status": "off-day"}
+        recorded[str(dur)] = {
+            "deals": list(deals_batch),
+            "general": general_batch,
+            "hawaii": hawaii_batch,
+            "areas": area_batches,
+            "month": month_batch,
+            "bags": SEARCH_BAGS if fixture is None else int(bags_included),
+            "general_bags": int(general_bags),
+        }
+        area_batch: list[dict] = []
+        seen = {d.get("name") for d in general_batch}
+        for name, batch in area_batches.items():
+            # Only what the everywhere search (or an earlier region search) didn't already return.
+            new = [d for d in batch if d.get("name") not in seen]
+            seen |= {d.get("name") for d in new}
+            print(f"{name}: {len(new)} destinations not in the everywhere search.")
+            area_batch += new
+        if deals_batch:
+            covered = {d.get("name") for d in general_batch + hawaii_batch + area_batch} | {
+                (d.get("destination_airport") or {}).get("code") for d in general_batch + hawaii_batch + area_batch}
+            covered.discard(None)
+            covered.discard("")
+            with_usual = sum(1 for d in deals_batch if d.get("_usual"))
+            new = [d for d in deals_batch
+                   if d.get("name") not in covered and (d.get("destination_airport") or {}).get("code") not in covered]
+            abroad = sorted({d.get("country") for d in new if d.get("country") not in ("", "United States")})
+            print(f"Deals: {len(deals_batch)} results, {with_usual} with Google's usual price; "
+                  f"{len(new)} not in the Explore searches"
+                  + (f" (abroad: {', '.join(abroad)})" if abroad else "") + ".")
+            if "Deals" in STATUS["searches"]:
+                STATUS["searches"]["Deals"].update({"new": len(new), "with_usual": with_usual})
+            deals_batch = new
+        print(
+            f"Explore scan (duration={dur}) returned "
+            f"{len(general_batch)} general + {len(hawaii_batch)} SLC-Hawaii + "
+            f"{len(area_batch)} region-search + {len(month_batch)} one-month destinations, "
+            f"plus {len(deals_batch)} Deals."
+        )
+
+        guarded(
+            "Processing general results",
+            process_destinations, conn, general_batch, "SLC/PVU",
+            bags_included=general_bags,
+        )
+        guarded(
+            "Processing SLC-Hawaii results",
+            process_destinations, conn, hawaii_batch, "SLC/PVU",
+            bags_included=bags_included,
+        )
+        guarded(
+            "Processing one-month results",
+            process_destinations, conn, month_batch, "SLC/PVU",
+            bags_included=bags_included,
+        )
+        guarded(
+            "Processing region-search results",
+            process_destinations, conn, area_batch, "SLC/PVU",
+            bags_included=bags_included,
+        )
+        guarded(
+            "Processing Deals results",
+            process_destinations, conn, deals_batch, "SLC/PVU",
+            bags_included=False,
+        )
+
+    # Check free RSS feeds for SLC/PVU mistake fares (0 API credits)
+    guarded("RSS check", check_rss_feeds, conn)
+
+    if save_fixture and fixture is None:
+        if ERRORS:
+            print("Not saving fixture: this run had errors.")
+        else:
+            with open(save_fixture, "w", encoding="utf-8") as fh:
+                json.dump(recorded, fh)
+            print(f"Saved SerpAPI responses to {save_fixture}")
+
+    report_errors(conn)
+    if not DRY_RUN:
+        removed = prune_bookkeeping(conn)
+        if removed:
+            print(f"Removed {removed} old bookkeeping row(s) from deals.db.")
+    if fixture is None and not DRY_RUN:
+        write_status(conn, skip_searches)
+    conn.close()
+
+
+def main() -> int:
+    global DRY_RUN
+    parser = argparse.ArgumentParser(description="SLC/PVU flight deal watcher")
+    parser.add_argument(
+        "--dry-run", action="store_true",
+        help="print alerts instead of sending them; deals.db is not modified",
+    )
+    parser.add_argument(
+        "--fixture", metavar="FILE",
+        help="read SerpAPI responses from FILE instead of calling the API "
+             "(uses no credits; implies --dry-run)",
+    )
+    parser.add_argument(
+        "--test-push", action="store_true",
+        help="send one test notification and exit (uses no SerpAPI credits)",
+    )
+    parser.add_argument(
+        "--deal-check", nargs=3, metavar=("AIRPORT", "START", "END"),
+        help="look up one fare in full, e.g. --deal-check DFW 2027-01-30 2027-02-08 "
+             "(uses up to 3 SerpAPI credits; sends no alerts)",
+    )
+    parser.add_argument(
+        "--price-research", nargs="+", metavar="ARG",
+        help="Google's typical price range per route: AIRPORTS START END [FROM], e.g. "
+             "--price-research LAS,MCO,OGG 2027-02-09 2027-02-16 (1 SerpAPI credit per airport; "
+             "FROM defaults to SLC)",
+    )
+    parser.add_argument(
+        "--area-test", nargs="*", metavar="AREA",
+        help="what Explore returns from SLC/PVU: caribbean, mexico, alaska, central-america, a /m/ ID, "
+             "or everywhere, optionally month=1-12 "
+             "(default caribbean; 1 SerpAPI credit each)",
+    )
+    parser.add_argument(
+        "--bags-test", action="store_true",
+        help="compare Explore prices with and without 1 carry-on bag (uses 2 SerpAPI credits)",
+    )
+    parser.add_argument(
+        "--save-fixture", metavar="FILE",
+        help="after an error-free live run, save the raw SerpAPI responses to FILE "
+             "for later --fixture runs",
+    )
+    args = parser.parse_args()
+    move_old_data()
+
+    DRY_RUN = args.dry_run or bool(args.fixture)
+    if args.test_push:
+        if not DRY_RUN and not NTFY_TOPIC:
+            sys.exit("NTFY_TOPIC is not set.")
+        server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+        repo = os.environ.get("GITHUB_REPOSITORY", "soBradical/slc-pvu-flight-watcher")
+        try:
+            send_push(
+                "Flight watcher test",
+                "Notifications are working. Real deal alerts will look like this.",
+                f"{server}/{repo}/actions",
+                priority="default",
+                tags="white_check_mark",
+            )
+        except Exception as exc:
+            print(f"Test push FAILED: {redact(str(exc))}")
+            return 1
+        print("Test push sent.")
+        return 0
+    if args.area_test is not None:
+        words = args.area_test or []
+        months = [w for w in words if re.fullmatch(r"month=\d{1,2}", w.lower())]
+        areas = [w for w in words if w not in months] or ["caribbean"]
+        month = int(months[-1].split("=")[1]) if months else 0
+        if (len(areas) > 3 or not 0 <= month <= 12
+                or not all(a.lower() in AREA_SEARCHES or re.fullmatch(r"/[mg]/[0-9a-z_]+", a) for a in areas)):
+            sys.exit("Use --area-test with up to 3 of: " + ", ".join(sorted(AREA_SEARCHES))
+                     + " (or a /m/ ID), and optionally month=1-12.")
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        run_area_test(areas, month)
+        return 0
+    if args.bags_test:
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        run_bags_test()
+        return 1 if ERRORS else 0
+    if args.price_research is not None:
+        words = [w.upper() for w in args.price_research]
+        codes = r"[A-Z]{3}(,[A-Z]{3})*"
+        if not (len(words) in (3, 4)
+                and re.fullmatch(codes, words[0])
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", words[1])
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", words[2])
+                and (len(words) == 3 or re.fullmatch(codes, words[3]))):
+            sys.exit("Use --price-research AIRPORTS START END [FROM], "
+                     "e.g. --price-research LAS,MCO,OGG 2027-02-09 2027-02-16")
+        airports = list(dict.fromkeys(words[0].split(",")))
+        if len(airports) > PRICE_RESEARCH_MAX_AIRPORTS:
+            sys.exit(f"At most {PRICE_RESEARCH_MAX_AIRPORTS} airports per run (1 credit each).")
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        run_price_research(airports, words[1], words[2], words[3] if len(words) == 4 else "SLC")
+        return 1 if ERRORS else 0
+    for flag, value, fn, example in (
+        ("--deal-check", args.deal_check, run_deal_check, "DFW 2027-01-30 2027-02-08"),
+    ):
+        if not value:
+            continue
+        airport, start_date, end_date = value
+        if not (re.fullmatch(r"[A-Z]{3}", airport)
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", start_date)
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", end_date)):
+            sys.exit(f"Use {flag} AIRPORT START END, e.g. {flag} {example}")
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        fn(airport, start_date, end_date)
+        return 1 if ERRORS else 0
+    fixture = None
+    if args.fixture:
+        with open(args.fixture, encoding="utf-8") as fh:
+            fixture = json.load(fh)
+    elif not SERPAPI_KEY:
+        sys.exit("SERPAPI_KEY is not set (or use --fixture FILE to run offline).")
+    if not DRY_RUN and not NTFY_TOPIC:
+        sys.exit("NTFY_TOPIC is not set (or use --dry-run to print alerts instead).")
+
+    run(fixture, args.save_fixture)
+    # Non-zero exit makes the workflow fail visibly (GitHub emails you as well).
+    return 1 if ERRORS else 0
 
 
 if __name__ == "__main__":
-    unittest.main()
-
-
-# ---------------------------------------------------------------------------
-class TestMexicoSearch(InTempDir):
-    def env(self, start="2000-01-01"):
-        self.pushes, self.calls = [], []
-        m = live_module(self.pushes)
-        m.AREA_SCANS = {"Mexico": {"area": "/m/0b90_r", "days": "daily", "max_hours": 11},
-                        "Caribbean": {"area": "/m/0261m", "days": "daily", "max_hours": 14}}
-        m.AREA_SCANS_FROM = start
-
-        def fake(dur, departure_id=None, arrival_area_id=None, bags=0, max_duration=None):
-            self.calls.append((arrival_area_id, max_duration))
-            if arrival_area_id == "/m/0b90_r":
-                return [dest("Cancún", 380, "Southwest", "Mexico", code="CUN", minutes=465),
-                        dest("San José del Cabo", 390, "Alaska", "Mexico", code="SJD"),
-                        dest("Guadalajara", 300, "Volaris", "Mexico", code="GDL")]
-            if arrival_area_id == "/m/0261m":
-                return [dest("San Juan", 330, "American", "Puerto Rico", code="SJU"),
-                        dest("Cancún", 380, "Southwest", "Mexico", code="CUN")]
-            if arrival_area_id is None:
-                return [dest("San José del Cabo", 390, "Alaska", "Mexico", code="SJD")]
-            return []
-
-        m.fetch_explore_deals = fake
-        m.WARM_BEACHES_ONLY_ABROAD = True
-        return m
-
-    def test_searches_mexico_and_adds_only_new_places(self):
-        m = self.env()
-        _, out = self.quiet(m.run)
-        self.assertIn(("/m/0b90_r", 11 * 60), self.calls)
-        self.assertIn(("/m/0261m", 14 * 60), self.calls, "the Caribbean has its own 14-hour limit")
-        self.assertIn("Mexico: 2 destinations not in the everywhere search.", out)
-        self.assertIn("Caribbean: 1 destinations not in the everywhere search.", out)
-        titles = sorted(t.split(" -> ")[1] for t, _ in self.pushes)
-        self.assertEqual(titles, ["Cancún (CUN)", "San José del Cabo (SJD)", "San Juan (SJU)"],
-                         "Guadalajara isn't a beach; Cancún alerts once")
-        with open("status.json") as fh:
-            searches = json.load(fh)["searches"]
-        self.assertEqual(searches["Mexico"], {"status": "ok", "results": 3})
-        self.assertEqual(searches["Caribbean"], {"status": "ok", "results": 2})
-        calls = len(self.calls)
-        self.quiet(m.run)
-        self.assertNotIn(("/m/0b90_r", 11 * 60), self.calls[calls:], "once a day")
-
-    def test_waits_for_its_start_date(self):
-        m = self.env(start="2999-01-01")
-        self.quiet(m.run)
-        self.assertNotIn("/m/0b90_r", [c[0] for c in self.calls])
-        with open("status.json") as fh:
-            searches = json.load(fh)["searches"]
-        self.assertEqual(searches["Mexico"], {"status": "starts", "from": "2999-01-01"})
-        self.assertEqual(searches["Caribbean"], {"status": "starts", "from": "2999-01-01"})
-
-
-class TestSlowerThanUsual(InTempDir):
-    def test_notes_a_flight_much_slower_than_the_fastest_seen(self):
-        pushes = []
-        m = live_module(pushes)
-        os.makedirs("history")
-        with open("history/prices-2026-11.csv", "w", newline="") as fh:
-            w = csv.writer(fh)
-            w.writerow(["city", "country", "flight_duration_min"])
-            w.writerow(["Dallas", "United States", "169"])
-            w.writerow(["Las Vegas", "United States", "90"])
-        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0, max_duration=None: (
-            [dest("Dallas", 150, "Frontier", code="DFW", minutes=658),
-             dest("Las Vegas", 60, "Frontier", code="LAS", minutes=300)] if arrival_area_id is None else [])
-        self.quiet(m.run)
-        bodies = {t.split(" -> ")[1]: b for t, b in pushes}
-        self.assertIn("Flight out about 8h slower than the fastest seen (2h 49m): likely a long layover",
-                      bodies["Dallas (DFW)"])
-        self.assertNotIn("slower", bodies["Las Vegas (LAS)"], "3h 30m slower: under the 4-hour line")
-
-
-class TestRecentAlerts(InTempDir):
-    def test_alerts_are_listed_newest_first_with_older_ones_carried_over(self):
-        conn = sqlite3.connect("deals.db")
-        conn.execute("CREATE TABLE seen_deals (deal_key TEXT PRIMARY KEY, lowest_price INTEGER NOT NULL, last_alerted TEXT NOT NULL)")
-        conn.executemany("INSERT INTO seen_deals VALUES (?, ?, ?)", [
-            ("SLC/PVU|Las Vegas", 102, "2026-11-30T02:17:00+00:00"),
-            ("SLC|Kauai|2027-01-25|2027-02-03", 351, "2026-12-03T02:17:00+00:00"),
-            ("deals-scan|2026-12-04", 0, "2026-12-04T16:17:00+00:00"),
-            ("rss|https://x/1", 0, "2026-12-01T16:17:00+00:00")])
-        conn.commit()
-        conn.close()
-        pushes = []
-        m = live_module(pushes)
-        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0, **kw: (
-            [dest("Boston", 150, code="BOS")] if arrival_area_id is None else [])
-        self.quiet(m.run)
-        with open("status.json") as fh:
-            alerts = json.load(fh)["recent_alerts"]
-        self.assertEqual([a["city"] for a in alerts], ["Boston", "Kauai", "Las Vegas"])
-        self.assertEqual((alerts[1]["title"], alerts[1]["price"], alerts[1]["url"]), ("$351: Kauai", 351, None))
-        self.assertIn("Boston", alerts[0]["title"])
-        self.assertTrue(alerts[0]["url"].startswith("https://"))
-        conn = m.init_db()
-        for i in range(m.ALERTS_KEEP + 5):
-            m.log_alert(conn, f"t{i}", "X", 1, "u")
-        self.assertEqual(conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0], m.ALERTS_KEEP)
-
-
-class TestPlaces(InTempDir):
-    def test_coordinates_saved_for_the_map(self):
-        pushes = []
-        m = live_module(pushes)
-        vegas = dest("Las Vegas", 107, code="LAS")
-        vegas["gps_coordinates"] = {"latitude": 36.1699412, "longitude": -115.1398296}
-        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0, **kw: (
-            [vegas, dest("Boston", 343, code="BOS")] if arrival_area_id is None else [])
-        self.quiet(m.run)
-        with open("status.json") as fh:
-            places = json.load(fh)["places"]
-        self.assertEqual(places, {"Las Vegas|United States": [36.17, -115.14]}, "Boston came without coordinates")
-
-
-class TestMetroTwins(InTempDir):
-    def test_one_alert_for_two_cities_on_the_same_flight(self):
-        pushes = []
-        m = live_module(pushes)
-        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0, **kw: (
-            [dest("Washington, D.C.", 250, "Breeze", code="IAD", stops=0, minutes=250),
-             dest("Baltimore", 250, "Breeze", code="IAD", stops=0, minutes=250),
-             dest("Boston", 250, "Delta", code="BOS")] if arrival_area_id is None else [])
-        self.quiet(m.run)
-        titles = [t for t, *_ in pushes]
-        self.assertEqual(sum("Washington, D.C. / Baltimore" in t for t in titles), 1, titles)
-        self.assertFalse(any("-> Baltimore" in t for t in titles), titles)
-        self.assertEqual(sum("Boston" in t for t in titles), 1, "a different airport is its own alert")
-
-    def test_different_prices_stay_separate(self):
-        m = load()
-        a, b = dest("Miami", 390, code="MIA"), dest("Fort Lauderdale", 395, code="MIA")
-        self.assertEqual(m.metro_twins([a, b]), ({}, set()))
-        a2 = dest("Miami", 390, code="MIA"); b2 = dest("Fort Lauderdale", 390, code="MIA")
-        shown, skip = m.metro_twins([a2, b2])
-        self.assertEqual(shown[id(a2)], "Miami / Fort Lauderdale")
-        self.assertEqual(skip, {id(b2)})
-
-
-class TestBookkeeping(InTempDir):
-    def test_old_bookkeeping_is_pruned_alerts_are_kept(self):
-        m = load()
-        conn = m.init_db()
-        old = (datetime.now(timezone.utc) - timedelta(days=50)).isoformat()
-        new = datetime.now(timezone.utc).isoformat()
-        rows = [("deals-scan|2026-10-01", old), ("hub-scan|2026-10-01", old), ("error|2026-10-01|abc", old),
-                ("rss|https://x/old", old), ("deal-credits|until-2026-10-27", old),
-                ("deals-scan|2026-12-05", new), ("deal-credits|until-2026-12-27", new),
-                ("SLC/PVU|Las Vegas", old), ("SLC/PVU|Dallas|2027-01-23|2027-01-30", old),
-                ("empty|general", old)]
-        conn.executemany("INSERT INTO seen_deals VALUES (?, 1, ?)", rows)
-        conn.commit()
-        self.assertEqual(m.prune_bookkeeping(conn), 5)
-        left = sorted(k for (k,) in conn.execute("SELECT deal_key FROM seen_deals"))
-        self.assertEqual(left, ["SLC/PVU|Dallas|2027-01-23|2027-01-30", "SLC/PVU|Las Vegas",
-                                "deal-credits|until-2026-12-27", "deals-scan|2026-12-05", "empty|general"])
-
-
-class TestMonthSearch(InTempDir):
-    def env(self, hour):
-        self.pushes, self.calls = [], []
-        m = live_module(self.pushes)
-        m.MONTH_SCAN_DAYS = "daily"
-
-        class FakeNow(datetime):
-            @classmethod
-            def now(cls, tz=None):
-                return datetime(2026, 12, 8, hour, 17, tzinfo=tz or timezone.utc)
-
-        m.datetime = FakeNow
-
-        def fake(dur, departure_id=None, arrival_area_id=None, bags=0, max_duration=None, month=0):
-            self.calls.append((arrival_area_id, month))
-            if arrival_area_id is None and month:
-                return [dest("Las Vegas", 183, "Breeze", code="LAS", start="2027-04-11", end="2027-04-20")]
-            if arrival_area_id is None:
-                return [dest("Las Vegas", 107, "Frontier", code="LAS")]
-            return []
-
-        m.fetch_explore_deals = fake
-        return m
-
-    def test_months_two_to_six_ahead(self):
-        m = load()
-        months = {m.month_to_scan(date(2026, 12, 1) + timedelta(days=i)) for i in range(5)}
-        self.assertEqual(months, {2, 3, 4, 5, 6})
-        self.assertEqual({m.month_to_scan(date(2027, 10, 1) + timedelta(days=i)) for i in range(5)}, {12, 1, 2, 3, 4})
-
-    def test_evening_only_once_a_day_logged_but_not_the_latest_fare(self):
-        m = self.env(hour=9)
-        self.quiet(m.run)
-        self.assertEqual([c for c in self.calls if c[1]], [], "not on the morning run")
-        with open("status.json") as fh:
-            self.assertEqual(json.load(fh)["searches"]["Month"], {"status": "evenings"})
-        m = self.env(hour=19)
-        _, out = self.quiet(m.run)
-        month = m.month_to_scan(date(2026, 12, 8))
-        self.assertIn((None, month), self.calls)
-        with open("status.json") as fh:
-            self.assertEqual(json.load(fh)["searches"]["Month"], {"status": "ok", "results": 1, "month": month})
-        with open(glob.glob("history/prices-*.csv")[0], newline="") as fh:
-            sources = [r["source"] for r in csv.DictReader(fh) if r["city"] == "Las Vegas"]
-        self.assertIn(f"month-{month}", sources)
-        calls = len(self.calls)
-        self.quiet(m.run)
-        self.assertNotIn((None, month), self.calls[calls:], "once a day")
-        with open("status.json") as fh:
-            self.assertEqual(json.load(fh)["searches"]["Month"], {"status": "skipped"})
-
-    def test_schedule_in_status(self):
-        m = load()
-        m.MONTH_SCAN_DAYS, m.DEALS_SCAN_DAYS = "Tue,Wed,Thu", "Mon,Wed,Fri"
-        m.AREA_SCANS = {"Caribbean": {"area": "/m/0261m", "days": "Tue", "max_hours": 14}}
-        sched = m.search_schedule()
-        self.assertEqual(sched["general"]["days"], m.WEEKDAYS)
-        self.assertEqual(sched["Month"], {"days": ["Tue", "Wed", "Thu"], "daily_from": m.MONTH_SCAN_DAILY_FROM, "evenings": True})
-        self.assertEqual(sched["Caribbean"], {"days": ["Tue"], "from": m.AREA_SCANS_FROM, "once": True})
-        self.assertTrue(sched["Deals"]["trial"])
-        m.DEALS_SCAN_DAYS = ""
-        self.assertNotIn("Deals", m.search_schedule(), "a search that's turned off isn't listed")
-
-    def test_not_a_month_search_day(self):
-        m = self.env(hour=19)
-        m.MONTH_SCAN_DAYS, m.MONTH_SCAN_DAILY_FROM = "Wed", "2099-01-01"  # Dec 8, 2026 is a Tuesday
-        self.quiet(m.run)
-        self.assertEqual([c for c in self.calls if c[1]], [])
-        with open("status.json") as fh:
-            self.assertEqual(json.load(fh)["searches"]["Month"], {"status": "off-day"})
+    sys.exit(main())
