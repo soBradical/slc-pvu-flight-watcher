@@ -77,9 +77,16 @@ CARRY_ON_RETRY_DAYS = 7       # If the everywhere search can't price a carry-on,
 # Use day names like "Tue" or "Mon,Wed,Fri", "daily" for every day, or "" to turn one off.
 # There's no reliable "best day": airlines often launch sales early in the week, so Tuesday
 # is a reasonable pick, but prices change every day.
-MEXICO_SCAN_DAYS = "Mon,Wed,Fri"  # Explore searched for Mexico only (1 credit): Cancún, Puerto Vallarta, Tulum...
-MEXICO_SCAN_FROM = "2026-12-27"   # Starts when SerpAPI credits renew (not enough to spare before then)
-MEXICO_MAX_FLIGHT_HOURS = 11      # Its own flight-out limit; Mexico's beach towns are 5-9 hours with a stop
+# Region searches (1 credit each): Explore searched for one region, the way the Hawaii search
+# works. The everywhere search rarely or never returns these places (Cancún, Puerto Vallarta,
+# San Juan, St. Thomas, Anchorage). Each has its own days and flight-out limit; a search's
+# results only add places the everywhere search didn't return. "" days turns one off.
+AREA_SCANS = {
+    "Mexico": {"area": "/m/0b90_r", "days": "Mon,Wed,Fri", "max_hours": 11},  # beach towns 5-9h with a stop
+    "Caribbean": {"area": "/m/0261m", "days": "Tue", "max_hours": 14},         # islands 8-11h+ with a stop
+    "Alaska": {"area": "/m/0hjy", "days": "Thu", "max_hours": 11},
+}
+AREA_SCANS_FROM = "2026-12-27"    # They start when SerpAPI credits renew (not enough to spare before then)
 MONTH_SCAN_DAYS = "Tue,Wed,Thu"   # Evening runs: one extra everywhere search for a single month (1 credit).
 MONTH_SCAN_DAILY_FROM = "2026-12-27"  # ...every evening from when credits renew.
 # The normal search picks each destination's cheapest dates in the next 6 months, which in the
@@ -152,6 +159,11 @@ UTAH_CITIES = {
 
 ALASKA_TERRITORY_CITIES = {
     "Anchorage", "Fairbanks", "Juneau", "Ketchikan", "Sitka",
+    # Smaller Alaska airports the Alaska search may return (Explore only says "United States")
+    "Kodiak", "Homer", "Kenai", "Valdez", "Cordova", "Seward", "Talkeetna", "Denali", "Skagway",
+    "Haines", "Gustavus", "Petersburg", "Wrangell", "Yakutat", "King Salmon", "Dillingham",
+    "Bethel", "Nome", "Kotzebue", "Utqiagvik", "Barrow", "Deadhorse", "Prudhoe Bay",
+    "Unalaska", "Dutch Harbor", "Aniak", "Galena", "McGrath",
     "San Juan", "Aguadilla", "Ponce", "Charlotte Amalie", "Christiansted",
     "Saint Croix", "St. Croix", "Saint Thomas", "St. Thomas", "Saint John", "St. John"
 }
@@ -585,7 +597,7 @@ def scan_day_today(setting: str) -> bool:
 def monthly_scan_credits() -> int:
     """Rough credits a month for the scheduled searches (not counting deal checks)."""
     per_week = 7 * 2 * 2 * len(TRIP_DURATIONS)  # 2 runs a day: everywhere + Hawaii
-    per_week += len(scan_days(DEALS_SCAN_DAYS)) + len(scan_days(MEXICO_SCAN_DAYS))
+    per_week += len(scan_days(DEALS_SCAN_DAYS)) + sum(len(scan_days(a["days"])) for a in AREA_SCANS.values())
     per_week += 7 if f"{datetime.now(UTAH_TIME):%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else len(scan_days(MONTH_SCAN_DAYS))
     return round(per_week * 30 / 7)
 
@@ -612,19 +624,39 @@ def month_to_scan(today: date | None = None) -> int:
     return (today.month - 1 + ahead) % 12 + 1
 
 
-def mexico_scan_key() -> str:
-    return f"mexico-scan|{datetime.now(UTAH_TIME):%Y-%m-%d}"
+def area_scan_key(name: str) -> str:
+    return f"area-scan|{name}|{datetime.now(UTAH_TIME):%Y-%m-%d}"
 
 
-def mexico_scan_started() -> bool:
-    return f"{datetime.now(UTAH_TIME):%Y-%m-%d}" >= MEXICO_SCAN_FROM
+def area_scans_started() -> bool:
+    return f"{datetime.now(UTAH_TIME):%Y-%m-%d}" >= AREA_SCANS_FROM
 
 
-def mexico_scan_due(conn: sqlite3.Connection) -> bool:
-    """True if the Mexico search has started, today is one of its days, and it hasn't run today."""
-    if not (mexico_scan_started() and scan_day_today(MEXICO_SCAN_DAYS)):
+def area_scan_due(conn: sqlite3.Connection, name: str) -> bool:
+    """True if region searches have started, today is one of this one's days, and it hasn't run today."""
+    if not (area_scans_started() and scan_day_today(AREA_SCANS[name]["days"])):
         return False
-    return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (mexico_scan_key(),)).fetchone() is None
+    return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (area_scan_key(name),)).fetchone() is None
+
+
+def run_area_scans(conn: sqlite3.Connection, dur: int) -> dict[str, list[dict]]:
+    """The region searches due today (AREA_SCANS), by name."""
+    batches: dict[str, list[dict]] = {}
+    for name, cfg in AREA_SCANS.items():
+        if not cfg.get("days"):
+            continue
+        if area_scan_due(conn, name):
+            batches[name] = safe_fetch(name, dur, arrival_area_id=cfg["area"], bags=SEARCH_BAGS,
+                                       max_duration=cfg["max_hours"] * 60, conn=conn)
+            if STATUS["searches"].get(name, {}).get("status") == "ok" and not DRY_RUN:
+                remember_price(conn, area_scan_key(name), 0)
+        elif area_scans_started() and scan_day_today(cfg["days"]):
+            print(f"{name} search skipped: already ran today.")
+            STATUS["searches"][name] = {"status": "skipped"}
+        else:
+            STATUS["searches"][name] = ({"status": "off-day"} if area_scans_started()
+                                        else {"status": "starts", "from": AREA_SCANS_FROM})
+    return batches
 
 
 def deals_scan_key() -> str:
@@ -1430,6 +1462,7 @@ def process_destinations(
 AREA_IDS = {  # Google's IDs for regions, used as Explore's arrival_area_id (Hawaii is /m/03gh4)
     "caribbean": "/m/0261m",
     "mexico": "/m/0b90_r",
+    "alaska": "/m/0hjy",
     "central-america": "/m/01tzh",
 }
 AREA_SEARCHES = set(AREA_IDS) | {"everywhere"}
@@ -1757,7 +1790,7 @@ def recent_deal_checks(conn: sqlite3.Connection, limit: int = 30) -> dict:
 
 
 BOOKKEEPING_KEEP_DAYS = 45
-BOOKKEEPING_PREFIXES = ("deals-scan|", "mexico-scan|", "month-scan|", "hub-scan|", "hub-credits|",
+BOOKKEEPING_PREFIXES = ("deals-scan|", "area-scan|", "mexico-scan|", "month-scan|", "hub-scan|", "hub-credits|",
                         "hubcheck|", "error|", "quota-empty|", "quota-warning|", "deal-credits|",
                         "rss-fail|", "rss|")
 
@@ -1840,7 +1873,7 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
             entry = fixture.get(str(dur), {})
             general_batch = entry.get("general", [])
             hawaii_batch = entry.get("hawaii", [])
-            mexico_batch = entry.get("mexico", [])
+            area_batches = entry.get("areas") or ({"Mexico": entry["mexico"]} if entry.get("mexico") else {})
             month_batch = entry.get("month", [])
             bags_included = bool(entry.get("bags", 0))  # older fixtures have base fares
             general_bags = bool(entry.get("general_bags", bags_included))
@@ -1865,20 +1898,7 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
                         remember_price(conn, month_scan_key(), 0)
             elif MONTH_SCAN_DAYS:
                 STATUS["searches"]["Month"] = {"status": "evenings"}
-            mexico_batch = []
-            if mexico_scan_due(conn):
-                mexico_batch = safe_fetch(
-                    "Mexico", dur, arrival_area_id="/m/0b90_r", bags=SEARCH_BAGS,
-                    max_duration=MEXICO_MAX_FLIGHT_HOURS * 60, conn=conn,
-                )
-                if STATUS["searches"].get("Mexico", {}).get("status") == "ok" and not DRY_RUN:
-                    remember_price(conn, mexico_scan_key(), 0)
-            elif mexico_scan_started() and scan_day_today(MEXICO_SCAN_DAYS):
-                print("Mexico search skipped: already ran today.")
-                STATUS["searches"]["Mexico"] = {"status": "skipped"}
-            elif MEXICO_SCAN_DAYS:
-                STATUS["searches"]["Mexico"] = ({"status": "off-day"} if mexico_scan_started()
-                                                else {"status": "starts", "from": MEXICO_SCAN_FROM})
+            area_batches = run_area_scans(conn, dur)
         deals_batch: list[dict] = []
         if fixture is not None:
             deals_batch = entry.get("deals", [])
@@ -1893,19 +1913,22 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
             "deals": list(deals_batch),
             "general": general_batch,
             "hawaii": hawaii_batch,
-            "mexico": mexico_batch,
+            "areas": area_batches,
             "month": month_batch,
             "bags": SEARCH_BAGS if fixture is None else int(bags_included),
             "general_bags": int(general_bags),
         }
-        if mexico_batch:
-            # Only what the everywhere search didn't already return (it has Los Cabos, Loreto...).
-            seen = {d.get("name") for d in general_batch}
-            mexico_batch = [d for d in mexico_batch if d.get("name") not in seen]
-            print(f"Mexico: {len(mexico_batch)} destinations not in the everywhere search.")
+        area_batch: list[dict] = []
+        seen = {d.get("name") for d in general_batch}
+        for name, batch in area_batches.items():
+            # Only what the everywhere search (or an earlier region search) didn't already return.
+            new = [d for d in batch if d.get("name") not in seen]
+            seen |= {d.get("name") for d in new}
+            print(f"{name}: {len(new)} destinations not in the everywhere search.")
+            area_batch += new
         if deals_batch:
-            covered = {d.get("name") for d in general_batch + hawaii_batch + mexico_batch} | {
-                (d.get("destination_airport") or {}).get("code") for d in general_batch + hawaii_batch + mexico_batch}
+            covered = {d.get("name") for d in general_batch + hawaii_batch + area_batch} | {
+                (d.get("destination_airport") or {}).get("code") for d in general_batch + hawaii_batch + area_batch}
             covered.discard(None)
             covered.discard("")
             with_usual = sum(1 for d in deals_batch if d.get("_usual"))
@@ -1921,7 +1944,7 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
         print(
             f"Explore scan (duration={dur}) returned "
             f"{len(general_batch)} general + {len(hawaii_batch)} SLC-Hawaii + "
-            f"{len(mexico_batch)} Mexico + {len(month_batch)} one-month destinations, "
+            f"{len(area_batch)} region-search + {len(month_batch)} one-month destinations, "
             f"plus {len(deals_batch)} Deals."
         )
 
@@ -1941,8 +1964,8 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
             bags_included=bags_included,
         )
         guarded(
-            "Processing Mexico results",
-            process_destinations, conn, mexico_batch, "SLC/PVU",
+            "Processing region-search results",
+            process_destinations, conn, area_batch, "SLC/PVU",
             bags_included=bags_included,
         )
         guarded(
@@ -2001,7 +2024,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--area-test", nargs="*", metavar="AREA",
-        help="what Explore returns from SLC/PVU: caribbean, mexico, central-america, a /m/ ID, "
+        help="what Explore returns from SLC/PVU: caribbean, mexico, alaska, central-america, a /m/ ID, "
              "or everywhere, optionally month=1-12 "
              "(default caribbean; 1 SerpAPI credit each)",
     )
