@@ -223,7 +223,9 @@ EUROPE_SA_COUNTRIES = {
 
 US_TERRITORIES = {"Puerto Rico", "U.S. Virgin Islands"}
 
-DB_PATH = "deals.db"
+# Everything the watcher writes lives in data/ (the workflow commits it after each run).
+DATA_DIR = "data"
+DB_PATH = os.path.join(DATA_DIR, "deals.db")
 UTAH_TIME = timezone(timedelta(hours=-7))  # Mountain Standard Time; close enough for picking "today"
 
 
@@ -236,6 +238,7 @@ def init_db(dry_run: bool = False):
             disk.backup(conn)
             disk.close()
     else:
+        os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
         conn = sqlite3.connect(DB_PATH)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS seen_deals (
@@ -666,7 +669,9 @@ def scan_day_today(setting: str) -> bool:
 def monthly_scan_credits() -> int:
     """Rough credits a month for the scheduled searches (not counting deal checks)."""
     per_week = 7 * 2 * 2 * len(TRIP_DURATIONS)  # 2 runs a day: everywhere + Hawaii
-    per_week += len(scan_days(DEALS_SCAN_DAYS)) + sum(len(scan_days(a["days"])) for a in AREA_SCANS.values())
+    per_week += len(scan_days(DEALS_SCAN_DAYS))
+    if area_scans_started():  # region searches only count once they've started (AREA_SCANS_FROM)
+        per_week += sum(len(scan_days(a["days"])) for a in AREA_SCANS.values())
     per_week += 7 if f"{datetime.now(UTAH_TIME):%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else len(scan_days(MONTH_SCAN_DAYS))
     return round(per_week * 30 / 7)
 
@@ -1000,7 +1005,7 @@ def check_rss_feeds(conn: sqlite3.Connection):
             conn.commit()
 
 
-HISTORY_DIR = "history"
+HISTORY_DIR = os.path.join(DATA_DIR, "history")
 HISTORY_COLUMNS = [
     "observed_at", "scan", "origin", "city", "country", "airport", "start_date",
     "end_date", "airline", "stops", "flight_duration_min", "base_price", "bag_fee",
@@ -1832,7 +1837,7 @@ def run_price_research(airports: list[str], start_date: str, end_date: str, depa
     flights, though Google may then leave out its price insights) on these dates, up to 1 stop, with no
     bags, so the prices are comparable with Google Flights and fare sites (add the carry-on fee
     yourself for budget airlines). Prints each result and adds it to
-    history/price-research.csv, which the workflow saves. Sends no alerts; deals.db is untouched.
+    data/history/price-research.csv, which the workflow saves. Sends no alerts; deals.db is untouched.
     """
     rows = []
     for airport in airports:
@@ -1877,7 +1882,17 @@ def run_price_research(airports: list[str], start_date: str, end_date: str, depa
     report_errors()
 
 
-STATUS_PATH = "status.json"
+STATUS_PATH = os.path.join(DATA_DIR, "status.json")
+
+
+def move_old_data():
+    """deals.db, status.json and history/ used to sit at the top of the repo. Move them into
+    data/ once, so the next run's commit carries the move (nothing to upload by hand)."""
+    for old, new in (("deals.db", DB_PATH), ("status.json", STATUS_PATH), ("history", HISTORY_DIR)):
+        if os.path.abspath(old) != os.path.abspath(new) and os.path.exists(old) and not os.path.exists(new):
+            os.makedirs(os.path.dirname(new) or ".", exist_ok=True)
+            os.replace(old, new)
+            print(f"Moved {old} to {new}.")
 
 
 def recent_deal_checks(conn: sqlite3.Connection, limit: int = 30) -> dict:
@@ -1971,6 +1986,7 @@ def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
         "places": places_for(conn, regions),
     }
     try:
+        os.makedirs(os.path.dirname(STATUS_PATH) or ".", exist_ok=True)
         with open(STATUS_PATH, "w", encoding="utf-8") as fh:
             fh.write(json.dumps(status, indent=1, ensure_ascii=False) + "\n")
     except Exception as exc:
@@ -2160,6 +2176,7 @@ def main() -> int:
              "for later --fixture runs",
     )
     args = parser.parse_args()
+    move_old_data()
 
     DRY_RUN = args.dry_run or bool(args.fixture)
     if args.test_push:
