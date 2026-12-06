@@ -29,6 +29,10 @@
   --critical: #dc3c3d;
   --critical-ink: #b42526;
   --chip: #f1f1f1;
+  --drop-bg: #e3f0fd;
+  --drop-ink: #1a5fae;
+  --low-bg: #ece8fb;
+  --low-ink: #5b46b8;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -50,6 +54,10 @@
     --critical: #dc3c3d;
     --critical-ink: #f07a7b;
     --chip: #262626;
+    --drop-bg: #13283d;
+    --drop-ink: #7cc0ff;
+    --low-bg: #241d40;
+    --low-ink: #b9a8ff;
   }
 }
 :root[data-theme="dark"] {
@@ -71,6 +79,10 @@
   --critical: #dc3c3d;
   --critical-ink: #f07a7b;
   --chip: #262626;
+  --drop-bg: #13283d;
+  --drop-ink: #7cc0ff;
+  --low-bg: #241d40;
+  --low-ink: #b9a8ff;
 }
 
 * { box-sizing: border-box; }
@@ -154,7 +166,7 @@ tr.close td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
   thead { display: none; }
   tr { padding: 10px 14px; border-bottom: 1px solid var(--grid); display: grid;
        grid-template-columns: 1fr auto; gap: 4px 12px;
-       grid-template-areas: "dest fare" "status x4" "trip ceiling" "trip link"; }
+       grid-template-areas: "dest fare" "status vs" "trip x4" "trip link"; }
   tbody tr:last-child { border-bottom: 0; }
   td { border: 0; padding: 0; }
   td.r { text-align: right; }
@@ -163,11 +175,12 @@ tr.close td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
   td[data-k="status"] { grid-area: status; }
   td[data-k="trip"] { grid-area: trip; }
   td[data-k="x4"] { grid-area: x4; }
-  td[data-k="ceiling"] { grid-area: ceiling; }
+  td[data-k="vs"] { grid-area: vs; }
+  td[data-k="vs"] > div { display: inline; }
+  td[data-k="vs"] > div + div::before { content: " · "; }
   td[data-k="link"] { grid-area: link; }
-  td[data-k="status"], td[data-k="trip"], td[data-k="x4"], td[data-k="ceiling"] { font-size: 13px; }
+  td[data-k="status"], td[data-k="trip"], td[data-k="x4"], td[data-k="vs"] { font-size: 13px; }
   td[data-k="x4"]::before { content: attr(data-mult) " "; color: var(--ink-2); }
-  td[data-k="ceiling"]::before { content: "Ceiling "; color: var(--ink-2); }
   td[data-k="link"] { text-align: right; }
   tr.deal, tr.close { box-shadow: inset 3px 0 0 var(--good); }
   tr.close { box-shadow: inset 3px 0 0 var(--warning); }
@@ -207,7 +220,11 @@ ul.alerts a { color: inherit; }
 .star { all: unset; cursor: pointer; color: var(--ink-2); margin-right: 6px; font-size: 15px; line-height: 1; }
 .star.on { color: #e0a100; }
 .star:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 3px; }
-.small.below { color: var(--good-ink); font-weight: 600; }
+.pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; line-height: 16px; margin-top: 4px; white-space: nowrap; }
+.pill.drop { background: var(--drop-bg); color: var(--drop-ink); }
+.pill.low { background: var(--low-bg); color: var(--low-ink); }
+.vs { font-weight: 600; }
+td[data-k="vs"] .small { white-space: nowrap; }
 details { margin-top: 10px; }
 summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
 details table { margin-top: 6px; font-size: 13px; }
@@ -239,7 +256,7 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
 
   <section aria-labelledby="h-direct">
     <h2 id="h-direct">Closest to a deal from SLC/PVU</h2>
-    <p class="sub">Latest fare for each destination, per person, round trip, carry-on included. Times like “5h 24m out” are the flight out of the cheapest fare, layovers included. The flight back isn’t known until a trip is checked (shown under the trip when it has been) and can have a long layover, so check it before booking. Google Flights may open on a slightly pricier option it ranks “best”. Click a column heading, or use Sort by, to change the order.</p>
+    <p class="sub">Latest fare for each destination, per person, round trip, carry-on included. Times like “5h 24m out” are the flight out of the cheapest fare, layovers included. The flight back isn’t known until a trip is checked (shown under the trip when it has been) and can have a long layover, so check it before booking. “vs. usual” compares the fare with its median over the last 30 days of our own history (hover for details); “Price drop” means 10% or more below usual, and “Lowest seen” the cheapest in 90 days. Google Flights may open on a slightly pricier option it ranks “best”. Click a column heading, or use Sort by, to change the order.</p>
     <div class="filters">
       <span class="filter"><label for="travelers">Travelers</label>
       <select id="travelers">
@@ -255,7 +272,7 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
         <option value="dest">Destination</option>
         <option value="fare">Per person</option>
         <option value="x4" id="sort-total">Total for 4</option>
-        <option value="ceiling">Ceiling</option>
+        <option value="vs">vs. usual (biggest drop first)</option>
         <option value="trip">Trip dates</option>
         <option value="discount">Discount vs usual price</option>
       </select>
@@ -590,6 +607,7 @@ const SORTS = {
   fare: r => r.total,
   x4: r => r.total,
   ceiling: r => r.ceil,
+  vs: r => vsInfo(r)?.pct ?? Infinity,  // biggest drop first; no usual price yet goes last
   status: r => r.total / r.ceil,
   trip: r => r.start_date,
   discount: r => -(Number(r.discount_pct) || 0),  // biggest discount first
@@ -601,30 +619,63 @@ function toggleFavorite(key) {
   FAVORITES.has(key) ? FAVORITES.delete(key) : FAVORITES.add(key);
   try { localStorage.setItem("favorites", JSON.stringify([...FAVORITES])); } catch (e) {}
 }
-// A destination's usual price: the median of its cheapest fare per day in the loaded history.
-// Needs USUAL_MIN_DAYS days of data, so a fare can be compared with its own normal.
-const USUAL_MIN_DAYS = 5, BELOW_USUAL_PCT = 10;
+// A destination's usual price and lowest price, from our own history (not Google's):
+// usual = median of its cheapest fare per day over the last USUAL_DAYS days (needs USUAL_MIN_DAYS days of data);
+// lowest = cheapest over the last LOW_DAYS days (the badge needs LOW_MIN_DAYS days of data).
+// Badges: "Lowest seen" at or below that low and LOW_BADGE_PCT% under usual; otherwise "Price drop" at DROP_PCT%.
+const USUAL_DAYS = 30, USUAL_MIN_DAYS = 7, LOW_DAYS = 90, LOW_MIN_DAYS = 14, DROP_PCT = 10, LOW_BADGE_PCT = 5;
 let USUAL = {};
+const dayNum = d => Date.parse(d + "T12:00:00Z") / 86400000;
 function computeUsual(rows) {
   const byKey = new Map();
+  let latest = "";
   for (const r of rows) {
     if (!byKey.has(r.key)) byKey.set(r.key, new Map());
     const days = byKey.get(r.key);
     if (!days.has(r.day) || r.total < days.get(r.day)) days.set(r.day, r.total);
+    if (r.day > latest) latest = r.day;
   }
-  const out = {};
+  const today = dayNum(latest), out = {};
   for (const [key, days] of byKey) {
-    const v = [...days.values()].sort((a, b) => a - b);
-    if (v.length >= USUAL_MIN_DAYS) out[key] = { median: v[Math.floor(v.length / 2)], days: v.length, low: v[0] };
+    const recent = [], window = [];
+    for (const [d, v] of days) {
+      const age = today - dayNum(d);
+      if (age < USUAL_DAYS) recent.push(v);
+      if (age < LOW_DAYS) window.push([d, v]);
+    }
+    if (recent.length < USUAL_MIN_DAYS) continue;
+    recent.sort((a, b) => a - b);
+    const n = recent.length;
+    const median = n % 2 ? recent[(n - 1) / 2] : Math.round((recent[n / 2 - 1] + recent[n / 2]) / 2);
+    const [lowDay, low] = window.reduce((m, x) => (x[1] < m[1] || (x[1] === m[1] && x[0] < m[0]) ? x : m));
+    out[key] = { median, days: n, low, lowDay, lowDays: window.length };
   }
   return out;
 }
-function usualLine(r) {
+// The fare compared with its usual price. Deals fares use Google's usual price when we have none of our own.
+function vsInfo(r) {
   const u = USUAL[r.key];
-  if (!u || Number(r.usual_price) > 0) return null;  // Deals fares show Google's usual price instead
-  const pct = Math.round((1 - r.total / u.median) * 100);
-  if (pct >= BELOW_USUAL_PCT) return el("div", { class: "small below", text: `${pct}% below its usual ${money(u.median)}` });
-  return el("div", { class: "small", text: `usual ${money(u.median)} · low ${money(u.low)}` });
+  if (u) return { pct: Math.round((r.total / u.median - 1) * 100), usual: u.median, u };
+  if (Number(r.usual_price) > 0) return { pct: Math.round((r.total / Number(r.usual_price) - 1) * 100), usual: Number(r.usual_price), google: true };
+  return null;
+}
+const signedPct = p => (p === 0 ? "±0%" : `${p > 0 ? "+" : "−"}${Math.abs(p)}%`);
+function vsCell(r) {
+  const v = vsInfo(r);
+  if (!v) return el("td", { class: "r num", "data-k": "vs", title: `Not enough history yet (needs ${USUAL_MIN_DAYS} days)` }, el("div", { class: "small", text: "—" }));
+  const title = v.google ? `Google's usual price for this trip: ${money(v.usual)}`
+    : `Usual ${money(v.usual)}: median of ${v.u.days} days in the last ${USUAL_DAYS}. Lowest in ${LOW_DAYS} days: ${money(v.u.low)} on ${fmtDay(v.u.lowDay)}.`;
+  return el("td", { class: "r num", "data-k": "vs", title },
+    el("div", { class: "vs", text: signedPct(v.pct) }),
+    el("div", { class: "small", text: `${v.google ? "Google usual" : "usual"} ${money(v.usual)}` }));
+}
+function priceBadge(r) {
+  const v = vsInfo(r);
+  if (!v) return null;
+  if (v.u && v.u.lowDays >= LOW_MIN_DAYS && r.total <= v.u.low && v.pct <= -LOW_BADGE_PCT)
+    return el("div", {}, el("span", { class: "pill low", text: "★ Lowest seen" }));
+  if (v.pct <= -DROP_PCT) return el("div", {}, el("span", { class: "pill drop", text: "↓ Price drop" }));
+  return null;
 }
 function sortList(list, sort) {
   if (!sort) return list;
@@ -647,7 +698,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
   list = sortList(list, sort);
   const table = el("table");
   const head = el("tr");
-  const cols = [["dest", "Destination"], ["fare", "Per person", "r"], ["x4", `×${family} ${family === 1 ? "Traveler" : "Travelers"}`, "r"], ["ceiling", "Ceiling", "r"],
+  const cols = [["dest", "Destination"], ["fare", "Per person", "r"], ["vs", "vs. usual", "r"], ["x4", `×${family} ${family === 1 ? "Traveler" : "Travelers"}`, "r"],
                 ["status", "Status"], ["trip", "Trip"], [null, ""]];
   for (const [key, t, cls] of cols) {
     const active = sort && key && sort.key === key;
@@ -675,11 +726,10 @@ function renderTable(boxId, list, family, status, limit, sort) {
       el("td", { "data-k": "dest" }, el("div", { class: "city" }, starButton(r, boxId, sort), r.city), el("div", { class: "small", text: place })),
       el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city", text: priceText(r) }),
         r.bag ? el("div", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null,
-        Number(r.usual_price) > 0 ? el("div", { class: "small", text: `usually ${money(Number(r.usual_price))} · ${r.discount_pct}% off` }) : null,
-        usualLine(r)),
+        priceBadge(r)),
+      vsCell(r),
       el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family} ${family === 1 ? "Traveler" : "Travelers"}`, text: money(r.total * family) }),
-      el("td", { class: "r num", "data-k": "ceiling", text: money(r.ceil) }),
-      el("td", { "data-k": "status" }, statusCell(r, status)),
+      el("td", { "data-k": "status" }, el("div", {}, statusCell(r, status)), el("div", { class: "small num", text: `ceiling ${money(r.ceil)}` })),
       el("td", { "data-k": "trip" }, el("div", { text: fmtTrip(r.start_date, r.end_date) }),
         el("div", { class: "small", text: tripDetail(r) }),
         ...checkLines(checkFor(r, status), status)),
