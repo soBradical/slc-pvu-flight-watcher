@@ -975,8 +975,9 @@ function renderTable(boxId, list, family, status, limit, sort) {
   list = sortList(list, sort);
   const table = el("table");
   const head = el("tr");
-  const cols = [["dest", "Destination"], ["fare", "Per person", "r"], ["vs", "vs. usual", "r"], ["x4", `×${family} ${family === 1 ? "Traveler" : "Travelers"}`, "r"],
-                ["status", "Status"], ["trip", "Trip"], [null, ""]];
+  // With one traveler the total is the per-person price, so that column is left out.
+  const cols = [["dest", "Destination"], ["fare", "Per person", "r"], ["vs", "vs. usual", "r"], family > 1 ? ["x4", `×${family} Travelers`, "r"] : null,
+                ["status", "Status"], ["trip", "Trip"], [null, ""]].filter(Boolean);
   for (const [key, t, cls] of cols) {
     const active = sort && key && sort.key === key;
     const th = el("th", { class: cls, scope: "col", "aria-sort": active ? (sort.dir > 0 ? "ascending" : "descending") : null });
@@ -999,18 +1000,18 @@ function renderTable(boxId, list, family, status, limit, sort) {
     const from = check?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU";
     const route = r.airport ? `${from} - ${r.airport}` : from;
     const place = [route, r.country !== "United States" ? r.country : null, regionOf(r, status)].filter(Boolean).join(" · ");
-    tr.append(
+    tr.append(...[
       el("td", { "data-k": "dest" }, el("div", { class: "city" }, starButton(r, boxId, sort), cityLink(r)), el("div", { class: "small", text: place })),
       el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city", text: priceText(r) }),
         r.bag ? el("div", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null,
         priceBadge(r)),
       vsCell(r),
-      el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family} ${family === 1 ? "Traveler" : "Travelers"}`, text: money(r.total * family) }),
+      family > 1 ? el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family} Travelers`, text: money(r.total * family) }) : null,
       el("td", { "data-k": "status" }, el("div", {}, statusCell(r, status)), el("div", { class: "small num", text: `ceiling ${money(r.ceil)}` })),
       el("td", { "data-k": "trip" }, el("div", { text: fmtTrip(r.start_date, r.end_date) }),
         el("div", { class: "small", text: tripDetail(r) }),
         checkedFold(checkFor(r, status), status)),
-      el("td", { "data-k": "link" }, gfLink(r, family, from)));
+      el("td", { "data-k": "link" }, gfLink(r, family, from))].filter(Boolean));
     body.append(tr);
   }
   table.append(body);
@@ -1420,11 +1421,12 @@ function dataTable(details, headers, rows) {
 // Travelers: 1-9 (Google Flights and most airlines book at most 9 people at once).
 // Starts at 4 and remembers this browser's choice.
 const travelersSel = document.getElementById("travelers");
-function initTravelers(fallback) {
+// A first visit starts at 1 traveler; after that, each browser remembers what was picked.
+function initTravelers() {
   let saved = null;
   try { saved = localStorage.getItem("travelers"); } catch (e) {}
-  const n = Number(saved || fallback || 4);
-  travelersSel.value = String(n >= 1 && n <= 9 ? Math.round(n) : 4);
+  const n = Number(saved || 1);
+  travelersSel.value = String(n >= 1 && n <= 9 ? Math.round(n) : 1);
 }
 const ALERT_ROWS = 5;
 // What the watcher saw when it sent an alert: the run's fare for that city (dates, ceiling) and the
@@ -1499,9 +1501,11 @@ function render({ status, rows: allRows }) {
     const m = Number(r.flight_duration_min);
     if (m > 0 && !(FASTEST_OUT[r.key] <= m)) FASTEST_OUT[r.key] = m;
   }
-  if (!travelersSel.dataset.ready) { initTravelers(status?.family_size); travelersSel.dataset.ready = "1"; }
-  const family = Number(travelersSel.value) || 4;
-  document.getElementById("sort-total").textContent = `Total for ${family}`;
+  if (!travelersSel.dataset.ready) { initTravelers(); travelersSel.dataset.ready = "1"; }
+  const family = Number(travelersSel.value) || 1;
+  const totalOpt = document.getElementById("sort-total");
+  totalOpt.textContent = `Total for ${family}`;
+  totalOpt.hidden = totalOpt.disabled = family === 1;  // same order as per person
   const newest = rows.reduce((a, r) => (r.observed_at > a ? r.observed_at : a), "");
   renderPill(status, newest);
 
@@ -1516,6 +1520,7 @@ function render({ status, rows: allRows }) {
   sel.value = regions.includes(keep) ? keep : "";
   const keySel = document.getElementById("sort-key"), dirBtn = document.getElementById("sort-dir");
   const sort = directSort;
+  if (family === 1 && sort.key === "x4") { sort.key = "fare"; keySel.value = "fare"; }
   sort.onChange = key => {
     // Clicking the current column reverses it; a new column starts low to high (A to Z, soonest first).
     sort.dir = sort.key === key ? -sort.dir : 1;
