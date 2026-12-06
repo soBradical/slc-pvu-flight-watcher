@@ -443,7 +443,7 @@ function renderHealth(status) {
       `${renews ? ` · resets ${fmtDay(renews)}` : ""} · about ${Math.round(Math.max(left ?? 0, 0) / 4.5)} days at 4–5 a day`)));
 
   const searches = el("ul", { class: "checks" });
-  const names = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Month": "One month (evenings)", "Mexico": "Mexico beaches", "Deals": "Deals from SLC" };
+  const names = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Month": "One month (evenings)", "Mexico": "Mexico", "Caribbean": "Caribbean", "Alaska": "Alaska", "Deals": "Deals from SLC" };
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const s = status.searches || {};
   if (status.out_of_credits) searches.append(el("li", {}, "All searches", badge("critical", "Paused")));
