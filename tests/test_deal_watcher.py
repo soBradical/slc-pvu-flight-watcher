@@ -1576,6 +1576,30 @@ class TestPlaces(InTempDir):
         self.assertEqual(places, {"Las Vegas|United States": [36.17, -115.14]}, "Boston came without coordinates")
 
 
+class TestMetroTwins(InTempDir):
+    def test_one_alert_for_two_cities_on_the_same_flight(self):
+        pushes = []
+        m = live_module(pushes)
+        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0, **kw: (
+            [dest("Washington, D.C.", 250, "Breeze", code="IAD", stops=0, minutes=250),
+             dest("Baltimore", 250, "Breeze", code="IAD", stops=0, minutes=250),
+             dest("Boston", 250, "Delta", code="BOS")] if arrival_area_id is None else [])
+        self.quiet(m.run)
+        titles = [t for t, *_ in pushes]
+        self.assertEqual(sum("Washington, D.C. / Baltimore" in t for t in titles), 1, titles)
+        self.assertFalse(any("-> Baltimore" in t for t in titles), titles)
+        self.assertEqual(sum("Boston" in t for t in titles), 1, "a different airport is its own alert")
+
+    def test_different_prices_stay_separate(self):
+        m = load()
+        a, b = dest("Miami", 390, code="MIA"), dest("Fort Lauderdale", 395, code="MIA")
+        self.assertEqual(m.metro_twins([a, b]), ({}, set()))
+        a2 = dest("Miami", 390, code="MIA"); b2 = dest("Fort Lauderdale", 390, code="MIA")
+        shown, skip = m.metro_twins([a2, b2])
+        self.assertEqual(shown[id(a2)], "Miami / Fort Lauderdale")
+        self.assertEqual(skip, {id(b2)})
+
+
 class TestBookkeeping(InTempDir):
     def test_old_bookkeeping_is_pruned_alerts_are_kept(self):
         m = load()
