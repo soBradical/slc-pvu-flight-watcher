@@ -231,27 +231,31 @@ details.mapbox > summary:hover { color: var(--ink); }
 .seg button[aria-pressed="true"] { background: var(--chip); color: var(--ink); font-weight: 600; }
 .map-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-left: auto; }
 .map-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
-.map-scroll { position: relative; overflow-x: auto; border-top: 1px solid var(--grid); }
-.map-scroll svg { display: block; width: 100%; min-width: 640px; height: auto; }
+.map-scroll { position: relative; overflow: hidden; border-top: 1px solid var(--grid); }
+.map-scroll svg { display: block; width: 100%; height: auto; aspect-ratio: 1080 / 640; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.map-zoom { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
+.map-zoom button { width: 32px; height: 32px; padding: 0; font-size: 18px; line-height: 1; background: var(--surface); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.map-zoom button:disabled { opacity: .45; cursor: default; }
 .map-note { padding: 6px 14px 8px; border-top: 1px solid var(--grid); }
 svg.map .water { fill: var(--map-water); }
+svg.map .land, svg.map .usa, svg.map .states, svg.map .borders, svg.map .inset { vector-effect: non-scaling-stroke; }
 svg.map .land { fill: var(--map-land); stroke: var(--map-line); stroke-width: .6; }
 svg.map .usa { fill: var(--map-us); stroke: var(--map-line2); stroke-width: .7; }
 svg.map .states { fill: none; stroke: var(--map-line); stroke-width: .5; stroke-dasharray: 2 2; }
 svg.map .borders { fill: none; stroke: var(--map-line2); stroke-width: .8; }
 svg.map .inset { fill: var(--map-water); stroke: var(--map-line2); }
 svg.map .inset-label { fill: var(--ink-2); }
-svg.map .pin { stroke: var(--surface); stroke-width: 1.5; cursor: pointer; }
+svg.map .pin { stroke: var(--surface); cursor: pointer; }
 svg.map .pin.deal { fill: var(--good); } svg.map .pin.close { fill: var(--warning); } svg.map .pin.over { fill: var(--map-pin); }
-svg.map .pin.on { stroke: var(--ink); stroke-width: 2; }
+svg.map .pin.on { stroke: var(--ink); }
 svg.map .lab { cursor: pointer; }
 svg.map .lab rect { fill: var(--surface); stroke: var(--map-line2); }
 svg.map .lab.deal rect { stroke: var(--good); } svg.map .lab.close rect { stroke: var(--warning); }
 svg.map .lab .c { fill: var(--ink-2); } svg.map .lab .v { fill: var(--ink); font-weight: 700; }
 svg.map .lab.deal .v { fill: var(--good-ink); } svg.map .lab.close .v { fill: var(--warning-ink); }
 svg.map .lab .dn { fill: var(--drop-ink); } svg.map .lab .lo { fill: var(--low-ink); }
-svg.map .home .halo { fill: var(--series-wash); stroke: var(--series); stroke-width: 1.2; }
-svg.map .home .dot { fill: var(--series); stroke: var(--surface); stroke-width: 1.5; }
+svg.map .home .halo { fill: var(--series-wash); stroke: var(--series); }
+svg.map .home .dot { fill: var(--series); stroke: var(--surface); }
 svg.map .home text { fill: var(--series); font-weight: 700; }
 svg.map text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 .map-pop { position: absolute; z-index: 3; width: 250px; max-width: calc(100% - 16px); background: var(--surface); border: 1px solid var(--border);
@@ -942,9 +946,12 @@ function mapOpenDefault() {
   try { const v = localStorage.getItem("mapOpen"); if (v === "1" || v === "0") return v === "1"; } catch (e) {}
   return !window.matchMedia("(max-width: 680px)").matches;  // open on a computer, closed on a phone
 }
+const MAP_VIEW = { x: 0, y: 0, w: 0 };  // the part of the map in view (kept while the page is open)
 function renderMap(list, family, status, showInTable) {
   const box = document.getElementById("map"), details = document.getElementById("mapbox");
   if (!MAP_GEO || !box) { details?.remove(); return; }
+  const W = MAP_GEO.W, H = MAP_GEO.H;
+  if (!MAP_VIEW.w) MAP_VIEW.w = W;
   if (!details.dataset.ready) {
     details.open = mapOpenDefault();
     details.addEventListener("toggle", () => {
@@ -956,6 +963,8 @@ function renderMap(list, family, status, showInTable) {
   const places = status?.places || {};
   const pins = list.map(r => ({ r, at: places[`${r.city}|${r.country}`] })).filter(p => p.at);
   const missing = list.length - pins.length;
+  const kind = r => (r.total <= r.ceil ? "deal" : r.total - r.ceil <= r.ceil * CLOSE_PCT ? "close" : "over");
+  const rank = p => (FAVORITES.has(p.r.key) ? 0 : 100) + { deal: 0, close: 10, over: 20 }[kind(p.r)] + p.r.total / p.r.ceil;
   const draw = () => {
     if (!details.open) return;
     box.replaceChildren();
@@ -972,41 +981,24 @@ function renderMap(list, family, status, showInTable) {
         el("span", {}, el("i", { style: "background:var(--series);box-shadow:0 0 0 3px var(--series-wash)" }), "Home"))));
     const wrap = el("div", { class: "map-scroll" });
     box.append(wrap);
-    const svg = svgEl("svg", { viewBox: `0 0 ${MAP_GEO.W} ${MAP_GEO.H}`, class: "map", role: "img",
+    const svg = svgEl("svg", { class: "map", role: "img", preserveAspectRatio: "xMidYMid meet",
       "aria-label": `Map of ${pins.length} destinations and their fares; the table below has the same fares.` });
     svg.innerHTML = mapBase();
+    const overlay = svgEl("g");
+    svg.append(overlay);
     wrap.append(svg);
-    // Labels stay about the same size on screen: scale them by how wide the map is drawn.
-    const ls = MAP_GEO.W / Math.max(320, svg.getBoundingClientRect().width || MAP_GEO.W);
-    const [ax, ay] = MAP_GEO.boxes.ak, [hx, hy, , hh] = MAP_GEO.boxes.hi;
-    for (const [x, y, t] of [[ax + 8, ay + 14 * ls, "Alaska"], [hx + 8, hy + 14 * ls, "Hawaii"]]) {
-      const tx = svgEl("text", { x, y, class: "inset-label", style: `font-size:${10 * ls}px` }); tx.textContent = t; svg.append(tx);
-    }
-    const placed = [[ax, ay], [hx, hy]].map(([x, y]) => ({ x, y, w: 50 * ls, h: 20 * ls }));  // keep the inset names clear
-    const hit = q => placed.some(o => q.x < o.x + o.w && q.x + q.w > o.x && q.y < o.y + o.h && q.y + q.h > o.y);
+    const zoomBtn = (t, label, f) => { const b = el("button", { type: "button", "aria-label": label, title: label, text: t }); b.addEventListener("click", f); return b; };
+    const controls = el("div", { class: "map-zoom" },
+      zoomBtn("+", "Zoom in", () => zoomAt(W / 2, H / 2, 1 / 1.6, true)), zoomBtn("−", "Zoom out", () => zoomAt(W / 2, H / 2, 1.6, true)),
+      zoomBtn("⤢", "Show the whole map", () => { setView(0, 0, W); }));
+    wrap.append(controls);
     const pts = pins.map(p => { const [x, y] = mapPoint(p.at[0], p.at[1]); return { ...p, x, y }; });
-    for (const p of pts) placed.push({ x: p.x - 4 * ls, y: p.y - 4 * ls, w: 8 * ls, h: 8 * ls });
     const [hx0, hy0] = mapPoint(HOME.lat, HOME.lon);
-    placed.push({ x: hx0 - 30 * ls, y: hy0 - 10 * ls, w: 60 * ls, h: 34 * ls });
-    const kind = r => (r.total <= r.ceil ? "deal" : r.total - r.ceil <= r.ceil * CLOSE_PCT ? "close" : "over");
-    const rank = p => (FAVORITES.has(p.r.key) ? 0 : 100) + { deal: 0, close: 10, over: 20 }[kind(p.r)] + p.r.total / p.r.ceil;
-    const labels = new Map();
-    const fs1 = 10 * ls, fs2 = 12 * ls, pad = 6 * ls, lh = 13 * ls;
-    for (const p of [...pts].sort((a, b) => rank(a) - rank(b))) {
-      const b = priceBadge(p.r), mark = b ? (b.textContent.startsWith("★") ? " ★" : " ↓") : "";
-      const price = money(mapMode === "total" ? p.r.total * family : p.r.total);
-      const w = Math.max(p.r.city.length * fs1 * 0.58, (price.length + mark.length) * fs2 * 0.62) + pad * 2, h = lh * 2 + 6 * ls;
-      const gap = 8 * ls;
-      for (const [x, y] of [[p.x - w / 2, p.y - h - gap], [p.x + gap, p.y - h / 2], [p.x - w - gap, p.y - h / 2], [p.x - w / 2, p.y + gap]]) {
-        const q = { x, y, w, h };
-        if (x > 2 && y > 2 && x + w < MAP_GEO.W - 2 && y + h < MAP_GEO.H - 2 && !hit(q)) { placed.push(q); labels.set(p, { ...q, price, mark }); break; }
-      }
-    }
     let pop = null;
     const close = () => { pop?.remove(); pop = null; svg.querySelectorAll(".pin.on").forEach(c => c.classList.remove("on")); };
     const open = (p, circle) => {
       close();
-      circle.classList.add("on");
+      circle?.classList.add("on");
       const r = p.r, v = vsInfo(r), check = checkFor(r, status);
       const from = check?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU";
       const x = el("button", { class: "x", type: "button", "aria-label": "Close", text: "×" });
@@ -1020,44 +1012,139 @@ function renderMap(list, family, status, showInTable) {
         v ? el("div", { class: "small", text: `${signedPct(v.pct)} vs. usual ${money(v.usual)}` }) : null,
         el("div", { class: "links" }, el("a", { href: flightsLink(r, family, from), target: "_blank", rel: "noopener noreferrer", text: "Search" }), toTable));
       wrap.append(pop);
-      // Place it next to the pin, inside the map.
-      const sb = svg.getBoundingClientRect(), wb = wrap.getBoundingClientRect(), f = sb.width / MAP_GEO.W;
-      const px = p.x * f + (sb.left - wb.left) + wrap.scrollLeft, py = p.y * f + (sb.top - wb.top);
+      // Next to the pin, inside the map.
+      const sb = svg.getBoundingClientRect(), wb = wrap.getBoundingClientRect(), f = sb.width / MAP_VIEW.w;
+      const px = (p.x - MAP_VIEW.x) * f + (sb.left - wb.left), py = (p.y - MAP_VIEW.y) * f + (sb.top - wb.top);
       const pw = pop.offsetWidth, ph = pop.offsetHeight;
       let left = px + 12, top = py - ph / 2;
-      if (left + pw > wrap.scrollLeft + wrap.clientWidth - 8) left = px - pw - 12;
-      left = Math.max(wrap.scrollLeft + 8, left);
+      if (left + pw > wrap.clientWidth - 8) left = px - pw - 12;
+      left = Math.max(8, left);
       top = Math.max(8, Math.min(top, wrap.clientHeight - ph - 8));
       pop.style.left = `${left}px`; pop.style.top = `${top}px`;
     };
-    for (const p of pts) {
-      const c = svgEl("circle", { class: `pin ${kind(p.r)}`, cx: p.x, cy: p.y, r: (labels.has(p) ? 4.5 : 3.5) * Math.max(1, ls * 0.75), tabindex: "0" });
-      const t = svgEl("title"); t.textContent = `${p.r.city} ${money(p.r.total)} per person`; c.append(t);
-      c.addEventListener("click", e => { e.stopPropagation(); open(p, c); });
-      c.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(p, c); } });
-      svg.append(c);
-      p.circle = c;
+    // Pins, labels and the home marker for the current view. Labels keep about the same size on
+    // screen, so zooming in leaves room for more of them.
+    const layout = () => {
+      const v = MAP_VIEW, vh = v.w * H / W;
+      overlay.replaceChildren();
+      const ls = v.w / Math.max(280, svg.getBoundingClientRect().width || W), pr = ls > 1 ? ls * 0.85 : ls;  // pins keep their size on screen
+      const [ax, ay] = MAP_GEO.boxes.ak, [hx, hy] = MAP_GEO.boxes.hi;
+      for (const [x, y, t] of [[ax + 8 * ls, ay + 14 * ls, "Alaska"], [hx + 8 * ls, hy + 14 * ls, "Hawaii"]]) {
+        const tx = svgEl("text", { x, y, class: "inset-label", style: `font-size:${10 * ls}px` }); tx.textContent = t; overlay.append(tx);
+      }
+      const placed = [[ax, ay], [hx, hy]].map(([x, y]) => ({ x, y, w: 50 * ls, h: 20 * ls }));
+      const hit = q => placed.some(o => q.x < o.x + o.w && q.x + q.w > o.x && q.y < o.y + o.h && q.y + q.h > o.y);
+      const inView = q => q.x > v.x + 2 * ls && q.y > v.y + 2 * ls && q.x + q.w < v.x + v.w - 2 * ls && q.y + q.h < v.y + vh - 2 * ls;
+      for (const p of pts) placed.push({ x: p.x - 4 * ls, y: p.y - 4 * ls, w: 8 * ls, h: 8 * ls });
+      placed.push({ x: hx0 - 30 * ls, y: hy0 - 10 * ls, w: 60 * ls, h: 34 * ls });
+      placed.push({ x: v.x + v.w - 40 * ls, y: v.y, w: 40 * ls, h: 110 * ls });  // the zoom buttons
+      const labels = new Map();
+      const fs1 = 10 * ls, fs2 = 12 * ls, pad = 6 * ls, lh = 13 * ls, gap = 8 * ls;
+      for (const p of [...pts].sort((a, b) => rank(a) - rank(b))) {
+        const b = priceBadge(p.r), mark = b ? (b.textContent.startsWith("★") ? " ★" : " ↓") : "";
+        const price = money(mapMode === "total" ? p.r.total * family : p.r.total);
+        const w = Math.max(p.r.city.length * fs1 * 0.58, (price.length + mark.length) * fs2 * 0.62) + pad * 2, h = lh * 2 + 6 * ls;
+        for (const [x, y] of [[p.x - w / 2, p.y - h - gap], [p.x + gap, p.y - h / 2], [p.x - w - gap, p.y - h / 2], [p.x - w / 2, p.y + gap]]) {
+          const q = { x, y, w, h };
+          if (inView(q) && !hit(q)) { placed.push(q); labels.set(p, { ...q, price, mark }); break; }
+        }
+      }
+      for (const p of pts) {
+        const c = svgEl("circle", { class: `pin ${kind(p.r)}`, cx: p.x, cy: p.y, r: (labels.has(p) ? 4.5 : 3.5) * pr, tabindex: "0", "stroke-width": 1.5 * ls });
+        const t = svgEl("title"); t.textContent = `${p.r.city} ${money(p.r.total)} per person`; c.append(t);
+        c.addEventListener("click", e => { e.stopPropagation(); if (!dragged) open(p, c); });
+        c.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(p, c); } });
+        overlay.append(c);
+        p.circle = c;
+      }
+      for (const [p, l] of labels) {
+        const g = svgEl("g", { class: `lab ${kind(p.r)}` });
+        g.append(svgEl("rect", { x: l.x, y: l.y, width: l.w, height: l.h, rx: 5 * ls, "stroke-width": ls }));
+        const t1 = svgEl("text", { x: l.x + pad, y: l.y + lh, class: "c", style: `font-size:${fs1}px` }); t1.textContent = p.r.city;
+        const t2 = svgEl("text", { x: l.x + pad, y: l.y + lh * 2 + ls, class: "v", style: `font-size:${fs2}px` }); t2.textContent = l.price;
+        if (l.mark) { const m = svgEl("tspan", { class: l.mark.includes("★") ? "lo" : "dn" }); m.textContent = l.mark; t2.append(m); }
+        g.append(t1, t2);
+        g.addEventListener("click", e => { e.stopPropagation(); if (!dragged) open(p, p.circle); });
+        overlay.append(g);
+      }
+      const home = svgEl("g", { class: "home" });
+      home.append(svgEl("circle", { cx: hx0, cy: hy0, r: 10 * pr, class: "halo", "stroke-width": 1.2 * ls }),
+                  svgEl("circle", { cx: hx0, cy: hy0, r: 5 * pr, class: "dot", "stroke-width": 1.5 * ls }));
+      const ht = svgEl("text", { x: hx0, y: hy0 + 22 * ls, "text-anchor": "middle", style: `font-size:${10.5 * ls}px` }); ht.textContent = "SLC · PVU";
+      home.append(ht);
+      overlay.append(home);
+    };
+    // ----- zoom and pan -----
+    let frame = 0;
+    function setView(x, y, w) {
+      w = Math.min(W, Math.max(W / 8, w));
+      const h = w * H / W;
+      MAP_VIEW.w = w; MAP_VIEW.x = Math.min(Math.max(0, x), W - w); MAP_VIEW.y = Math.min(Math.max(0, y), H - h);
+      svg.setAttribute("viewBox", `${MAP_VIEW.x} ${MAP_VIEW.y} ${w} ${h}`);
+      svg.style.touchAction = w < W ? "none" : "pan-y";  // one finger scrolls the page until you zoom in
+      controls.lastChild.disabled = w >= W;
+      close();
+      cancelAnimationFrame(frame); frame = requestAnimationFrame(layout);
     }
-    for (const [p, l] of labels) {
-      const g = svgEl("g", { class: `lab ${kind(p.r)}` });
-      g.append(svgEl("rect", { x: l.x, y: l.y, width: l.w, height: l.h, rx: 5 * ls }));
-      const t1 = svgEl("text", { x: l.x + pad, y: l.y + lh, class: "c", style: `font-size:${fs1}px` }); t1.textContent = p.r.city;
-      const t2 = svgEl("text", { x: l.x + pad, y: l.y + lh * 2 + ls, class: "v", style: `font-size:${fs2}px` }); t2.textContent = l.price;
-      if (l.mark) { const m = svgEl("tspan", { class: l.mark.includes("★") ? "lo" : "dn" }); m.textContent = l.mark; t2.append(m); }
-      g.append(t1, t2);
-      g.addEventListener("click", e => { e.stopPropagation(); open(p, p.circle); });
-      svg.append(g);
+    function zoomAt(mx, my, factor) {  // mx, my in map units; factor < 1 zooms in
+      const w = Math.min(W, Math.max(W / 8, MAP_VIEW.w * factor)), k = w / MAP_VIEW.w;
+      setView(mx - (mx - MAP_VIEW.x) * k, my - (my - MAP_VIEW.y) * k, w);
     }
-    const home = svgEl("g", { class: "home" });
-    home.append(svgEl("circle", { cx: hx0, cy: hy0, r: 10 * Math.max(1, ls * 0.75), class: "halo" }),
-                svgEl("circle", { cx: hx0, cy: hy0, r: 5 * Math.max(1, ls * 0.75), class: "dot" }));
-    const ht = svgEl("text", { x: hx0, y: hy0 + 22 * ls, "text-anchor": "middle", style: `font-size:${10.5 * ls}px` }); ht.textContent = "SLC · PVU";
-    home.append(ht);
-    svg.append(home);
-    svg.addEventListener("click", close);
+    const toMap = (cx, cy) => {
+      const b = svg.getBoundingClientRect(), f = MAP_VIEW.w / b.width;
+      return [MAP_VIEW.x + (cx - b.left) * f, MAP_VIEW.y + (cy - b.top) * f];
+    };
+    svg.addEventListener("wheel", e => {
+      if (!e.ctrlKey && !e.metaKey) return;  // plain scrolling still scrolls the page
+      e.preventDefault();
+      const [mx, my] = toMap(e.clientX, e.clientY);
+      zoomAt(mx, my, Math.exp(e.deltaY * 0.0025));
+    }, { passive: false });
+    svg.addEventListener("dblclick", e => { e.preventDefault(); const [mx, my] = toMap(e.clientX, e.clientY); zoomAt(mx, my, 1 / 1.8); });
+    const down = new Map();
+    let start = null, dragged = false;
+    svg.addEventListener("pointerdown", e => {
+      down.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      dragged = false;
+      start = { view: { ...MAP_VIEW }, pts: new Map([...down].map(([k, v]) => [k, { ...v }])) };
+    });
+    svg.addEventListener("pointermove", e => {
+      if (!down.has(e.pointerId) || !start) return;
+      down.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const b = svg.getBoundingClientRect(), f = start.view.w / b.width;
+      const now = [...down.values()], was = [...start.pts.values()];
+      if (now.length >= 2 && was.length >= 2) {  // pinch
+        const d = (a, c) => Math.hypot(a.x - c.x, a.y - c.y), mid = (a, c) => ({ x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 });
+        const k = d(was[0], was[1]) / Math.max(10, d(now[0], now[1])), m0 = mid(was[0], was[1]), m1 = mid(now[0], now[1]);
+        const w = Math.min(W, Math.max(W / 8, start.view.w * k)), kk = w / start.view.w;
+        const ax = start.view.x + (m0.x - b.left) * f, ay = start.view.y + (m0.y - b.top) * f;
+        setView(ax - (m1.x - b.left) * f * kk, ay - (m1.y - b.top) * f * kk, w);
+        dragged = true;
+      } else if (start.view.w < W) {  // drag to pan, once zoomed in
+        const p0 = start.pts.get(e.pointerId);
+        if (!p0) return;
+        const dx = e.clientX - p0.x, dy = e.clientY - p0.y;
+        if (!dragged && Math.hypot(dx, dy) < 5) return;
+        dragged = true;
+        svg.setPointerCapture?.(e.pointerId);
+        setView(start.view.x - dx * f, start.view.y - dy * f, start.view.w);
+      }
+    });
+    const up = e => {
+      down.delete(e.pointerId);
+      start = down.size ? { view: { ...MAP_VIEW }, pts: new Map([...down].map(([k, v]) => [k, { ...v }])) } : null;
+      setTimeout(() => { if (!down.size) dragged = false; }, 0);
+    };
+    svg.addEventListener("pointerup", up);
+    svg.addEventListener("pointercancel", up);
+    svg.addEventListener("click", () => { if (!dragged) close(); });
     wrap.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+    setView(MAP_VIEW.x, MAP_VIEW.y, MAP_VIEW.w);
     if (missing > 0) box.append(el("div", { class: "map-note small",
       text: `${missing} destination${missing === 1 ? " isn't" : "s aren't"} on the map yet: the watcher saves where each place is from the next run on.` }));
+    box.append(el("div", { class: "map-note small", text: window.matchMedia("(pointer: coarse)").matches
+      ? "Pinch or use + and − to zoom; drag to move around once zoomed in."
+      : "Zoom with + and −, double-click, or Ctrl/⌘ + scroll; drag to move around once zoomed in." }));
   };
   details._draw = draw;
   draw();
