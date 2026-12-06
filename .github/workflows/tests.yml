@@ -2,7 +2,7 @@ name: Tests
 
 # Runs the offline tests whenever the code, the tests or a workflow changes.
 # Uses no SerpAPI credits, no secrets and sends no notifications.
-# The watcher's own twice-daily commits (deals.db, history/) don't trigger it.
+# The watcher's own twice-daily commits (data/) don't trigger it.
 on:
   push:
     paths:
