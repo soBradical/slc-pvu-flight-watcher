@@ -115,7 +115,23 @@ button { cursor: pointer; }
 .notice { padding: 12px 14px; margin: 12px 0; font-size: 14px; }
 
 /* Health */
-.health { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.health { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 680px) { .health { grid-template-columns: 1fr 1fr; } .health .tile:nth-child(3) { grid-column: 1 / -1; } }
+@media (max-width: 340px) { .health { grid-template-columns: 1fr; } }
+details.schedule { margin-top: 10px; }
+details.schedule summary { padding: 10px 14px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+details.schedule summary:hover { color: var(--ink); }
+details.schedule table { font-size: 13px; }
+details.schedule th, details.schedule td { padding: 6px 14px; }
+details.schedule td.muted { white-space: nowrap; }
+details.schedule .note { padding: 8px 14px; border-top: 1px solid var(--grid); }
+@media (max-width: 680px) {
+  /* The schedule stays a table on phones (fare tables turn into cards); "Runs" is dropped to fit. */
+  details.schedule table { display: table; } details.schedule thead { display: table-header-group; }
+  details.schedule tbody { display: table-row-group; } details.schedule tr { display: table-row; padding: 0; }
+  details.schedule td, details.schedule th { display: table-cell; padding: 6px 10px; border-bottom: 1px solid var(--grid); }
+  details.schedule .runs { display: none; }
+}
 .tile { padding: 12px 14px; min-width: 0; }
 .tile .label { font-size: 13px; color: var(--ink-2); }
 .tile .value { font-size: 22px; font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
@@ -245,6 +261,7 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
   <section aria-labelledby="h-health">
     <h2 id="h-health" style="margin-top:8px">Watcher health</h2>
     <div class="health" id="health"></div>
+    <div id="schedule"></div>
     <div id="errors"></div>
   </section>
 
@@ -430,21 +447,81 @@ function regionOf(r, status) {
 }
 
 // ---------- health ----------
-function nextRun() {
-  // cron-job.org starts a scan at 9:17 AM and 7:17 PM Utah time (it follows daylight time).
-  const fmt = new Intl.DateTimeFormat("en-US", { timeZone: UTAH, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  const t = new Date();
-  t.setSeconds(0, 0);
-  for (let i = 1; i <= 2 * 24 * 60; i++) {
-    const c = new Date(t.getTime() + i * 60000);
-    const hm = fmt.format(c);
-    if (hm === "09:17" || hm === "19:17") return c;
+// cron-job.org starts a scan at these Utah times (it follows daylight time). If you change the
+// times there, change them here too.
+const RUN_TIMES = ["09:17", "19:17"];
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const utahHM = new Intl.DateTimeFormat("en-US", { timeZone: UTAH, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+function utahInstant(day, hm) {
+  // The moment a Utah clock shows `day hm` (Mountain Standard or Daylight time).
+  for (const off of ["-07:00", "-06:00"]) {
+    const t = new Date(`${day}T${hm}:00${off}`);
+    if (utahDay(t.toISOString()) === day && utahHM.format(t) === hm) return t;
   }
-  return null;
+  return new Date(`${day}T${hm}:00-07:00`);
 }
+const addDays = (day, n) => new Date(Date.parse(day + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const weekday = day => WEEKDAYS[new Date(day + "T12:00:00Z").getUTCDay()];
+// The coming scheduled runs, soonest first.
+function upcomingRuns(days = 40) {
+  const now = Date.now(), today = utahDay(new Date().toISOString()), out = [];
+  for (let i = 0; i < days; i++) {
+    const day = addDays(today, i);
+    RUN_TIMES.forEach((hm, n) => { const t = utahInstant(day, hm); if (+t > now) out.push({ t, day, hm, first: n === 0 }); });
+  }
+  return out;
+}
+function nextRun() { return upcomingRuns(3)[0]?.t || null; }
+// Whether a search (from status.schedule) runs on a given scheduled run.
+function runsOn(cfg, run) {
+  if (!cfg) return false;
+  if (cfg.from && run.day < cfg.from) return false;
+  const days = cfg.daily_from && run.day >= cfg.daily_from ? WEEKDAYS : cfg.days || [];
+  if (!days.includes(weekday(run.day))) return false;
+  if (cfg.evenings) return Number(run.hm.slice(0, 2)) >= 15;
+  if (cfg.once) return run.first;
+  return true;
+}
+function whenText(t) {
+  const day = utahDay(t.toISOString()), today = utahDay(new Date().toISOString());
+  const time = t.toLocaleTimeString("en-US", { timeZone: UTAH, hour: "numeric", minute: "2-digit" });
+  if (day === today) return `${Number(utahHM.format(t).slice(0, 2)) >= 17 ? "tonight" : "today"} ${time}`;
+  if (day === addDays(today, 1)) return `tomorrow ${time}`;
+  if (day <= addDays(today, 6)) return `${weekday(day)} ${time}`;
+  return `${weekday(day)}, ${fmtDay(day)}`;
+}
+function runsText(cfg) {
+  const d = cfg.days || [];
+  const list = d.length === 7 ? (cfg.evenings ? "Every evening" : "Every run")
+    : d.length === 1 ? { Mon: "Mondays", Tue: "Tuesdays", Wed: "Wednesdays", Thu: "Thursdays", Fri: "Fridays", Sat: "Saturdays", Sun: "Sundays" }[d[0]] : d.join(", ") + (cfg.evenings ? " evenings" : "");
+  const extra = [cfg.daily_from && d.length < 7 ? `daily from ${fmtDay(cfg.daily_from)}` : null,
+                 cfg.from && cfg.from > utahDay(new Date().toISOString()) ? `from ${fmtDay(cfg.from)}` : null].filter(Boolean);
+  return extra.length ? `${list} (${extra.join(", ")})` : list;
+}
+const SEARCH_NAMES = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Month": "One month", "Mexico": "Mexico", "Deals": "Deals (trial)", "Caribbean": "Caribbean", "Alaska": "Alaska" };
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function searchBadge(v) {
+  if (v.status === "ok") return badge(v.carry_on === "estimated" ? "warning" : "good",
+    `OK · ${v.results}${v.month ? ` · ${MONTHS[v.month - 1]}` : ""}${v.carry_on === "estimated" ? " · fees est.*" : ""}`);
+  if (v.status === "empty") return badge(v.runs_in_a_row >= 3 ? "critical" : "warning", `No results · ${v.runs_in_a_row} run${v.runs_in_a_row === 1 ? "" : "s"}`);
+  if (v.status === "failed") return badge("critical", "Failed");
+  return badge("neutral", { skipped: "Ran earlier today", "off-day": "Not a scan day", starts: "Not started", evenings: "Not this run" }[v.status] || "Not run");
+}
+// Used until the watcher writes its own schedule to status.json (it does from Dec 5, 2026).
+const DEFAULT_SCHEDULE = {
+  "general": { days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
+  "SLC-Hawaii": { days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
+  "Month": { days: ["Tue", "Wed", "Thu"], daily_from: "2026-12-27", evenings: true },
+  "Deals": { days: ["Mon", "Wed", "Fri"], once: true, trial: true },
+  "Mexico": { days: ["Mon", "Wed", "Fri"], from: "2026-12-27", once: true },
+  "Caribbean": { days: ["Tue"], from: "2026-12-27", once: true },
+  "Alaska": { days: ["Thu"], from: "2026-12-27", once: true },
+};
+const isProblem = v => v.status === "failed" || v.status === "empty";
 function renderHealth(status) {
   const box = document.getElementById("health");
   box.replaceChildren();
+  document.getElementById("schedule").replaceChildren();
   if (!status) {
     box.append(el("div", { class: "card tile" },
       el("div", { class: "label", text: "Status" }),
@@ -452,15 +529,19 @@ function renderHealth(status) {
       el("div", { class: "detail", text: "It appears after the first run with the status file update." })));
     return;
   }
+  const runs = upcomingRuns();
+  // Last run
   const hours = (Date.now() - new Date(status.last_run)) / 3.6e6;
   const runKind = hours < 14 ? "good" : hours < 26 ? "warning" : "critical";
   const runText = { good: "On schedule", warning: "Running late", critical: "Overdue" }[runKind];
+  const lastShort = new Date(status.last_run).toLocaleString("en-US", { timeZone: UTAH, weekday: "short", hour: "numeric", minute: "2-digit" });
   box.append(el("div", { class: "card tile" },
     el("div", { class: "label", text: "Last run" }),
     el("div", { class: "value", text: ago(status.last_run) }),
-    el("div", { class: "detail" }, badge(runKind, runText), " · ", utahTime(status.last_run)),
-    el("div", { class: "detail", text: `Next scheduled: ${nextRun() ? utahTime(nextRun().toISOString()) : "?"}` })));
+    el("div", { class: "detail" }, badge(runKind, runText), ` · ${lastShort}`),
+    el("div", { class: "detail", text: runs[0] ? `Next: ${whenText(runs[0].t)}` : "" })));
 
+  // Credits (deal checks are part of the same credit budget)
   const left = status.credits_left;
   const credKind = left == null ? "neutral" : left <= 0 || status.out_of_credits ? "critical" : left < 20 ? "critical" : left < 50 ? "warning" : "good";
   const meter = el("div", { class: "meter", "aria-hidden": "true" }, el("span"));
@@ -468,42 +549,66 @@ function renderHealth(status) {
   const renews = status.plan?.renews;
   meter.firstChild.style.width = `${Math.max(0, Math.min(100, ((left ?? 0) / perMonth) * 100))}%`;
   box.append(el("div", { class: "card tile" },
-    el("div", { class: "label", text: "SerpAPI credits left" }),
+    el("div", { class: "label", text: "SerpAPI credits" }),
     el("div", { class: "value" }, left == null ? "Unknown" : String(left),
-      left == null ? null : el("span", { class: "of", text: `of ${perMonth}/mo` })),
+      left == null ? null : el("span", { class: "of", text: `of ${perMonth} / mo` })),
     meter,
     el("div", { class: "detail" }, badge(credKind, status.out_of_credits ? "Searches paused" :
       { good: "Plenty", warning: "Getting low", critical: "Low", neutral: "Not checked" }[credKind]),
-      `${renews ? ` · resets ${fmtDay(renews)}` : ""} · about ${Math.round(Math.max(left ?? 0, 0) / 4.5)} days at 4–5 a day`)));
+      `${renews ? ` · resets ${fmtDay(renews)}` : ""}${credKind === "good" || left == null ? "" : ` · about ${Math.round(Math.max(left, 0) / 4.5)} days at 4–5 a day`}`),
+    el("div", { class: "detail", text: `Deal checks: ${status.deal_checks_used ?? 0} of ${status.deal_check_budget ?? 30} used` })));
 
-  const searches = el("ul", { class: "checks" });
-  const names = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Month": "One month (evenings)", "Mexico": "Mexico", "Caribbean": "Caribbean", "Alaska": "Alaska", "Deals": "Deals from SLC" };
-  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const s = status.searches || {};
-  if (status.out_of_credits) searches.append(el("li", {}, "All searches", badge("critical", "Paused")));
-  for (const [k, label] of Object.entries(names)) {
-    if (!(k in s) && status.out_of_credits) continue;
-    const v = s[k] || { status: "missing" };
-    const b = v.status === "ok" ? badge(v.carry_on === "estimated" ? "warning" : "good", `OK · ${v.results}${v.month ? ` · ${MONTHS[v.month - 1]}` : ""}${v.carry_on === "estimated" ? " · fees est.*" : ""}`) : v.status === "skipped" ? badge("neutral", "Ran earlier today") : v.status === "off-day" ? badge("neutral", "Not a scan day") : v.status === "starts" ? badge("neutral", `Starts ${fmtDay(v.from)}`) : v.status === "evenings" ? badge("neutral", "Not this run") : v.status === "empty" ? badge(v.runs_in_a_row >= 3 ? "critical" : "warning", `No results · ${v.runs_in_a_row} run${v.runs_in_a_row === 1 ? "" : "s"}`)
-            : v.status === "failed" ? badge("critical", "Failed") : badge("neutral", "Not run");
-    searches.append(el("li", {}, label, b));
+  // Searches: a summary, with the full schedule below it
+  const s = status.searches || {}, sched = status.schedule || DEFAULT_SCHEDULE;
+  const feeds = Object.entries(status.feeds || {}).map(([name, f]) => ({ name: `${name} feed`, problem: f.status !== "ok",
+    critical: f.runs_in_a_row >= 6, badge: f.status === "ok" ? badge("good", "OK")
+      : badge(f.runs_in_a_row >= 6 ? "critical" : "warning", `Failing · ${f.runs_in_a_row} run${f.runs_in_a_row === 1 ? "" : "s"}`) }));
+  const keys = Object.keys(SEARCH_NAMES).filter(k => k in s || k in sched);
+  const ran = keys.filter(k => ["ok", "failed", "empty"].includes(s[k]?.status));
+  const problems = [...ran.filter(k => isProblem(s[k])).map(k => ({ name: SEARCH_NAMES[k], critical: s[k].status === "failed" || s[k].runs_in_a_row >= 3,
+                      what: s[k].status === "failed" ? "failed" : "had no results" })),
+                    ...feeds.filter(f => f.problem).map(f => ({ ...f, what: "is failing" }))];
+  const okCount = ran.length + feeds.length - problems.length, total = ran.length + feeds.length;
+  const fares = ran.reduce((n, k) => n + (Number(s[k].results) || 0), 0);
+  const nextKeys = runs[0] ? keys.filter(k => runsOn(sched[k], runs[0])) : [];
+  const word = n => (problems.length === 1 ? "problem" : "problems");
+  const summary = status.out_of_credits ? badge("critical", "Paused: out of credits")
+    : problems.length ? badge(problems.some(p => p.critical) ? "critical" : "warning",
+        `${problems[0].name} ${problems[0].what}${problems.length > 1 ? ` +${problems.length - 1} more` : ""}`)
+    : badge("good", `${okCount} of ${total} ran`);
+  box.append(el("div", { class: "card tile" },
+    el("div", { class: "label", text: "Searches" }),
+    el("div", { class: "value", text: status.out_of_credits ? "Paused" : problems.length ? `${problems.length} ${word()}` : "All OK" }),
+    el("div", { class: "detail" }, summary, problems.length ? ` · ${okCount} of ${total} ran` : ` · ${fares} fares`),
+    el("div", { class: "detail", text: status.out_of_credits ? "Searches resume when credits renew"
+      : nextKeys.length ? `Next run: ${nextKeys.map(k => SEARCH_NAMES[k].replace(" (trial)", "")).join(", ")} · ${nextKeys.length} credit${nextKeys.length === 1 ? "" : "s"}` : "" })));
+
+  // The schedule: closed unless something is wrong (or you left it open)
+  const table = el("table");
+  table.append(el("thead", {}, el("tr", {}, el("th", { text: "Search" }), el("th", { text: "Last run" }),
+    el("th", { class: "runs", text: "Runs" }), el("th", { text: "Next" }))));
+  const body = el("tbody");
+  for (const k of keys) {
+    const next = runs.find(r => runsOn(sched[k], r));
+    body.append(el("tr", {}, el("td", { text: SEARCH_NAMES[k] }), el("td", {}, searchBadge(s[k] || { status: sched[k]?.from > utahDay(new Date().toISOString()) ? "starts" : "missing" })),
+      el("td", { class: "muted runs", text: sched[k] ? runsText(sched[k]) : "" }),
+      el("td", { class: "muted", text: next ? whenText(next.t).replace(/^./, c => c.toUpperCase()) : "—" })));
   }
-  const searchTile = el("div", { class: "card tile" }, el("div", { class: "label", text: "Last run's searches" }), searches);
+  for (const f of feeds) {
+    body.append(el("tr", {}, el("td", { text: f.name }), el("td", {}, f.badge), el("td", { class: "muted runs", text: "Every run" }),
+      el("td", { class: "muted", text: runs[0] ? whenText(runs[0].t).replace(/^./, c => c.toUpperCase()) : "—" })));
+  }
+  table.append(body);
+  let open = false;
+  try { open = localStorage.getItem("scheduleOpen") === "1"; } catch (e) {}
+  const details = el("details", { class: "card schedule" }, el("summary", { text: "Search schedule" }), el("div", { class: "table-wrap" }, table));
   if (status.carry_on_estimated_until) {
-    searchTile.append(el("div", { class: "detail",
+    details.append(el("div", { class: "note small",
       text: `* Carry-on pricing isn't working for the everywhere search, so it uses estimated fees until ${fmtDay(status.carry_on_estimated_until)}.` }));
   }
-  box.append(searchTile);
-
-  const feeds = el("ul", { class: "checks" });
-  for (const [name, f] of Object.entries(status.feeds || {})) {
-    feeds.append(el("li", {}, name, f.status === "ok" ? badge("good", "OK")
-      : badge(f.runs_in_a_row >= 6 ? "critical" : "warning", `Failing · ${f.runs_in_a_row} run${f.runs_in_a_row === 1 ? "" : "s"}`)));
-  }
-  if (!feeds.children.length) feeds.append(el("li", {}, "No feeds checked"));
-  box.append(el("div", { class: "card tile" },
-    el("div", { class: "label", text: "Deal feed and deal checks" }), feeds,
-    el("div", { class: "detail", text: `Deal checks this period: ${status.deal_checks_used ?? 0} of ${status.deal_check_budget ?? 30} credits` })));
+  details.open = open || problems.length > 0;
+  details.addEventListener("toggle", () => { try { localStorage.setItem("scheduleOpen", details.open ? "1" : "0"); } catch (e) {} });
+  document.getElementById("schedule").append(details);
 
   const errBox = document.getElementById("errors");
   errBox.replaceChildren();
