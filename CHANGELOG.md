@@ -31,6 +31,10 @@ item to that day's entry once it's done.
   showed +$120 (Nov 29).
 - [ ] **One-month baselines:** build per-city, per-month baselines from the `month-N` rows
   (since Dec 5).
+- [ ] **Best-month grid:** add it to the dashboard from the `month-N` rows (approved Dec 5;
+  needs about 3 weeks of daily one-month data).
+- [ ] **Region charts:** decide whether "Cheapest fare per day, by region" stays, is replaced
+  (best-month grid, deals per day, region vs. usual) or is removed (questioned Dec 5).
 - [ ] **Region searches and daily one-month search:** confirm they started on Dec 27
   (`AREA_SCANS_FROM`, `MONTH_SCAN_DAILY_FROM`), then remove the pre-Dec 27 notes from the
   README.
@@ -48,6 +52,10 @@ item to that day's entry once it's done.
   until then.
 - **The map's outlines moved from `dashboard/index.html` into `dashboard/map-geo.json`**, so the
   page is about 95 KB of readable code instead of 134 KB with one 40 KB line.
+- **Dashboard travelers:** a first visit starts at 1 traveler (it was 4); each browser still
+  remembers what was picked. With 1 traveler, the ×N Travelers column (and the "Total for N"
+  sort option) is hidden, since it would repeat the per-person price.
+- **Dashboard footer:** one line (the link to the data files is gone).
 
 ### Fixed
 - **The low-credit push overstated monthly use before Dec 27.** `monthly_scan_credits()`
@@ -113,13 +121,9 @@ item to that day's entry once it's done.
     repeats the "Checked $X" line.
   - Readable chart labels (12 px), a destination's name opens its chart, and the phone
     filters fit on two rows.
-  - The footer is one line (the link to the data files is gone).
-- **Dashboard travelers:** a first visit starts at 1 traveler (it was 4); each browser still
-  remembers what was picked. With 1 traveler, the ×N Travelers column (and the "Total for N"
-  sort option) is hidden, since it would repeat the per-person price. With more, the heading
-  says how many ("×4 Travelers"). "of 250/mo" sits next to the number of credits left. The
-  Per person, total and Ceiling columns are centered under their headings (the sort arrow no
-  longer shifts the heading); phones are unchanged.
+- **Dashboard travelers:** the heading says how many ("×4 Travelers"). "of 250 / mo" sits next
+  to the number of credits left. The Per person, total and Ceiling columns are centered under
+  their headings (the sort arrow no longer shifts the heading); phones are unchanged.
 - **Dashboard: Watcher health redesigned.** Three boxes (Last run with the next run; SerpAPI
   credits with deal checks; Searches with "All OK" or the problem, and what the next run will
   search and cost) and a Search schedule table with each search's last result, days and next
@@ -134,8 +138,8 @@ item to that day's entry once it's done.
 - **Old bookkeeping in `deals.db` is deleted after 45 days** (`BOOKKEEPING_KEEP_DAYS`):
   which searches ran on a given day, error and quota pushes sent, feed posts seen and
   past deal-check budgets. Remembered alert prices are kept.
-- **Area test takes `everywhere` and `month=1`–`12`**, to compare one month with the
-  normal search (which covers the next 6 months).
+- **Area test takes `alaska`, `everywhere` and `month=1`–`12`**, to check Alaska and to
+  compare one month with the normal search (which covers the next 6 months).
 - **Departure airport from the airline** (`PVU_AIRLINES`). Explore doesn't say whether a
   SLC,PVU fare leaves from SLC or PVU, so most rows said "SLC/PVU". Allegiant and Breeze
   fly only from Provo, American from both, and every other airline only from Salt Lake
