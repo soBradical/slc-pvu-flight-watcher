@@ -8,6 +8,26 @@ Each day has at most one of each section, in this order: **Added**, **Changed**,
 date if it isn't there yet), for example under Changed:
 `- Raised HAWAII_MAX from $400 to $420.`
 
+## 2026-12-06
+
+### Added
+- **MIT `LICENSE` file** (Copyright (c) 2026 soBradical), which the README links to.
+- **`.gitignore`** for Python caches, `.env` files and local test fixtures.
+
+### Changed
+- **Everything the watcher writes is now in `data/`:** `data/deals.db`, `data/status.json` and
+  `data/history/`. The first run with the new code moves the old files there itself
+  (`move_old_data()`), and the workflow commits the move. The dashboard reads either place
+  until then.
+- **The map's outlines moved from `dashboard/index.html` into `dashboard/map-geo.json`**, so the
+  page is about 95 KB of readable code instead of 134 KB with one 40 KB line.
+
+### Fixed
+- **The low-credit push overstated monthly use before Dec 27.** `monthly_scan_credits()`
+  counted the Mexico, Caribbean and Alaska searches every week even before they start
+  (`AREA_SCANS_FROM`), giving about 167 a month instead of about 146. It now counts them only
+  from that date.
+
 ## 2026-12-05
 
 ### Added
