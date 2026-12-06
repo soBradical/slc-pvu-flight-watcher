@@ -23,15 +23,25 @@ date if it isn't there yet), for example under Changed:
   because airlines publish fare changes four times a weekday and once on weekends.
 - **Dashboard: Recent alerts** (the latest pushes, newest first, at the price they alerted
   at; the watcher keeps the last 200 and filled in past alerts it already knew about),
-  **usual price** under each fare ("usual $X · low $Y", or "N% below its usual $X"),
-  and **favorites** (a star that keeps a destination at the top; saved per browser).
+  a **vs. usual** column (the fare against its median over the last 30 days of our own
+  history, with "Price drop" and "Lowest seen" badges at 10% below usual and the cheapest
+  in 90 days; sortable, with details on hover), and **favorites** (a star that keeps a destination at the top; saved per browser).
 - **Dashboard Search link uses the number of travelers picked** and the trip's departure
   airport.
+- **Dashboard: the Ceiling column is now a line under each status**, so the table has room
+  for vs. usual.
 - **Area test with Explore's beaches and outdoors interests** (Dec 5): both returned
   mostly US cities (beaches: 57 of 71, led by Las Vegas, Phoenix and Denver; no Cancún,
   Puerto Vallarta or Caribbean islands), so they aren't used.
 
 ### Changed
+- **Dashboard: Watcher health redesigned.** Three boxes (Last run with the next run; SerpAPI
+  credits with deal checks; Searches with "All OK" or the problem, and what the next run will
+  search and cost) and a Search schedule table with each search's last result, days and next
+  run, open by itself when something fails. The feed is listed with the searches. The watcher
+  adds each search's days to `status.json` (`schedule`).
+- **"One month" on the dashboard says why it didn't run:** "Not a scan day", "Not this run"
+  (a morning run) or "Ran earlier today".
 - **Region searches: Caribbean and Alaska join Mexico** (`AREA_SCANS`, all from Dec 27,
   `AREA_SCANS_FROM`): Mexico Monday, Wednesday and Friday (11-hour limit), the Caribbean on
   Tuesday (14 hours) and Alaska on Thursday (11 hours), 1 credit each. The everywhere
