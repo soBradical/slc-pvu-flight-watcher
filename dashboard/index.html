@@ -272,6 +272,9 @@ svg.map .lab.deal rect { stroke: var(--good); } svg.map .lab.close rect { stroke
 svg.map .lab .c { fill: var(--ink-2); } svg.map .lab .v { fill: var(--ink); font-weight: 700; }
 svg.map .lab.deal .v { fill: var(--good-ink); } svg.map .lab.close .v { fill: var(--warning-ink); }
 svg.map .lab .dn { fill: var(--drop-ink); } svg.map .lab .lo { fill: var(--low-ink); }
+svg.map .arc { fill: none; stroke: var(--series); stroke-linecap: round; pointer-events: none; }
+svg.map .arc.on { stroke: var(--series); }
+svg.map .lab.hot rect { stroke: var(--series); }
 svg.map .home .halo { fill: var(--series-wash); stroke: var(--series); }
 svg.map .home .dot { fill: var(--series); stroke: var(--surface); }
 svg.map .home text { fill: var(--series); font-weight: 700; }
@@ -1028,8 +1031,8 @@ function renderTable(boxId, list, family, status, limit, sort) {
 let MAP_GEO = null;
 try { MAP_GEO = JSON.parse(document.getElementById("map-geo").textContent); } catch (e) {}
 const HOME = { lat: 40.5, lon: -111.9 };  // between SLC and PVU
-function mapPoint(lat, lon) {
-  const k = lon < -150 && lat < 30 ? "hi" : lat > 51 && lon < -129 ? "ak" : "main";
+function mapPoint(lat, lon, force) {
+  const k = force || (lon < -150 && lat < 30 ? "hi" : lat > 51 && lon < -129 ? "ak" : "main");
   const p = MAP_GEO.proj[k], r = Math.PI / 180;
   const sy0 = Math.sin(p.par[0] * r), n = (sy0 + Math.sin(p.par[1] * r)) / 2, c = 1 + sy0 * (2 * n - sy0), r0 = Math.sqrt(c) / n;
   const x = (((lon + p.rotate + 540) % 360) - 180) * r * n, rr = Math.sqrt(c - 2 * n * Math.sin(lat * r)) / n;
@@ -1090,10 +1093,53 @@ function renderMap(list, family, status, showInTable) {
     const pts = pins.map(p => { const [x, y] = mapPoint(p.at[0], p.at[1]); return { ...p, x, y }; });
     const [hx0, hy0] = mapPoint(HOME.lat, HOME.lon);
     let pop = null;
-    const close = () => { pop?.remove(); pop = null; svg.querySelectorAll(".pin.on").forEach(c => c.classList.remove("on")); };
+    // Like Google Flights Explore: a dashed arc from home to the pin you point at, solid for the one you opened.
+    let arcLayer = null, arcLs = 1, selected = null, hovered = null;
+    const inInset = p => p.at[1] < -150 && p.at[0] < 30 || p.at[0] > 51 && p.at[1] < -129;
+    const bendTo = (x, y) => {
+      const dx = x - hx0, dy = y - hy0, d = Math.hypot(dx, dy) || 1, bend = Math.min(0.22 * d, 120);
+      // Bend the curve "up" (toward the top of the map), like a great-circle route on a flat map.
+      let nx = -dy / d, ny = dx / d; if (ny > 0) { nx = -nx; ny = -ny; }
+      return [(hx0 + x) / 2 + nx * bend, (hy0 + y) / 2 + ny * bend];
+    };
+    const arcPath = p => {
+      if (!inInset(p)) { const [cx, cy] = bendTo(p.x, p.y); return `M${hx0},${hy0} Q${cx},${cy} ${p.x},${p.y}`; }
+      // Alaska and Hawaii: head for where the place really is (off the map: Hawaii is due west,
+      // Alaska up and to the left) and stop at the map's edge; the line then picks up inside the box.
+      const box = MAP_GEO.boxes[p.at[0] < 30 ? "hi" : "ak"];
+      const [rx, ry] = mapPoint(p.at[0], p.at[1], "main"), [cx, cy] = bendTo(rx, ry);
+      const at = t => [(1 - t) ** 2 * hx0 + 2 * (1 - t) * t * cx + t * t * rx, (1 - t) ** 2 * hy0 + 2 * (1 - t) * t * cy + t * t * ry];
+      const out = ([x, y]) => x < 0 || y < 0 || x > W || y > H;
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (out(at(m))) hi = m; else lo = m; }
+      const t = lo, q1 = [hx0 + (cx - hx0) * t, hy0 + (cy - hy0) * t], [ex, ey] = at(t);  // de Casteljau: the curve up to the edge
+      // Inside the box, the line arrives from home's real direction as seen from there (Utah is
+      // east-northeast of Hawaii and southeast of Alaska): aim from the pin at home in the box's own
+      // projection and start where that line crosses the box's border.
+      const [kx, ky] = mapPoint(HOME.lat, HOME.lon, p.at[0] < 30 ? "hi" : "ak");
+      const dx = kx - p.x, dy = ky - p.y;
+      const ts = [dx > 0 ? (box[0] + box[2] - p.x) / dx : dx < 0 ? (box[0] - p.x) / dx : Infinity,
+                  dy > 0 ? (box[1] + box[3] - p.y) / dy : dy < 0 ? (box[1] - p.y) / dy : Infinity];
+      const k = Math.min(...ts, 1), ix = p.x + dx * k, iy = p.y + dy * k;
+      return `M${hx0},${hy0} Q${q1[0]},${q1[1]} ${ex},${ey} M${ix},${iy} L${p.x},${p.y}`;
+    };
+    const drawArcs = () => {
+      if (!arcLayer) return;
+      arcLayer.replaceChildren();
+      for (const [p, solid] of [[selected, true], [hovered !== selected ? hovered : null, false]]) {
+        if (!p) continue;
+        arcLayer.append(svgEl("path", { class: `arc${solid ? " on" : ""}`, d: arcPath(p), "stroke-width": 2 * arcLs,
+          "stroke-dasharray": solid ? "none" : `${5 * arcLs} ${4 * arcLs}` }));
+      }
+      svg.querySelectorAll(".lab.hot").forEach(g => g.classList.remove("hot"));
+      for (const p of [selected, hovered]) p?.label?.classList.add("hot");
+    };
+    const hover = p => { hovered = p; drawArcs(); };
+    const close = () => { pop?.remove(); pop = null; selected = null; drawArcs(); svg.querySelectorAll(".pin.on").forEach(c => c.classList.remove("on")); };
     const open = (p, circle) => {
       close();
       circle?.classList.add("on");
+      selected = p; drawArcs();
       const r = p.r;
       const x = el("button", { class: "x", type: "button", "aria-label": "Close", text: "×" });
       x.addEventListener("click", close);
@@ -1122,6 +1168,8 @@ function renderMap(list, family, status, showInTable) {
       const v = MAP_VIEW, vh = v.w * H / W;
       overlay.replaceChildren();
       const ls = v.w / Math.max(280, svg.getBoundingClientRect().width || W), pr = ls > 1 ? ls * 0.85 : ls;  // pins keep their size on screen
+      arcLayer = svgEl("g", { class: "arcs" }); arcLs = ls; overlay.append(arcLayer);
+      for (const p of pts) p.label = null;
       const [ax, ay] = MAP_GEO.boxes.ak, [hx, hy] = MAP_GEO.boxes.hi;
       for (const [x, y, t] of [[ax + 8 * ls, ay + 14 * ls, "Alaska"], [hx + 8 * ls, hy + 14 * ls, "Hawaii"]]) {
         const tx = svgEl("text", { x, y, class: "inset-label", style: `font-size:${10 * ls}px` }); tx.textContent = t; overlay.append(tx);
@@ -1147,6 +1195,8 @@ function renderMap(list, family, status, showInTable) {
         const c = svgEl("circle", { class: `pin ${kind(p.r)}`, cx: p.x, cy: p.y, r: (labels.has(p) ? 4.5 : 3.5) * pr, tabindex: "0", "stroke-width": 1.5 * ls });
         const t = svgEl("title"); t.textContent = `${p.r.city} ${money(p.r.total)} per person`; c.append(t);
         c.addEventListener("click", e => { e.stopPropagation(); if (!dragged) open(p, c); });
+        c.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") hover(p); });
+        c.addEventListener("pointerleave", () => hover(null));
         c.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(p, c); } });
         overlay.append(c);
         p.circle = c;
@@ -1159,6 +1209,9 @@ function renderMap(list, family, status, showInTable) {
         if (l.mark) { const m = svgEl("tspan", { class: l.mark.includes("★") ? "lo" : "dn" }); m.textContent = l.mark; t2.append(m); }
         g.append(t1, t2);
         g.addEventListener("click", e => { e.stopPropagation(); if (!dragged) open(p, p.circle); });
+        g.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") hover(p); });
+        g.addEventListener("pointerleave", () => hover(null));
+        p.label = g;
         overlay.append(g);
       }
       const home = svgEl("g", { class: "home" });
@@ -1167,6 +1220,7 @@ function renderMap(list, family, status, showInTable) {
       const ht = svgEl("text", { x: hx0, y: hy0 + 22 * ls, "text-anchor": "middle", style: `font-size:${10.5 * ls}px` }); ht.textContent = "SLC · PVU";
       home.append(ht);
       overlay.append(home);
+      drawArcs();  // keeps the opened pin's arc through zooming
     };
     // ----- zoom and pan -----
     let frame = 0;
