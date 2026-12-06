@@ -11,9 +11,9 @@ date if it isn't there yet), for example under Changed:
 ## 2026-12-05
 
 ### Added
-- **Dashboard map** above the fare table: pins colored by status with prices, ↓/★ for price
-  drops and lowest seen, a home marker for SLC · PVU, per person or total, tap for details,
-  Search and "Show in table", and zoom (+/−, pinch, double-click, Ctrl/⌘ + scroll) with drag
+- **Dashboard map** above the fare table's filters: pins colored by status with per-person
+  prices, ↓/★ for price drops and lowest seen, a home marker for SLC · PVU, tap for the price,
+  status and dates with "Show in table", and zoom (+/−, pinch, double-click, Ctrl/⌘ + scroll) with drag
   to pan. Open by default on a computer, closed on a phone. The watcher now
   saves each destination's coordinates from Explore (`places` table, `places` in `status.json`).
 - **One-month search on evening runs** (1 credit; Tuesday, Wednesday and Thursday until
@@ -40,6 +40,18 @@ date if it isn't there yet), for example under Changed:
   Puerto Vallarta or Caribbean islands), so they aren't used.
 
 ### Changed
+- **Dashboard layout:** fares (map and table) come first, then Recent alerts, the charts and
+  Watcher health at the bottom. The header shows a status pill ("All OK · 130 credits") that
+  links to Watcher health, and the theme button says what it's set to (Auto, Light or Dark).
+- **Checked trips fold into one line** in the fare table; tap it for the flights and bags.
+- **One row and one alert when a fare serves two cities** (same airport, dates and price, e.g.
+  "Washington, D.C. / Baltimore" for PVU-IAD).
+- **Recent alerts are one line each** (city, price, day), 5 at first; a city jumps to its row.
+- **Readable chart labels** (12 px), a destination's name opens its chart, and the phone
+  filters fit on two rows.
+- **Dashboard wording:** the fare section is "Fares from SLC & PVU" with a one-line summary and
+  a "How to read these fares" note you can open; "Search" links are now "Google Flights ↗"
+  (also on the map), and the map's "Show in table" is "Trip details ↓".
 - **Dashboard: Watcher health redesigned.** Three boxes (Last run with the next run; SerpAPI
   credits with deal checks; Searches with "All OK" or the problem, and what the next run will
   search and cost) and a Search schedule table with each search's last result, days and next
