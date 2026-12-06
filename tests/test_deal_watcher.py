@@ -1562,6 +1562,20 @@ class TestRecentAlerts(InTempDir):
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0], m.ALERTS_KEEP)
 
 
+class TestPlaces(InTempDir):
+    def test_coordinates_saved_for_the_map(self):
+        pushes = []
+        m = live_module(pushes)
+        vegas = dest("Las Vegas", 107, code="LAS")
+        vegas["gps_coordinates"] = {"latitude": 36.1699412, "longitude": -115.1398296}
+        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0, **kw: (
+            [vegas, dest("Boston", 343, code="BOS")] if arrival_area_id is None else [])
+        self.quiet(m.run)
+        with open("status.json") as fh:
+            places = json.load(fh)["places"]
+        self.assertEqual(places, {"Las Vegas|United States": [36.17, -115.14]}, "Boston came without coordinates")
+
+
 class TestBookkeeping(InTempDir):
     def test_old_bookkeeping_is_pruned_alerts_are_kept(self):
         m = load()
