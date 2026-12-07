@@ -330,6 +330,7 @@ details.checked > summary { font-size: 12px; color: var(--good-ink); }
 details.checked > div { margin-left: 14px; }
 .city-link { all: unset; cursor: pointer; } .city-link:hover { text-decoration: underline; }
 .star { all: unset; cursor: pointer; color: var(--ink-2); margin-right: 6px; font-size: 15px; line-height: 1; }
+td[data-k="dest"] > .city:has(.star) { display: flex; align-items: baseline; }  /* a long name wraps beside the star, not under it */
 .star.on { color: #e0a100; }
 .star:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 3px; }
 .pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; line-height: 16px; margin-top: 4px; white-space: nowrap; }
@@ -548,7 +549,7 @@ async function load() {
   try { status = await getJSON("../data/status.json"); }
   catch (e) { try { status = await getJSON("../status.json"); } catch (e2) { /* not created yet */ } }
   try { MAP_GEO = await getJSON("map-geo.json"); } catch (e) { MAP_GEO = null; }
-  try { AIRPORTS = await getJSON("airports.json"); } catch (e) { AIRPORTS = {}; }
+  try { ({ airports: AIRPORTS, cities: CITY_STATES } = await getJSON("airports.json")); } catch (e) { AIRPORTS = {}; CITY_STATES = {}; }
   const files = (status?.history_files?.length ? [...status.history_files].sort() : guessHistoryFiles()).slice(-HISTORY_MONTHS);
   // A status.json from before the move into data/ still lists "history/..." paths.
   const texts = await Promise.all(files.map(f => getText("../" + f)
@@ -790,6 +791,19 @@ function mergeTwins(list, rows) {
   });
 }
 const shownName = r => r.name || r.city;
+// "Akron, OH": the city's state if its name is in only one state, else the airport's (Explore can
+// name a city an airport serves across a state line, like Baltimore for Washington Dulles).
+function stateOf(city, r) {
+  if (!r || r.country !== "United States" || city.includes(",")) return "";
+  return CITY_STATES[city] || AIRPORTS[r.airport]?.[2] || "";
+}
+const withState = (city, r) => { const st = stateOf(city, r); return st ? `${city}, ${st}` : city; };
+// Twins in one state get it once ("Miami / Fort Lauderdale, FL"), in two states each gets its own.
+function shownPlace(r) {
+  const names = shownName(r).split(" / "), states = [...new Set(names.map(c => stateOf(c, r)))];
+  if (states.length > 1) return names.map(c => withState(c, r)).join(" / ");
+  return states[0] ? `${names.join(" / ")}, ${states[0]}` : names.join(" / ");
+}
 function fmtDuration(mins) {
   const m = Number(mins);
   if (!Number.isFinite(m) || m <= 0) return "";
@@ -866,7 +880,7 @@ function checkedFold(c, status) {
 }
 // The destination's name opens its chart under "One destination over time".
 function cityLink(r) {
-  const b = el("button", { type: "button", class: "city-link", title: `See ${r.city} over time`, text: shownName(r) });
+  const b = el("button", { type: "button", class: "city-link", title: `See ${r.city} over time`, text: shownPlace(r) });
   b.addEventListener("click", () => showDestChart(r.key));
   return b;
 }
@@ -1036,9 +1050,10 @@ function renderTable(boxId, list, family, status, limit, sort) {
 // pre-projected (conic equal-area) for a 1080 x 640 map with Alaska and Hawaii boxes, in
 // map-geo.json next to this page. It rarely changes, so it lives in its own file.
 let MAP_GEO = null;
-// Airport coordinates by code (airports.json, from OurAirports, North America and Hawaii), for fares
-// from searches that don't give a city's coordinates, like Deals.
-let AIRPORTS = {};
+// airports.json (from OurAirports, North America and Hawaii): each airport's [lat, lon, state], by
+// code, for fares from searches that don't give a city's coordinates (like Deals); and the state of
+// each US city name that has only one, for the state after the city in the tables.
+let AIRPORTS = {}, CITY_STATES = {};
 const HOME = { lat: 40.5, lon: -111.9 };  // between SLC and PVU
 function mapPoint(lat, lon, force) {
   const k = force || (lon < -150 && lat < 30 ? "hi" : lat > 51 && lon < -129 ? "ak" : "main");
@@ -1073,7 +1088,7 @@ function renderMap(list, family, status, showInTable) {
     details.dataset.ready = "1";
   }
   const places = status?.places || {};
-  const pins = list.map(r => ({ r, at: places[`${r.city}|${r.country}`] || AIRPORTS[r.airport] })).filter(p => p.at);
+  const pins = list.map(r => ({ r, at: places[`${r.city}|${r.country}`] || AIRPORTS[r.airport]?.slice(0, 2) })).filter(p => p.at);
   const missing = list.length - pins.length;
   const kind = r => (r.total <= r.ceil ? "deal" : r.total - r.ceil <= r.ceil * CLOSE_PCT ? "close" : "over");
   const rank = p => (FAVORITES.has(p.r.key) ? 0 : 100) + { deal: 0, close: 10, over: 20 }[kind(p.r)] + p.r.total / p.r.ceil;
@@ -1473,9 +1488,9 @@ function renderAlerts(status, direct = [], rows = [], showAll = false) {
     const row = rowFor(city), { seen, usual, days } = alertContext({ ...a, city }, rows);
     let who;
     if (row) {
-      who = el("button", { type: "button", class: "city-link", title: `${city} in the fare table`, text: city });
+      who = el("button", { type: "button", class: "city-link", title: `${city} in the fare table`, text: withState(city, row) });
       who.addEventListener("click", () => showFareRow(row.key));
-    } else who = el("span", { text: city });
+    } else who = el("span", { text: withState(city, seen) });
     const sent = new Date(a.sent_at).toLocaleDateString("en-US", { timeZone: UTAH, weekday: "short", month: "short", day: "numeric" });
     const under = seen ? seen.ceil - a.price : null;
     const pct = usual ? Math.round((a.price / usual - 1) * 100) : null;
