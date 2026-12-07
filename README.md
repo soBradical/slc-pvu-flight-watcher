@@ -233,7 +233,7 @@ The **Tests** workflow runs on every change to `deal_watcher.py`, the tests or a
 | `data/status.json` | The last run's results, for the dashboard |
 | `dashboard/index.html` | The dashboard |
 | `dashboard/map-geo.json` | The map's outlines (Natural Earth, public domain), already projected. Rarely changes. |
-| `dashboard/airports.json` | Airport coordinates (OurAirports, public domain), to place fares on the map when a search doesn't give a city's location |
+| `dashboard/airports.json` | Airport coordinates and states (OurAirports, public domain): places fares on the map when a search doesn't give a city's location, and adds the state after US cities in the tables |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are |
 | `.gitignore` | Keeps Python caches, `.env` files and local test fixtures out of commits |
 | `LICENSE` | MIT license |
