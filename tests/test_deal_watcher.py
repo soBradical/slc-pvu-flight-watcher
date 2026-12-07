@@ -79,6 +79,8 @@ def load(stub_network=True):
     m.MONTH_SCAN_DAYS = ""  # month-search tests turn this on explicitly
     m.MONTH_SCAN_DAILY_FROM = "2999-01-01"
     m.EXCEPTIONAL_DISCOUNT_PCT = 65
+    m.ALERT_MIN_DROP_PCT = 10
+    m.USUAL_DAYS, m.USUAL_MIN_DAYS = 30, 7
     m.WARM_BEACHES_ONLY_ABROAD = False  # the warm-beach tests turn this on explicitly
     m.EMPTY_RESULTS_ALERT_RUNS = 3
     m.CREDIT_RESERVE = 20
@@ -1536,6 +1538,74 @@ class TestSlowerThanUsual(InTempDir):
         self.assertIn("Flight out about 8h slower than the fastest seen (2h 49m): likely a long layover",
                       bodies["Dallas (DFW)"])
         self.assertNotIn("slower", bodies["Las Vegas (LAS)"], "3h 30m slower: under the 4-hour line")
+
+
+class TestAlertNeedsADrop(InTempDir):
+    """Under the ceiling isn't enough once a place has history: it must be 10% under its usual."""
+
+    def history(self, m, city, prices, days_ago=1, source="explore"):
+        """One row per day for `city`, the newest `days_ago` days before now."""
+        os.makedirs("history", exist_ok=True)
+        path = "history/prices-test.csv"
+        new = not os.path.exists(path)
+        with open(path, "a", newline="") as fh:
+            w = csv.writer(fh)
+            if new:
+                w.writerow(m.HISTORY_COLUMNS)
+            for i, price in enumerate(prices):
+                at = datetime.now(timezone.utc) - timedelta(days=days_ago + i)
+                row = {"observed_at": at.isoformat(timespec="seconds"), "scan": "direct", "city": city,
+                       "country": "United States", "total_price": price, "source": source}
+                w.writerow([row.get(c, "") for c in m.HISTORY_COLUMNS])
+
+    def run_with(self, m, *fares):
+        m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0, max_duration=None: (
+            list(fares) if arrival_area_id is None else [])
+        return self.quiet(m.run)[1]
+
+    def test_everyday_price_under_the_ceiling_doesnt_alert(self):
+        pushes = []
+        m = live_module(pushes)
+        self.history(m, "Las Vegas", [107] * 8)
+        out = self.run_with(m, dest("Las Vegas", 105, code="LAS"))
+        self.assertEqual(pushes, [])
+        self.assertIn("Not a drop: Las Vegas $105 is under the $110 ceiling but not 10% under its usual $107", out)
+        with open("status.json") as fh:
+            self.assertEqual(json.load(fh)["not_a_drop"], [{"city": "Las Vegas", "price": 105, "usual": 107}])
+
+    def test_a_real_drop_alerts_and_says_how_far_under_usual(self):
+        pushes = []
+        m = live_module(pushes)
+        self.history(m, "Las Vegas", [107] * 8)
+        self.run_with(m, dest("Las Vegas", 95, code="LAS"))
+        self.assertEqual(len(pushes), 1)
+        self.assertIn("Usual here: $107 (11% below)", pushes[0][1])
+
+    def test_new_places_use_the_ceiling_alone(self):
+        pushes = []
+        m = live_module(pushes)
+        self.history(m, "Las Vegas", [107] * 6)  # 6 days: not enough for a usual price
+        self.run_with(m, dest("Las Vegas", 105, code="LAS"))
+        self.assertEqual(len(pushes), 1)
+        self.assertNotIn("Usual here", pushes[0][1])
+
+    def test_turned_off_with_zero(self):
+        pushes = []
+        m = live_module(pushes)
+        m.ALERT_MIN_DROP_PCT = 0
+        self.history(m, "Las Vegas", [107] * 8)
+        self.run_with(m, dest("Las Vegas", 105, code="LAS"))
+        self.assertEqual(len(pushes), 1)
+
+    def test_usual_ignores_today_old_days_and_one_month_rows(self):
+        m = load()
+        self.history(m, "Boston", [200] * 8)
+        self.history(m, "Boston", [100] * 8, days_ago=0)        # today and the days before: today is skipped
+        self.history(m, "Boston", [50] * 8, source="month-3")  # one-month search rows don't count
+        self.history(m, "Boston", [10] * 8, days_ago=31)       # older than 30 days
+        # Days 1-7 ago have 100 (cheapest that day), day 8 has 200: median 100.
+        self.assertEqual(m.own_usual("Boston", "United States"), 100)
+        self.assertIsNone(m.own_usual("Denver", "United States"))
 
 
 class TestRecentAlerts(InTempDir):
