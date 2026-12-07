@@ -52,6 +52,10 @@ item to that day's entry once it's done.
   one row share it when they're in the same state ("Miami / Fort Lauderdale, FL"). A name that's in
   more than one state gets the airport's state. The map labels stay as they were. Long names now
   wrap next to the star instead of below it.
+- **Recent alerts vs. usual:** an alert from the Deals search with under 7 days of history before
+  it now compares with Google's usual price ("Google usual $414"), as the fare table already does.
+  Evidence: the Dec 7 Akron and Saint Thomas alerts showed "usual: too new", though Google gave a
+  usual price for both. The column header "vs. usual then" is now "vs. usual at the time".
 
 ### Fixed
 - **Missing map pins:** fares found only by the Deals search had no pin, because Deals results don't
