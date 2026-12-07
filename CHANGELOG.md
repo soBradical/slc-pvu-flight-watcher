@@ -39,6 +39,19 @@ item to that day's entry once it's done.
 - [ ] **Best-month grid:** add it to the dashboard from the `month-N` rows (approved Dec 5;
   needs about 3 weeks of daily one-month data). Scheduled for Jan 22.
 
+## 2026-12-07
+
+### Added
+- **Airport locations file:** `dashboard/airports.json` has the coordinates of 1,128 airports with
+  scheduled flights in North America, the Caribbean and Hawaii (from OurAirports, public domain).
+
+### Fixed
+- **Missing map pins:** fares found only by the Deals search had no pin, because Deals results don't
+  include coordinates. The map now places them by airport code from `airports.json`. Evidence: the
+  $288 Saint Thomas (STT) alert on Dec 7 wasn't on the map, and neither were 13 other Deals-only
+  destinations (Oakland, Yuma, Grand Rapids and others). The note under the map now says a
+  destination's location isn't known, instead of saying it's added the next time a search returns it.
+
 ## 2026-12-06
 
 ### Added
