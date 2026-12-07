@@ -362,9 +362,10 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
     <h2 id="h-direct" style="margin-top:8px">Fares from SLC &amp; PVU</h2>
     <p class="sub">The latest round-trip fare to each destination, per person with a carry-on.</p>
     <details class="how"><summary>How to read these fares</summary><ul class="small">
-      <li><b>Deal:</b> under the ceiling for that kind of trip.</li>
+      <li><b>Deal:</b> under the ceiling for that kind of trip and, once a place has a week of prices, 10% or more below its usual. These alert.</li>
+      <li><b>Usual price:</b> under the ceiling, but about what it always costs, so no alert.</li>
       <li><b>Close:</b> over the ceiling by 15% or less.</li>
-      <li><b>vs. usual:</b> the fare compared with its median over the last 30 days.</li>
+      <li><b>vs. usual:</b> the fare compared with its median over the 30 days before.</li>
       <li><b>↓ Price drop:</b> 10% or more below usual.</li>
       <li><b>★ Lowest seen:</b> the cheapest in the last 90 days.</li>
       <li><b>Flight time</b> (“4h 15m out”): the flight there, layovers included.</li>
@@ -890,6 +891,7 @@ function statusCell(r, status) {
   const gap = r.total - r.ceil;
   const bargain = status?.exceptional_discount_pct ?? 65;
   if (gap > 0 && Number(r.discount_pct) >= bargain) return badge("good", `Bargain · ${r.discount_pct}% off`);
+  if (gap <= 0 && usualPrice(r)) return el("span", { class: "muted", text: "Usual price" });
   if (gap === 0) return badge("good", "Deal · at the ceiling");
   if (gap < 0) return badge("good", `Deal · ${money(-gap)} under`);
   if (gap <= r.ceil * CLOSE_PCT) return badge("warning", `Close · ${money(gap)} over`);
@@ -902,7 +904,7 @@ const SORTS = {
   x4: r => r.total,
   ceiling: r => r.ceil,
   vs: r => vsInfo(r)?.pct ?? Infinity,  // biggest drop first; no usual price yet goes last
-  status: r => r.total / r.ceil,
+  status: r => (usualPrice(r) ? 1 + CLOSE_PCT + r.total / r.ceil / 1000 : r.total / r.ceil),  // usual prices after "close"
   trip: r => r.start_date,
   discount: r => -(Number(r.discount_pct) || 0),  // biggest discount first
 };
@@ -922,19 +924,19 @@ let USUAL = {};
 const dayNum = d => Date.parse(d + "T12:00:00Z") / 86400000;
 function computeUsual(rows) {
   const byKey = new Map();
-  let latest = "";
   for (const r of rows) {
     if (!byKey.has(r.key)) byKey.set(r.key, new Map());
     const days = byKey.get(r.key);
     if (!days.has(r.day) || r.total < days.get(r.day)) days.set(r.day, r.total);
-    if (r.day > latest) latest = r.day;
   }
-  const today = dayNum(latest), out = {};
+  const out = {};
   for (const [key, days] of byKey) {
-    const recent = [], window = [];
+    // Usual compares the latest fare with the days before it (as the watcher does for alerts);
+    // the lowest includes the latest day.
+    const today = Math.max(...[...days.keys()].map(dayNum)), recent = [], window = [];
     for (const [d, v] of days) {
       const age = today - dayNum(d);
-      if (age < USUAL_DAYS) recent.push(v);
+      if (age >= 1 && age <= USUAL_DAYS) recent.push(v);
       if (age < LOW_DAYS) window.push([d, v]);
     }
     if (recent.length < USUAL_MIN_DAYS) continue;
@@ -946,6 +948,11 @@ function computeUsual(rows) {
   }
   return out;
 }
+// A deal, as the watcher decides alerts: under the ceiling and, once the place has a usual price
+// of its own, ALERT_DROP% or more under it (status.alert_min_drop_pct; 0 = the ceiling alone).
+let ALERT_DROP = DROP_PCT;
+const usualPrice = r => { const u = USUAL[r.key]; return u && ALERT_DROP && r.total <= r.ceil && r.total > u.median * (1 - ALERT_DROP / 100) ? u : null; };
+const isDeal = r => r.total <= r.ceil && !usualPrice(r);
 // The fare compared with its usual price. Deals fares use Google's usual price when we have none of our own.
 function vsInfo(r) {
   const u = USUAL[r.key];
@@ -1012,7 +1019,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
   for (const r of shown) {
     const gap = r.total - r.ceil;
     const isBargain = gap > 0 && Number(r.discount_pct) >= (status?.exceptional_discount_pct ?? 65);
-    const tr = el("tr", { class: gap <= 0 || isBargain ? "deal" : gap <= r.ceil * CLOSE_PCT ? "close" : null, "data-key": r.key });
+    const tr = el("tr", { class: isDeal(r) || isBargain ? "deal" : gap > 0 && gap <= r.ceil * CLOSE_PCT ? "close" : null, "data-key": r.key });
     const check = checkFor(r, status);
     const from = check?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU";
     const route = r.airport ? `${from} - ${r.airport}` : from;
@@ -1090,7 +1097,7 @@ function renderMap(list, family, status, showInTable) {
   const places = status?.places || {};
   const pins = list.map(r => ({ r, at: places[`${r.city}|${r.country}`] || AIRPORTS[r.airport]?.slice(0, 2) })).filter(p => p.at);
   const missing = list.length - pins.length;
-  const kind = r => (r.total <= r.ceil ? "deal" : r.total - r.ceil <= r.ceil * CLOSE_PCT ? "close" : "over");
+  const kind = r => (isDeal(r) ? "deal" : r.total > r.ceil && r.total - r.ceil <= r.ceil * CLOSE_PCT ? "close" : "over");
   const rank = p => (FAVORITES.has(p.r.key) ? 0 : 100) + { deal: 0, close: 10, over: 20 }[kind(p.r)] + p.r.total / p.r.ceil;
   const draw = () => {
     if (!details.open) return;
@@ -1099,7 +1106,7 @@ function renderMap(list, family, status, showInTable) {
     box.append(el("div", { class: "map-bar" },
       el("span", { text: "Per person, round trip" }),
       el("span", { class: "map-legend" }, el("span", {}, dot("--good"), "Deal"), el("span", {}, dot("--warning"), "Close"),
-        el("span", {}, dot("--map-pin"), "Over ceiling"), el("span", { style: "color:var(--drop-ink)", text: "↓ price drop" }),
+        el("span", {}, dot("--map-pin"), "Not a deal"), el("span", { style: "color:var(--drop-ink)", text: "↓ price drop" }),
         el("span", {}, el("i", { style: "background:var(--series);box-shadow:0 0 0 3px var(--series-wash)" }), "Home"))));
     const wrap = el("div", { class: "map-scroll" });
     box.append(wrap);
@@ -1522,6 +1529,7 @@ function render({ status, rows: allRows }) {
   // One-month searches (source "month-N") are kept for seasonal baselines, not shown as the latest fare.
   const rows = allRows.filter(r => r.scan !== "hub" && !String(r.source || "").startsWith("month-"));
   USUAL = computeUsual(rows);
+  ALERT_DROP = status?.alert_min_drop_pct ?? DROP_PCT;
   FASTEST_OUT = {};
   for (const r of rows) {
     const m = Number(r.flight_duration_min);
