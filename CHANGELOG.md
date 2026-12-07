@@ -84,6 +84,10 @@ item to that day's entry once it's done.
   usual price for both. The column header "vs. usual then" is now "vs. usual at the time".
 
 ### Fixed
+- **Deals always labeled on the map:** a deal or close fare now always gets a price label. If every
+  spot next to its pin is taken, the label tries the corners, then covers other pins (never another
+  label). Evidence: the $207 Akron deal on Dec 7 had a pin but no label, because the pins around
+  Cleveland and Detroit took all four spots.
 - **Missing map pins:** fares found only by the Deals search had no pin, because Deals results don't
   include coordinates. The map now places them by airport code from `airports.json`. Evidence: the
   $288 Saint Thomas (STT) alert on Dec 7 wasn't on the map, and neither were 13 other Deals-only
