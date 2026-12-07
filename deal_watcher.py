@@ -70,6 +70,13 @@ NEAR_INTL_MAX = 340           # Canada and the rest of Mexico (not watched with 
 EUROPE_SA_MAX = 580           # Europe & South America
 LONG_HAUL_PACIFIC_MAX = 750   # Asia, Australia, New Zealand, Middle East, Africa
 RE_ALERT_DROP = 25            # Re-alert only if an already-seen fare drops $25+
+# A fare under its ceiling alerts only if it's also this far under the destination's usual price
+# (from our own price history), so places that are always about that cheap (Las Vegas ~$107,
+# Philadelphia $249) don't alert at their everyday price. 0 turns this off. Destinations with
+# less than USUAL_MIN_DAYS days of history use the ceiling alone. Same rule as the dashboard.
+ALERT_MIN_DROP_PCT = 10
+USUAL_DAYS = 30               # "Usual" = median of the cheapest fare per day over the 30 days before today
+USUAL_MIN_DAYS = 7            # ...with at least this many days of data
 RE_ALERT_AFTER_DAYS = 14      # ...or, after this many days, if it's back at (or under) the last alert's price
 LOW_QUOTA_WARN = 20           # Push a warning (once a month) when SerpAPI credits left drop below this
 CARRY_ON_RETRY_DAYS = 7       # If the everywhere search can't price a carry-on, use fee estimates this many days
@@ -1358,6 +1365,45 @@ def fastest_flight_out(city: str, country: str) -> int | None:
     return FASTEST_OUT.get((city, country))
 
 
+OWN_USUAL: dict[tuple[str, str], int | None] = {}
+
+
+def own_usual(city: str, country: str) -> int | None:
+    """This destination's usual price from our own history: the median of its cheapest fare per
+    day over the USUAL_DAYS days before today (Utah time), with at least USUAL_MIN_DAYS days of
+    data. One-month searches and old hub rows don't count, as on the dashboard. Read once per run.
+    None if there isn't enough history."""
+    if not OWN_USUAL:
+        OWN_USUAL[("", "")] = None  # marks the history as read
+        today = datetime.now(UTAH_TIME).date()
+        daily: dict[tuple[str, str], dict] = {}
+        for path in glob.glob(os.path.join(HISTORY_DIR, "prices-*.csv")):
+            try:
+                with open(path, newline="", encoding="utf-8") as fh:
+                    for row in csv.DictReader(fh):
+                        if row.get("scan") != "direct" or (row.get("source") or "").startswith("month-"):
+                            continue
+                        try:
+                            day = datetime.fromisoformat(row["observed_at"]).astimezone(UTAH_TIME).date()
+                            total = int(float(row["total_price"]))
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                        if not 1 <= (today - day).days <= USUAL_DAYS:
+                            continue
+                        days = daily.setdefault((row.get("city") or "", row.get("country") or ""), {})
+                        if day not in days or total < days[day]:
+                            days[day] = total
+            except OSError:
+                continue
+        for key, days in daily.items():
+            if len(days) >= USUAL_MIN_DAYS:
+                v = sorted(days.values())
+                n = len(v)
+                median = v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
+                OWN_USUAL[key] = int(median + 0.5)
+    return OWN_USUAL.get((city, country))
+
+
 def slow_note(city: str, country: str, minutes) -> str:
     """ "about 8h slower than the fastest seen (2h 49m): likely a long layover", or ""."""
     if not isinstance(minutes, (int, float)) or minutes <= 0:
@@ -1449,6 +1495,13 @@ def process_destinations(
         exceptional = discount >= EXCEPTIONAL_DISCOUNT_PCT and total_price > ceiling
         if total_price > ceiling and not exceptional:
             continue
+        usual_here = own_usual(city, country)
+        if (not exceptional and ALERT_MIN_DROP_PCT and usual_here
+                and total_price > usual_here * (1 - ALERT_MIN_DROP_PCT / 100)):
+            print(f"  Not a drop: {city} ${total_price} is under the ${ceiling} ceiling but not "
+                  f"{ALERT_MIN_DROP_PCT}% under its usual ${usual_here}.")
+            STATUS.setdefault("not_a_drop", []).append({"city": city, "price": total_price, "usual": usual_here})
+            continue
 
         # One alert per destination: a fare re-alerts only when it drops $25 below the last
         # one, whatever its dates. Keys with dates (before Nov 30, 2026) still count.
@@ -1503,6 +1556,8 @@ def process_destinations(
         usual_line = f"Google's usual price: ${usual} ({discount}% below)\n" if usual and discount else ""
         if exceptional:
             usual_line += f"Over your ${ceiling} ceiling, but an exceptional bargain\n"
+        if usual_here and not exceptional:
+            usual_line += f"Usual here: ${usual_here} ({round((1 - total_price / usual_here) * 100)}% below)\n"
         if bag_fee:
             bag_label = f" w/ carry-on (${base_price} + ${bag_fee} est. bag fee)"
         else:
@@ -1978,6 +2033,8 @@ def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
         "schedule": search_schedule(),
         "recent_alerts": recent_alerts(conn),
         "exceptional_discount_pct": EXCEPTIONAL_DISCOUNT_PCT,
+        "alert_min_drop_pct": ALERT_MIN_DROP_PCT,
+        "not_a_drop": STATUS.get("not_a_drop", []),  # under the ceiling this run, but at the usual price
         "deal_checks": recent_deal_checks(conn),
         "family_size": FAMILY_SIZE,
         "ceilings": region_ceilings(),
@@ -1997,6 +2054,7 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
     global ALLOW_LOOKUPS, STATUS
     STATUS = {"searches": {}, "feeds": {}}
     FASTEST_OUT.clear()
+    OWN_USUAL.clear()
     if fixture is not None:
         ALLOW_LOOKUPS = False  # offline run: no live deal checks
     conn = init_db(dry_run=DRY_RUN)
