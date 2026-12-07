@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-07T02:17:15+00:00",
- "credits_left": 126,
+ "last_run": "2026-12-07T16:17:54+00:00",
+ "credits_left": 119,
  "plan": {
   "searches_per_month": 250,
   "renews": "2026-12-27"
@@ -32,7 +32,11 @@
    "from": "2026-12-27"
   },
   "Deals": {
-   "status": "off-day"
+   "status": "ok",
+   "results": 30,
+   "kept": 15,
+   "new": 12,
+   "with_usual": 15
   }
  },
  "feeds": {
@@ -42,7 +46,7 @@
  },
  "errors": [],
  "carry_on_estimated_until": null,
- "deal_checks_used": 22,
+ "deal_checks_used": 26,
  "deal_check_budget": 30,
  "deal_check_max_layover_min": 240,
  "pvu_airlines": {
@@ -116,6 +120,20 @@
   }
  },
  "recent_alerts": [
+  {
+   "sent_at": "2026-12-07T16:17:53.282764+00:00",
+   "title": "$207 RT/person: SLC -> Akron (CAK)",
+   "city": "Akron",
+   "price": 207,
+   "url": "https://www.google.com/travel/flights?tfs=CCoQAhojEgoyMDI2LTEyLTMxagcIARIDU0xDcgwIAhIIL20vMHoyMGQaIxIKMjAyNy0wMS0wNmoMCAISCC9tLzB6MjBkcgcIARIDU0xDQAFIAVIDVVNEenxDalJJYjI4MFpYSlBTMk50UkdOQlV6VklkMmRDUnkwdExTMHRMUzB0TFhCcVluTnFOMEZCUVVGQlIzTlhNMEpWVEZWS01EQkJFaEpFWldGc1EyOXVjM1J5WVdsdWRITXdMVFlhQ3dpZ29RRVFBaG9EVlZORU9EaHdvS0VC&curr=USD&hl=en-US&gl=US&gsas=1"
+  },
+  {
+   "sent_at": "2026-12-07T16:17:42.342000+00:00",
+   "title": "$288 RT/person: SLC -> Saint Thomas (STT)",
+   "city": "Saint Thomas",
+   "price": 288,
+   "url": "https://www.google.com/travel/flights?tfs=CCoQAhokEgoyMDI3LTAxLTExagcIARIDU0xDcg0IAhIJL20vMDI4eTgyGiQSCjIwMjctMDEtMjBqDQgCEgkvbS8wMjh5ODJyBwgBEgNTTENAAUgBUgNVU0R6fENqUkliMjgwWlhKUFMyTnRSR05CVXpWSWQyZENSeTB0TFMwdExTMHRMWEJxWW5OcU4wRkJRVUZCUjNOWE0wSlZURlZLTURCQkVoSkVaV0ZzUTI5dWMzUnlZV2x1ZEhNd0xUa2FDd2orNEFFUUFob0RWVk5FT0Rody91QUI&curr=USD&hl=en-US&gl=US&gsas=1"
+  },
   {
    "sent_at": "2026-12-03T02:17:29.833322+00:00",
    "title": "$351: Kauai",
@@ -196,6 +214,76 @@
  ],
  "exceptional_discount_pct": 65,
  "deal_checks": {
+  "SLC/PVU|Akron|2026-12-31|2027-01-06": {
+   "status": "ok",
+   "checked_at": "2026-12-07T16:17:42+00:00",
+   "out": {
+    "from": "SLC",
+    "to": "CAK",
+    "depart": "2026-12-31 23:59",
+    "arrive": "2027-01-01 11:17",
+    "airline": "American",
+    "layovers": [
+     [
+      "CLT",
+      217
+     ]
+    ],
+    "total_min": 558
+   },
+   "price": 207,
+   "back": {
+    "from": "CAK",
+    "to": "SLC",
+    "depart": "2027-01-06 06:28",
+    "arrive": "2027-01-06 11:38",
+    "airline": "American",
+    "layovers": [
+     [
+      "ORD",
+      80
+     ]
+    ],
+    "total_min": 430
+   },
+   "fares": [],
+   "bags_note": "carry-on included on every fare"
+  },
+  "SLC/PVU|Saint Thomas|2027-01-11|2027-01-20": {
+   "status": "ok",
+   "checked_at": "2026-12-07T16:17:26+00:00",
+   "out": {
+    "from": "SLC",
+    "to": "STT",
+    "depart": "2027-01-11 00:50",
+    "arrive": "2027-01-11 12:17",
+    "airline": "American",
+    "layovers": [
+     [
+      "MIA",
+      66
+     ]
+    ],
+    "total_min": 507
+   },
+   "price": 288,
+   "back": {
+    "from": "STT",
+    "to": "SLC",
+    "depart": "2027-01-20 13:57",
+    "arrive": "2027-01-20 21:58",
+    "airline": "American",
+    "layovers": [
+     [
+      "PHL",
+      84
+     ]
+    ],
+    "total_min": 661
+   },
+   "fares": [],
+   "bags_note": "carry-on included on every fare"
+  },
   "SLC/PVU|Kauai|2027-01-25|2027-02-03": {
    "status": "ok",
    "checked_at": "2026-12-03T02:17:22+00:00",
@@ -632,7 +720,19 @@
   "direct|Oakland|United States": "West",
   "direct|Santa Ana|United States": "West",
   "direct|Cincinnati|United States": "Eastern US",
-  "direct|Fresno|United States": "West"
+  "direct|Fresno|United States": "West",
+  "direct|Chihuahua|Mexico": "Not watched",
+  "direct|Moab|United States": "Not watched",
+  "direct|Santiago de Querétaro|Mexico": "Not watched",
+  "direct|Akron|United States": "Eastern US",
+  "direct|Stillwater|United States": "Central US",
+  "direct|Yuma|United States": "West",
+  "direct|Saint Thomas|U.S. Virgin Islands": "Alaska & territories",
+  "direct|Baton Rouge|United States": "Central US",
+  "direct|Gulfport|United States": "Florida & Gulf",
+  "direct|Dothan|United States": "Central US",
+  "direct|Florence|Italy": "Not watched",
+  "direct|Grand Rapids|United States": "Eastern US"
  },
  "places": {
   "Las Vegas|United States": [
