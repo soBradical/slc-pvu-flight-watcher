@@ -42,8 +42,16 @@ item to that day's entry once it's done.
 ## 2026-12-07
 
 ### Added
-- **Airport locations file:** `dashboard/airports.json` has the coordinates of 1,128 airports with
-  scheduled flights in North America, the Caribbean and Hawaii (from OurAirports, public domain).
+- **Airport locations file:** `dashboard/airports.json` has the coordinates and US state of 1,128
+  airports with scheduled flights in North America, the Caribbean and Hawaii, plus the state of each
+  US city name that's in only one state (from OurAirports, public domain).
+
+### Changed
+- **State after the city:** the fare table and Recent alerts show US cities with their state
+  ("Akron, OH"), so a city like Jackson or Portland is clear without opening the row. Two cities in
+  one row share it when they're in the same state ("Miami / Fort Lauderdale, FL"). A name that's in
+  more than one state gets the airport's state. The map labels stay as they were. Long names now
+  wrap next to the star instead of below it.
 
 ### Fixed
 - **Missing map pins:** fares found only by the Deals search had no pin, because Deals results don't
