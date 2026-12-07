@@ -31,7 +31,14 @@ item to that day's entry once it's done.
 - [ ] **One-month baselines:** build per-city, per-month baselines from the `month-N` rows
   (since Dec 5).
 - [ ] **Deals trial:** if it still adds nothing the Explore searches missed, turn it off
-  (`DEALS_SCAN_DAYS = ""`) (since Dec 4).
+  (`DEALS_SCAN_DAYS = ""`) (since Dec 4). It found the $288 Saint Thomas and $207 Akron alerts
+  on Dec 7, which Explore didn't return. If it stays, consider Mon–Fri (`DEALS_SCAN_DAYS =
+  "Mon,Tue,Wed,Thu,Fri"`, about +9 credits a month) only if the "new" count per Deals run shows
+  that each run finds fares the last one didn't.
+- [ ] **Deal-check budget:** decide January's `DEAL_CHECK_BUDGET` (30) once Deals is decided.
+  From Dec 27 the scheduled searches use about 184 credits a month, which leaves about 36 spare
+  with Deals and about 49 without. Use a round number. December stayed at 30 (26 used by Dec 7);
+  raise it to 35 only if it runs out before Dec 27.
 - [ ] **United carry-on estimate:** review `UNITED_NA_CARRY_ON_RT` ($45). One fare to Ottawa
   showed +$120 (Nov 29).
 - [ ] **Region charts:** decide whether "Cheapest fare per day, by region" stays, is replaced
