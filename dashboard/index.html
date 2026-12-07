@@ -548,6 +548,7 @@ async function load() {
   try { status = await getJSON("../data/status.json"); }
   catch (e) { try { status = await getJSON("../status.json"); } catch (e2) { /* not created yet */ } }
   try { MAP_GEO = await getJSON("map-geo.json"); } catch (e) { MAP_GEO = null; }
+  try { AIRPORTS = await getJSON("airports.json"); } catch (e) { AIRPORTS = {}; }
   const files = (status?.history_files?.length ? [...status.history_files].sort() : guessHistoryFiles()).slice(-HISTORY_MONTHS);
   // A status.json from before the move into data/ still lists "history/..." paths.
   const texts = await Promise.all(files.map(f => getText("../" + f)
@@ -1035,6 +1036,9 @@ function renderTable(boxId, list, family, status, limit, sort) {
 // pre-projected (conic equal-area) for a 1080 x 640 map with Alaska and Hawaii boxes, in
 // map-geo.json next to this page. It rarely changes, so it lives in its own file.
 let MAP_GEO = null;
+// Airport coordinates by code (airports.json, from OurAirports, North America and Hawaii), for fares
+// from searches that don't give a city's coordinates, like Deals.
+let AIRPORTS = {};
 const HOME = { lat: 40.5, lon: -111.9 };  // between SLC and PVU
 function mapPoint(lat, lon, force) {
   const k = force || (lon < -150 && lat < 30 ? "hi" : lat > 51 && lon < -129 ? "ak" : "main");
@@ -1069,7 +1073,7 @@ function renderMap(list, family, status, showInTable) {
     details.dataset.ready = "1";
   }
   const places = status?.places || {};
-  const pins = list.map(r => ({ r, at: places[`${r.city}|${r.country}`] })).filter(p => p.at);
+  const pins = list.map(r => ({ r, at: places[`${r.city}|${r.country}`] || AIRPORTS[r.airport] })).filter(p => p.at);
   const missing = list.length - pins.length;
   const kind = r => (r.total <= r.ceil ? "deal" : r.total - r.ceil <= r.ceil * CLOSE_PCT ? "close" : "over");
   const rank = p => (FAVORITES.has(p.r.key) ? 0 : 100) + { deal: 0, close: 10, over: 20 }[kind(p.r)] + p.r.total / p.r.ceil;
@@ -1300,7 +1304,7 @@ function renderMap(list, family, status, showInTable) {
     wrap.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
     setView(MAP_VIEW.x, MAP_VIEW.y, MAP_VIEW.w);
     if (missing > 0) box.append(el("div", { class: "map-note small",
-      text: `${missing} destination${missing === 1 ? " isn't" : "s aren't"} on the map yet: ${missing === 1 ? "it's" : "they're"} added the next time a search returns ${missing === 1 ? "it" : "them"}.` }));
+      text: `${missing} destination${missing === 1 ? " isn't" : "s aren't"} on the map: ${missing === 1 ? "its" : "their"} location isn't known yet.` }));
     box.append(el("div", { class: "map-note small", text: window.matchMedia("(pointer: coarse)").matches
       ? "Pinch or use + and − to zoom; drag to move around once zoomed in."
       : "Zoom with + and −, double-click, or Ctrl/⌘ + scroll; drag to move around once zoomed in." }));
