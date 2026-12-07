@@ -1212,9 +1212,11 @@ function renderMap(list, family, status, showInTable) {
         const tx = svgEl("text", { x, y, class: "inset-label", style: `font-size:${10 * ls}px` }); tx.textContent = t; overlay.append(tx);
       }
       const placed = [[ax, ay], [hx, hy]].map(([x, y]) => ({ x, y, w: 50 * ls, h: 20 * ls }));
-      const hit = q => placed.some(o => q.x < o.x + o.w && q.x + q.w > o.x && q.y < o.y + o.h && q.y + q.h > o.y);
+      const over = (q, o) => q.x < o.x + o.w && q.x + q.w > o.x && q.y < o.y + o.h && q.y + q.h > o.y;
+      const dots = [];
+      const hit = (q, dotsToo = true) => placed.some(o => over(q, o)) || (dotsToo && dots.some(o => over(q, o)));
       const inView = q => q.x > v.x + 2 * ls && q.y > v.y + 2 * ls && q.x + q.w < v.x + v.w - 2 * ls && q.y + q.h < v.y + vh - 2 * ls;
-      for (const p of pts) placed.push({ x: p.x - 4 * ls, y: p.y - 4 * ls, w: 8 * ls, h: 8 * ls });
+      for (const p of pts) dots.push({ x: p.x - 4 * ls, y: p.y - 4 * ls, w: 8 * ls, h: 8 * ls });
       placed.push({ x: hx0 - 30 * ls, y: hy0 - 10 * ls, w: 60 * ls, h: 34 * ls });
       placed.push({ x: v.x + v.w - 40 * ls, y: v.y, w: 40 * ls, h: 110 * ls });  // the zoom buttons
       const labels = new Map();
@@ -1223,10 +1225,16 @@ function renderMap(list, family, status, showInTable) {
         const b = priceBadge(p.r), mark = b ? (b.textContent.startsWith("★") ? " ★" : " ↓") : "";
         const price = priceText(p.r);
         const w = Math.max(p.r.city.length * fs1 * 0.58, (price.length + mark.length) * fs2 * 0.62) + pad * 2, h = lh * 2 + 6 * ls;
-        for (const [x, y] of [[p.x - w / 2, p.y - h - gap], [p.x + gap, p.y - h / 2], [p.x - w - gap, p.y - h / 2], [p.x - w / 2, p.y + gap]]) {
-          const q = { x, y, w, h };
-          if (inView(q) && !hit(q)) { placed.push(q); labels.set(p, { ...q, price, mark }); break; }
-        }
+        const spots = [[p.x - w / 2, p.y - h - gap], [p.x + gap, p.y - h / 2], [p.x - w - gap, p.y - h / 2], [p.x - w / 2, p.y + gap]]
+          .map(([x, y]) => ({ x, y, w, h })).filter(inView);
+        // Deals and close fares always get a label: if every spot next to the pin is taken, try the
+        // corners, then let the label cover other pins (never another label).
+        const must = kind(p.r) !== "over";
+        const corners = must ? [[p.x + gap, p.y - h - gap], [p.x - w - gap, p.y - h - gap], [p.x + gap, p.y + gap], [p.x - w - gap, p.y + gap]]
+          .map(([x, y]) => ({ x, y, w, h })).filter(inView) : [];
+        const q = spots.find(q => !hit(q)) || corners.find(q => !hit(q))
+          || (must && ([...spots, ...corners].find(q => !hit(q, false)) || spots[0] || corners[0]));
+        if (q) { placed.push(q); labels.set(p, { ...q, price, mark }); }
       }
       for (const p of pts) {
         const c = svgEl("circle", { class: `pin ${kind(p.r)}`, cx: p.x, cy: p.y, r: (labels.has(p) ? 4.5 : 3.5) * pr, tabindex: "0", "stroke-width": 1.5 * ls });
