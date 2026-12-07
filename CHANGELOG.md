@@ -27,7 +27,9 @@ item to that day's entry once it's done.
   (`AREA_SCANS_FROM`, `MONTH_SCAN_DAILY_FROM`), then remove the pre-Dec 27 notes from the
   README.
 - [ ] **Price ceilings:** recheck all of them against `data/history/prices-*.csv` and
-  shoulder-season Price research (set Nov 29).
+  shoulder-season Price research (set Nov 29). Also check `ALERT_MIN_DROP_PCT` (10%, since Dec 7):
+  which fares it held back (`not_a_drop` in each run's `status.json`, in the watcher's commits) and
+  whether any were real deals.
 - [ ] **One-month baselines:** build per-city, per-month baselines from the `month-N` rows
   (since Dec 5).
 - [ ] **Deals trial:** if it still adds nothing the Explore searches missed, turn it off
@@ -49,6 +51,18 @@ item to that day's entry once it's done.
 ## 2026-12-07
 
 ### Added
+- **Alerts need a real drop:** `ALERT_MIN_DROP_PCT` (10), `USUAL_DAYS` (30) and `USUAL_MIN_DAYS` (7).
+  A fare under its ceiling now alerts only if it's also 10% or more under the destination's usual
+  price (the median of its cheapest fare per day over the 30 days before, from the price history).
+  Destinations with under 7 days of history use the ceiling alone. The alert adds a "Usual here"
+  line. Why: one ceiling per region can't fit both Las Vegas (usually $107) and Los Angeles
+  (usually $190). 7 of the 13 alerts since Nov 28 were everyday prices (Las Vegas, Phoenix,
+  Philadelphia, Pittsburgh twice, Atlanta, Detroit), each with a deal check, and they would have
+  re-alerted on Dec 14 under `RE_ALERT_AFTER_DAYS`. With Dec 7's data, Las Vegas alerts at $96 or
+  less, Phoenix $105, Philadelphia and Pittsburgh $224, Atlanta and Detroit $231, Dallas $186.
+  Kauai's $351 (usual $453) and fares with no history yet, like Saint Thomas and Akron, still alert.
+  The ceilings themselves are unchanged. Each run lists the fares it held back in `status.json`
+  (`not_a_drop`), so the Jan 1 recheck can see whether 10% is too strict.
 - **Airport locations file:** `dashboard/airports.json` has the coordinates and US state of 1,128
   airports with scheduled flights in North America, the Caribbean and Hawaii, plus the state of each
   US city name that's in only one state (from OurAirports, public domain).
@@ -59,6 +73,11 @@ item to that day's entry once it's done.
   one row share it when they're in the same state ("Miami / Fort Lauderdale, FL"). A name that's in
   more than one state gets the airport's state. The map labels stay as they were. Long names now
   wrap next to the star instead of below it.
+- **Dashboard deals match the alerts:** a fare under its ceiling but not 10% under its usual price
+  shows "Usual price" in gray instead of a green Deal, sorts after the Close fares, and
+  is a gray pin on the map (the legend's "Over ceiling" is now "Not a deal"). "vs. usual" now
+  compares the latest fare with the 30 days before it, as the alerts do, instead of the last 30
+  days including that day.
 - **Recent alerts vs. usual:** an alert from the Deals search with under 7 days of history before
   it now compares with Google's usual price ("Google usual $414"), as the fare table already does.
   Evidence: the Dec 7 Akron and Saint Thomas alerts showed "usual: too new", though Google gave a
