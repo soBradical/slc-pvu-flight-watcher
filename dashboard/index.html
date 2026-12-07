@@ -1481,7 +1481,7 @@ function renderAlerts(status, direct = [], rows = [], showAll = false) {
   const table = el("table", { class: "alerts" });
   // Same columns, in the same order, as the fare table above.
   table.append(el("thead", {}, el("tr", {}, el("th", { text: "Destination" }), el("th", { class: "r", text: "Alerted at" }),
-    el("th", { class: "r", text: "vs. usual then" }), el("th", { text: "Status" }), el("th", { text: "Trip" }))));
+    el("th", { class: "r", text: "vs. usual at the time" }), el("th", { text: "Status" }), el("th", { text: "Trip" }))));
   const body = el("tbody");
   for (const a of showAll ? list : list.slice(0, ALERT_ROWS)) {
     const city = a.city || a.title.replace(/^.*->\s*/, "").replace(/\s*\([A-Z]{3}\).*$/, "");
@@ -1493,13 +1493,16 @@ function renderAlerts(status, direct = [], rows = [], showAll = false) {
     } else who = el("span", { text: withState(city, seen) });
     const sent = new Date(a.sent_at).toLocaleDateString("en-US", { timeZone: UTAH, weekday: "short", month: "short", day: "numeric" });
     const under = seen ? seen.ceil - a.price : null;
-    const pct = usual ? Math.round((a.price / usual - 1) * 100) : null;
+    // Without 7 days of our own history before the alert, a Deals fare uses Google's usual price, as in the fare table.
+    const google = !usual && Number(seen?.usual_price) > 0 ? Number(seen.usual_price) : null;
+    const base = usual || google, pct = base ? Math.round((a.price / base - 1) * 100) : null;
     body.append(el("tr", { class: under != null && under >= 0 ? "deal" : null },
       el("td", { "data-k": "dest" }, el("div", { class: "city" }, who), seen ? el("div", { class: "small", text: regionOf(seen, status) }) : null),
       el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city", text: money(a.price) })),
-      el("td", { class: "r num", "data-k": "vs", title: usual ? `Usual ${money(usual)}: median of ${days} days before the alert` : `Not enough history yet when it was sent (${days} of ${USUAL_MIN_DAYS} days)` },
+      el("td", { class: "r num", "data-k": "vs", title: usual ? `Usual ${money(usual)}: median of ${days} days before the alert`
+          : google ? `Google's usual price for this trip when the alert was sent: ${money(google)}` : `Not enough history yet when it was sent (${days} of ${USUAL_MIN_DAYS} days)` },
         pct == null ? el("div", { class: "small", text: "usual: too new" }) : el("div", { class: "vs", text: signedPct(pct) }),
-        usual ? el("div", { class: "small", text: `usual ${money(usual)}` }) : null),
+        base ? el("div", { class: "small", text: `${google ? "Google usual" : "usual"} ${money(base)}` }) : null),
       el("td", { "data-k": "status" }, under == null ? el("span", { class: "small", text: "—" })
         : under >= 0 ? badge("good", under === 0 ? "Deal · at the ceiling" : `Deal · ${money(under)} under`) : el("span", { class: "muted", text: `${money(-under)} over` }),
         seen ? el("div", { class: "small", text: `ceiling ${money(seen.ceil)}` }) : null),
