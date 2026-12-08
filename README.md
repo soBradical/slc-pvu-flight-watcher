@@ -55,7 +55,7 @@ Day settings take names like `"Tue"` or `"Mon,Wed,Fri"`, `"daily"`, or `""` to t
 
 A fare alerts when all of these are true:
 
-1. **The destination is watched.** That means anywhere in the US and its territories, except Utah (`UTAH_CITIES`, since you'd drive) and the small airports in `NOT_WATCHED_CITIES`. Abroad, only warm beaches are watched (`WARM_BEACHES_ONLY_ABROAD`): the Caribbean, Central America, the South Pacific and Mexico's beach towns. Other destinations are still logged and appear under "Not watched" on the dashboard.
+1. **The destination is watched.** That means anywhere in the US and its territories, except Utah (`UTAH_CITIES`, since you'd drive) and the small airports in `NOT_WATCHED_CITIES`. Abroad, only warm beaches are watched (`WARM_BEACHES_ONLY_ABROAD`): the Caribbean, Central America, the South Pacific and Mexico's beach towns, plus Canada (`ALSO_WATCHED_ABROAD`). Other destinations are still logged and appear under "Not watched" on the dashboard.
 2. **The flight out is 11 hours or less**, layovers included (`MAX_FLIGHT_HOURS`; 16 for Deals, `DEALS_MAX_FLIGHT_HOURS`). The searches apply this limit themselves, so they return the cheapest sensible fare rather than a slightly cheaper one with a 20-hour layover.
 3. **The fare is under its region's [ceiling](#price-ceilings).** One exception: a Deals fare 65% or more below Google's usual price (`EXCEPTIONAL_DISCOUNT_PCT`) alerts even when it's over its ceiling, tagged for example `[72% OFF]`.
 4. **It's a real drop.** Once a destination has 7 days of prices (`USUAL_MIN_DAYS`), the fare must also be 10% or more under its usual price (`ALERT_MIN_DROP_PCT`): the median of its cheapest fare per day over the 30 days before (`USUAL_DAYS`), from the watcher's own history. This keeps places that are always about that cheap, like Las Vegas at $107 or Philadelphia at $249, from alerting at their everyday price. New destinations use the ceiling alone, and `0` turns this off. The alert says how far under usual it is.
@@ -95,7 +95,7 @@ Ceilings are round-trip dollars per person, carry-on included. Edit them at the 
 | `HAWAII_MAX` | $400 | Hawaii |
 | `MEXICO_BEACH_MAX` | $400 | Mexico's beach towns |
 | `CARIBBEAN_MAX` | $500 | Caribbean islands and Central America |
-| `NEAR_INTL_MAX` | $340 | Canada and the rest of Mexico (not watched while `WARM_BEACHES_ONLY_ABROAD` is on) |
+| `NEAR_INTL_MAX` | $340 | Canada (watched through `ALSO_WATCHED_ABROAD`) and the rest of Mexico (not watched while `WARM_BEACHES_ONLY_ABROAD` is on) |
 | `EUROPE_SA_MAX` | $580 | Europe and South America |
 | `LONG_HAUL_PACIFIC_MAX` | $750 | Asia, Oceania, the Middle East, Africa |
 
