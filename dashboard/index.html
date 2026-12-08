@@ -599,6 +599,7 @@ function nextRun() { return upcomingRuns(3)[0]?.t || null; }
 function runsOn(cfg, run) {
   if (!cfg) return false;
   if (cfg.from && run.day < cfg.from) return false;
+  if (cfg.twice_until) return run.day < cfg.twice_until;  // every day, both runs
   const days = cfg.daily_from && run.day >= cfg.daily_from ? WEEKDAYS : cfg.days || [];
   if (!days.includes(weekday(run.day))) return false;
   if (cfg.evenings) return Number(run.hm.slice(0, 2)) >= 15;
@@ -615,6 +616,7 @@ function whenText(t) {
 }
 function runsText(cfg) {
   const d = cfg.days || [];
+  if (cfg.twice_until) return `Twice a day until ${fmtDay(cfg.twice_until)}`;
   const list = d.length === 7 ? (cfg.evenings ? "Every evening" : "Every run")
     : d.length === 1 ? { Mon: "Mondays", Tue: "Tuesdays", Wed: "Wednesdays", Thu: "Thursdays", Fri: "Fridays", Sat: "Saturdays", Sun: "Sundays" }[d[0]] : d.join(", ") + (cfg.evenings ? " evenings" : "");
   const extra = [cfg.daily_from && d.length < 7 ? `daily from ${fmtDay(cfg.daily_from)}` : null,
@@ -695,7 +697,7 @@ function renderHealth(status) {
     meter,
     el("div", { class: "detail" }, badge(credKind, status.out_of_credits ? "Searches paused" :
       { good: "Plenty", warning: "Getting low", critical: "Low", neutral: "Not checked" }[credKind]),
-      `${renews ? ` · resets\u00a0${fmtDay(renews).replace(/ /g, "\u00a0")}` : ""}${credKind === "good" || left == null ? "" : ` · about ${Math.round(Math.max(left, 0) / 4.5)} days at 4–5 a day`}`),
+      `${renews ? ` · resets\u00a0${fmtDay(renews).replace(/ /g, "\u00a0")}` : ""}${credKind === "good" || left == null ? "" : ` · about ${Math.round(Math.max(left, 0) / (status.scan_credits_per_day || 4.5))} days at ${status.scan_credits_per_day ? "about " + status.scan_credits_per_day : "4–5"} a day`}`),
     el("div", { class: "detail", text: `Deal checks: ${status.deal_checks_used ?? 0} of ${status.deal_check_budget ?? 30} used` })));
 
   // Searches: a summary, with the full schedule below it
