@@ -710,6 +710,7 @@ def monthly_scan_credits() -> int:
     """Rough credits a month for the scheduled searches (not counting deal checks)."""
     if twice_daily_on():  # every search on both daily runs
         per_run = 2 * len(TRIP_DURATIONS) + (1 if DEALS_SCAN_DAYS else 0) + (1 if MONTH_SCAN_DAYS else 0)
+        per_run += 1 if PVU_SEARCH else 0
         per_run += sum(1 for a in AREA_SCANS.values() if a["days"])
         return per_run * 2 * 30
     per_week = 7 * 2 * 2 * len(TRIP_DURATIONS)  # 2 runs a day: everywhere + Hawaii
@@ -1826,6 +1827,120 @@ def run_search_test():
             record_error(f"{entry['test']} failed: {entry['error']}")
 
 
+PVU_SEARCH = True             # While twice-daily mode is on, also search from PVU alone (1 credit a run)
+PVU_SEARCH_PATH = os.path.join(HISTORY_DIR, "pvu-search.csv")
+PVU_SEARCH_COLUMNS = ["observed_at", "city", "country", "airport", "start_date", "end_date", "airline",
+                      "stops", "flight_duration_min", "pvu_price", "combined_price", "combined_airline"]
+
+
+def run_pvu_search(conn: sqlite3.Connection, dur: int, combined: list[dict]):
+    """Data only, no alerts: what Explore shows leaving from Provo alone, next to the SLC/PVU
+    search's price for the same city. The combined search already returns the cheaper airport, so
+    this shows what Provo costs when Salt Lake is cheaper. Saved to data/history/pvu-search.csv."""
+    if not (PVU_SEARCH and twice_daily_on()):
+        return
+    batch = safe_fetch("PVU", dur, departure_id="PVU", bags=SEARCH_BAGS, conn=conn)
+    by_city = {d.get("name"): d for d in combined if isinstance(d.get("flight_price"), (int, float))}
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    rows, as_cheap, close = [], 0, 0
+    for d in batch:
+        price = d.get("flight_price")
+        if not isinstance(price, (int, float)):
+            continue
+        other = by_city.get(d.get("name"))
+        rows.append({
+            "observed_at": now, "city": d.get("name"), "country": d.get("country") or "",
+            "airport": (d.get("destination_airport") or {}).get("code", ""),
+            "start_date": d.get("start_date") or "", "end_date": d.get("end_date") or "",
+            "airline": d.get("airline") or "", "stops": d.get("number_of_stops", ""),
+            "flight_duration_min": d.get("flight_duration") or "", "pvu_price": price,
+            "combined_price": other["flight_price"] if other else "",
+            "combined_airline": (other.get("airline") or "") if other else "",
+        })
+        if other:
+            as_cheap += price <= other["flight_price"]
+            close += price <= other["flight_price"] + 30
+    print(f"PVU only: {len(rows)} priced destinations; {as_cheap} as cheap as the SLC/PVU search, "
+          f"{close} within $30 of it.")
+    if rows and not DRY_RUN:
+        os.makedirs(HISTORY_DIR, exist_ok=True)
+        new_file = not os.path.exists(PVU_SEARCH_PATH)
+        with open(PVU_SEARCH_PATH, "a", newline="", encoding="utf-8") as fh:
+            writer = csv.DictWriter(fh, fieldnames=PVU_SEARCH_COLUMNS)
+            if new_file:
+                writer.writeheader()
+            writer.writerows(rows)
+
+
+# Manual calendar sweep: one Calendar lookup (1 credit) prices every departure date for about 6
+# months for one route, so this builds each destination's own price curve and usual price by month.
+CALENDAR_SWEEP = {
+    "HNL": "Honolulu", "OGG": "Maui", "LIH": "Kauai", "KOA": "Kailua-Kona",
+    "CUN": "Cancún", "SJD": "Los Cabos", "PVR": "Puerto Vallarta",
+    "SJU": "San Juan", "STT": "Saint Thomas", "STX": "Saint Croix", "MBJ": "Montego Bay",
+    "PUJ": "Punta Cana", "NAS": "Nassau", "AUA": "Aruba",
+    "MCO": "Orlando", "TPA": "Tampa", "MIA": "Miami", "RSW": "Fort Myers", "PNS": "Pensacola",
+    "SAN": "San Diego", "LAX": "Los Angeles", "SEA": "Seattle", "ANC": "Anchorage",
+    "YUL": "Montreal", "YVR": "Vancouver", "LAS": "Las Vegas", "PHX": "Phoenix",
+    "DFW": "Dallas", "ATL": "Atlanta", "ORD": "Chicago", "JFK": "New York", "BOS": "Boston",
+    "MSY": "New Orleans",
+}
+CALENDAR_SWEEP_TRIP_DAYS = 7
+CALENDAR_SWEEP_PATH = os.path.join(HISTORY_DIR, "calendar-sweep.csv")
+CALENDAR_SWEEP_COLUMNS = ["observed_at", "departure", "airport", "city", "outbound_date", "return_date",
+                          "price", "low_price"]
+
+
+def fetch_calendar_prices(airport: str, start: date, end: date, departure: str = "SLC") -> list[dict]:
+    """One Google Flights Calendar lookup (1 credit): a price per departure date. Raises on errors."""
+    query = urlencode({"engine": "google_flights_calendar", "departure_id": departure, "arrival_id": airport,
+                       "date_range_start": str(start), "date_range_end": str(end),
+                       "round_trip_days": CALENDAR_SWEEP_TRIP_DAYS, "stops": MAX_STOPS, "bags": SEARCH_BAGS,
+                       "currency": "USD", "gl": "us", "hl": "en", "api_key": SERPAPI_KEY})
+    with urlopen(Request(f"https://serpapi.com/search?{query}"), timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if "error" in data:
+        raise RuntimeError(data["error"])
+    return [p for p in data.get("prices") or [] if isinstance(p.get("price"), (int, float))]
+
+
+def run_calendar_sweep():
+    """Manual run, 1 SerpAPI credit per destination in CALENDAR_SWEEP: every departure date in the
+    next 6 months for 7-day trips from SLC, up to 1 stop, saved to data/history/calendar-sweep.csv.
+    No alerts."""
+    start = datetime.now(UTAH_TIME).date() + timedelta(days=7)
+    end = start + timedelta(days=180)
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    rows = []
+    for airport, city in CALENDAR_SWEEP.items():
+        try:
+            days = fetch_calendar_prices(airport, start, end)
+        except Exception as exc:
+            record_error(f"Calendar sweep for {airport} failed: {redact(str(exc))[:150]}")
+            continue
+        prices = sorted(p["price"] for p in days)
+        low = sum(1 for p in days if p.get("low_price"))
+        for p in days:
+            rows.append({"observed_at": now, "departure": "SLC", "airport": airport, "city": city,
+                         "outbound_date": p.get("outbound_date", ""), "return_date": p.get("return_date", ""),
+                         "price": p["price"], "low_price": 1 if p.get("low_price") else 0})
+        if prices:
+            cheapest = min(days, key=lambda p: p["price"])
+            print(f"{airport} {city}: {len(days)} days, cheapest ${cheapest['price']} ({cheapest.get('outbound_date')}), "
+                  f"median ${prices[len(prices) // 2]}, {low} low-price days")
+        else:
+            print(f"{airport} {city}: no prices")
+    if rows and not DRY_RUN:
+        os.makedirs(HISTORY_DIR, exist_ok=True)
+        new_file = not os.path.exists(CALENDAR_SWEEP_PATH)
+        with open(CALENDAR_SWEEP_PATH, "a", newline="", encoding="utf-8") as fh:
+            writer = csv.DictWriter(fh, fieldnames=CALENDAR_SWEEP_COLUMNS)
+            if new_file:
+                writer.writeheader()
+            writer.writerows(rows)
+        print(f"Saved {len(rows)} prices to {CALENDAR_SWEEP_PATH}.")
+
+
 def run_bags_test():
     """Spend 2 SerpAPI credits to see what the `bags` option does to Explore prices.
 
@@ -2156,9 +2271,11 @@ def search_schedule() -> dict:
     }
     for name, cfg in AREA_SCANS.items():
         sched[name] = {"days": cfg["days"], "from": AREA_SCANS_FROM, "once": True}
+    if PVU_SEARCH:
+        sched["PVU"] = {"days": "daily" if twice_daily_on() else ""}
     if twice_daily_on():  # every day, both runs, until TWICE_DAILY_UNTIL
-        for name in ("Month", "Deals", *AREA_SCANS):
-            if scan_days(sched[name]["days"]):
+        for name in ("Month", "Deals", "PVU", *AREA_SCANS):
+            if name in sched and scan_days(sched[name]["days"]):
                 sched[name] = {"days": "daily", "twice_until": TWICE_DAILY_UNTIL, **({"trial": True} if name == "Deals" else {})}
     return {k: {**v, "days": sorted(scan_days(v["days"]), key=WEEKDAYS.index)} for k, v in sched.items()
             if scan_days(v["days"])}
@@ -2243,6 +2360,7 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
             # Each call is independent: one failure doesn't stop the others.
             bags_included = bool(SEARCH_BAGS)
             general_batch, general_bags = fetch_general(conn, dur)
+            guarded("PVU search", run_pvu_search, conn, dur, general_batch)
             hawaii_batch = safe_fetch(
                 "SLC-Hawaii", dur, departure_id="SLC", arrival_area_id="/m/03gh4", bags=SEARCH_BAGS, conn=conn
             )
@@ -2396,6 +2514,11 @@ def main() -> int:
              "results go to data/history/search-tests.json)",
     )
     parser.add_argument(
+        "--calendar-sweep", action="store_true",
+        help="price every departure date for the next 6 months to each destination in CALENDAR_SWEEP "
+             "(1 SerpAPI credit per destination; results go to data/history/calendar-sweep.csv)",
+    )
+    parser.add_argument(
         "--bags-test", action="store_true",
         help="compare Explore prices with and without 1 carry-on bag (uses 2 SerpAPI credits)",
     )
@@ -2443,6 +2566,11 @@ def main() -> int:
         if not SERPAPI_KEY:
             sys.exit("SERPAPI_KEY is not set.")
         run_search_test()
+        return 1 if ERRORS else 0
+    if args.calendar_sweep:
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        run_calendar_sweep()
         return 1 if ERRORS else 0
     if args.bags_test:
         if not SERPAPI_KEY:
