@@ -202,7 +202,7 @@ Go to **Actions > Check SLC and PVU Flight Deals > Run workflow** and pick an op
 - **Map:** the same fares as pins on a map of the US, Mexico and the Caribbean, colored by status. Tap a pin for its price and dates. Outlines are from Natural Earth (public domain), and no map service is used.
 - **vs. usual:** each fare compared with its median over the 30 days before, from the watcher's own history (after 7 days of data), the same usual price the alerts use. The **Price drop** badge means 10% or more below usual. The **Lowest seen** badge means the cheapest in 90 days and at least 5% below usual (after 14 days of data).
 - **Recent alerts:** the latest pushes, newest first. The watcher keeps the last 200 (`ALERTS_KEEP`).
-- **Trends:** the cheapest fare per day for each region, and a chart for any destination.
+- **Trends:** a price-level chart for each region (the typical city as a percent of its own usual price, with the cheapest city's line and the zone 10% or more under usual), and a price chart in dollars for any destination. A city needs 7 days of data to have a usual.
 - **Watcher health:** the last and next run, credits left and when they reset, deal checks used, and each search's last result and next run.
 
 The dashboard loads the last 3 months of history (`HISTORY_MONTHS`) so it stays fast on a phone. Until the first run writes `data/status.json`, Watcher health says "No status yet". The fare tables and charts work from the price history right away.
