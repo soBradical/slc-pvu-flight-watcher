@@ -1,11 +1,12 @@
 {
  "schema": 1,
- "last_run": "2026-12-08T16:17:26+00:00",
- "credits_left": 115,
+ "last_run": "2026-12-08T18:17:45+00:00",
+ "credits_left": 996,
  "plan": {
-  "searches_per_month": 250,
-  "renews": "2026-12-27"
+  "searches_per_month": 1000,
+  "renews": "2027-01-08"
  },
+ "scan_credits_per_day": 14,
  "out_of_credits": false,
  "searches": {
   "general": {
@@ -13,11 +14,12 @@
    "results": 87
   },
   "SLC-Hawaii": {
-   "status": "ok",
-   "results": 11
+   "status": "empty",
+   "runs_in_a_row": 1
   },
   "Month": {
-   "status": "evenings"
+   "status": "empty",
+   "runs_in_a_row": 1
   },
   "Mexico": {
    "status": "starts",
@@ -32,17 +34,22 @@
    "from": "2026-12-27"
   },
   "Deals": {
-   "status": "off-day"
+   "status": "ok",
+   "results": 30,
+   "kept": 14,
+   "new": 11,
+   "with_usual": 14
   }
  },
  "feeds": {
   "The Flight Deal": {
-   "status": "ok"
+   "status": "failing",
+   "runs_in_a_row": 1
   }
  },
  "errors": [],
  "carry_on_estimated_until": null,
- "deal_checks_used": 26,
+ "deal_checks_used": 0,
  "deal_check_budget": 30,
  "deal_check_max_layover_min": 240,
  "pvu_airlines": {
@@ -75,44 +82,64 @@
   },
   "Month": {
    "days": [
+    "Mon",
     "Tue",
     "Wed",
-    "Thu"
+    "Thu",
+    "Fri",
+    "Sat",
+    "Sun"
    ],
-   "daily_from": "2026-12-27",
-   "evenings": true
+   "twice_until": "2027-01-08"
   },
   "Deals": {
    "days": [
     "Mon",
+    "Tue",
     "Wed",
-    "Fri"
+    "Thu",
+    "Fri",
+    "Sat",
+    "Sun"
    ],
-   "once": true,
+   "twice_until": "2027-01-08",
    "trial": true
   },
   "Mexico": {
    "days": [
     "Mon",
+    "Tue",
     "Wed",
-    "Fri"
+    "Thu",
+    "Fri",
+    "Sat",
+    "Sun"
    ],
-   "from": "2026-12-27",
-   "once": true
+   "twice_until": "2027-01-08"
   },
   "Caribbean": {
    "days": [
-    "Tue"
+    "Mon",
+    "Tue",
+    "Wed",
+    "Thu",
+    "Fri",
+    "Sat",
+    "Sun"
    ],
-   "from": "2026-12-27",
-   "once": true
+   "twice_until": "2027-01-08"
   },
   "Alaska": {
    "days": [
-    "Thu"
+    "Mon",
+    "Tue",
+    "Wed",
+    "Thu",
+    "Fri",
+    "Sat",
+    "Sun"
    ],
-   "from": "2026-12-27",
-   "once": true
+   "twice_until": "2027-01-08"
   }
  },
  "recent_alerts": [
@@ -751,9 +778,43 @@
   "direct|Gulfport|United States": "Florida & Gulf",
   "direct|Dothan|United States": "Central US",
   "direct|Florence|Italy": "Not watched",
-  "direct|Grand Rapids|United States": "Eastern US"
+  "direct|Grand Rapids|United States": "Eastern US",
+  "direct|Lawton|United States": "Central US",
+  "direct|Caracas|Venezuela": "Not watched"
  },
  "places": {
+  "Honolulu|United States": [
+   21.31,
+   -157.858
+  ],
+  "Kauai|United States": [
+   22.096,
+   -159.526
+  ],
+  "Kailua-Kona|United States": [
+   19.642,
+   -155.996
+  ],
+  "Hilo|United States": [
+   19.722,
+   -155.085
+  ],
+  "Lanai|United States": [
+   20.817,
+   -156.927
+  ],
+  "Kahului|United States": [
+   20.889,
+   -156.473
+  ],
+  "Kapalua|United States": [
+   20.999,
+   -156.664
+  ],
+  "Ho'olehua|United States": [
+   21.168,
+   -157.069
+  ],
   "Las Vegas|United States": [
    36.172,
    -115.139
@@ -985,38 +1046,6 @@
   "Bismarck|United States": [
    46.804,
    -100.788
-  ],
-  "Honolulu|United States": [
-   21.31,
-   -157.858
-  ],
-  "Kauai|United States": [
-   22.096,
-   -159.526
-  ],
-  "Kailua-Kona|United States": [
-   19.642,
-   -155.996
-  ],
-  "Hilo|United States": [
-   19.722,
-   -155.085
-  ],
-  "Lanai|United States": [
-   20.817,
-   -156.927
-  ],
-  "Kahului|United States": [
-   20.889,
-   -156.473
-  ],
-  "Kapalua|United States": [
-   20.999,
-   -156.664
-  ],
-  "Ho'olehua|United States": [
-   21.168,
-   -157.069
   ]
  }
 }
