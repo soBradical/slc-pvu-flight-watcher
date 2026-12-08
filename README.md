@@ -41,7 +41,7 @@ Every search is for one-week trips (6 to 8 days) with up to one stop, priced wit
 
 The region and Deals searches run on the first run of their day.
 
-> **Until Dec 27, 2026** (`AREA_SCANS_FROM`, when SerpAPI credits renew), the Mexico, Caribbean and Alaska searches are off, and the one-month search runs only on Tuesday, Wednesday and Thursday evenings. Delete this note after that date.
+> **Until Jan 8, 2027** (`TWICE_DAILY_FROM` to `TWICE_DAILY_UNTIL`, the paid plan's renewal date), the Mexico, Caribbean, Alaska, one-month and Deals searches all run every day on both runs, morning and evening. The days in the table above apply again on Jan 8. Delete this note after that date.
 
 Why the extra searches exist:
 
@@ -49,7 +49,7 @@ Why the extra searches exist:
 - **Regions:** The everywhere search rarely or never returns these places. A region search adds only destinations the everywhere search didn't return. It allows a longer flight out where needed: 11 hours for Mexico and Alaska, 14 for the Caribbean.
 - **Deals:** The watcher searches without Deals' own trip-length and stops filters, because with them Deals returned only US cities. It then keeps trips of 5 to 10 nights (`DEALS_MIN_NIGHTS`, `DEALS_MAX_NIGHTS`) with up to one stop, and only destinations the other searches didn't return. It searches from SLC only, because it returns nothing for SLC and PVU together.
 
-Day settings take names like `"Tue"` or `"Mon,Wed,Fri"`, `"daily"`, or `""` to turn a search off.
+Day settings take names like `"Tue"` or `"Mon,Wed,Fri"`, `"daily"`, or `""` to turn a search off. `TWICE_DAILY_FROM` and `TWICE_DAILY_UNTIL` override the day settings with "every day, both runs" for that period; `TWICE_DAILY_UNTIL = ""` turns it off.
 
 ### Which fares alert
 
@@ -159,7 +159,7 @@ When the token expires, cron-job.org emails you and the dashboard's "Last run" t
 | **Scheduled searches per month** | **about 184** |
 | Deal checks (2–3 per alert) | up to 30 a month |
 
-That totals about 214 of the 250 free searches a month. Until Dec 27, 2026, with region searches off and the one-month search on three evenings a week, scheduled searches use about 146 a month.
+That totals about 214 of the 250 free searches a month. Until Jan 8, 2027 (the paid plan's 1,000 searches), every search runs on both runs each day: 7 credits a run, about 420 a month, plus up to 30 for deal checks. Dec 8-27 was 146 a month before that on the free plan.
 
 Checking your credit balance is free. The watcher reads your plan's reset date from SerpAPI, so the deal-check budget and the low-credit warning reset when your credits do, or on the 1st of the month if SerpAPI gives no date.
 
