@@ -1,0 +1,213 @@
+[
+ {
+  "test": "Explore, max_price $300",
+  "tested_at": "2026-12-08T16:59:20+00:00",
+  "destinations": 87,
+  "priced": 17,
+  "not_in_history": 0,
+  "new": [],
+  "cheapest": [
+   {
+    "city": "Las Vegas",
+    "price": 102
+   },
+   {
+    "city": "Phoenix",
+    "price": 127
+   },
+   {
+    "city": "Denver",
+    "price": 157
+   },
+   {
+    "city": "Dallas",
+    "price": 184
+   },
+   {
+    "city": "San Francisco",
+    "price": 194
+   }
+  ]
+ },
+ {
+  "test": "Explore, beaches interest",
+  "tested_at": "2026-12-08T16:59:28+00:00",
+  "destinations": 71,
+  "priced": 46,
+  "not_in_history": 8,
+  "new": [
+   {
+    "city": "Sarasota",
+    "country": "United States",
+    "price": 412,
+    "dates": "2027-01-14 to 2027-01-20"
+   },
+   {
+    "city": "Myrtle Beach",
+    "country": "United States",
+    "price": 517,
+    "dates": "2027-04-08 to 2027-04-14"
+   },
+   {
+    "city": "Atlantic City",
+    "country": "United States",
+    "price": 553,
+    "dates": "2027-06-03 to 2027-06-09"
+   },
+   {
+    "city": "Havana",
+    "country": "Cuba",
+    "price": 570,
+    "dates": "2027-02-18 to 2027-02-24"
+   },
+   {
+    "city": "Naples",
+    "country": "United States",
+    "price": 615,
+    "dates": "2026-12-17 to 2026-12-23"
+   },
+   {
+    "city": "Daytona Beach",
+    "country": "United States",
+    "price": 647,
+    "dates": "2026-12-31 to 2027-01-06"
+   },
+   {
+    "city": "George Town",
+    "country": "Bahamas",
+    "price": 674,
+    "dates": "2027-01-30 to 2027-02-05"
+   },
+   {
+    "city": "Nassau",
+    "country": "Bahamas",
+    "price": 686,
+    "dates": "2027-02-27 to 2027-03-05"
+   }
+  ],
+  "cheapest": [
+   {
+    "city": "Las Vegas",
+    "price": 107
+   },
+   {
+    "city": "Phoenix",
+    "price": 130
+   },
+   {
+    "city": "San Francisco",
+    "price": 194
+   },
+   {
+    "city": "Dallas",
+    "price": 210
+   },
+   {
+    "city": "Los Angeles",
+    "price": 213
+   }
+  ]
+ },
+ {
+  "test": "Explore, United States only",
+  "tested_at": "2026-12-08T16:59:37+00:00",
+  "destinations": 72,
+  "priced": 45,
+  "not_in_history": 5,
+  "new": [
+   {
+    "city": "Kansas City",
+    "country": "United States",
+    "price": 300,
+    "dates": "2027-02-20 to 2027-02-27"
+   },
+   {
+    "city": "Myrtle Beach",
+    "country": "United States",
+    "price": 404,
+    "dates": "2027-01-25 to 2027-02-02"
+   },
+   {
+    "city": "Anchorage",
+    "country": "United States",
+    "price": 633,
+    "dates": "2027-01-07 to 2027-01-15"
+   },
+   {
+    "city": "Fairbanks",
+    "country": "United States",
+    "price": 634,
+    "dates": "2027-01-14 to 2027-01-20"
+   },
+   {
+    "city": "Juneau",
+    "country": "United States",
+    "price": 926,
+    "dates": "2027-01-07 to 2027-01-13"
+   }
+  ],
+  "cheapest": [
+   {
+    "city": "Las Vegas",
+    "price": 102
+   },
+   {
+    "city": "Phoenix",
+    "price": 127
+   },
+   {
+    "city": "Denver",
+    "price": 157
+   },
+   {
+    "city": "Dallas",
+    "price": 184
+   },
+   {
+    "city": "San Francisco",
+    "price": 194
+   }
+  ]
+ },
+ {
+  "test": "Calendar, SLC to STT, 9-day trips",
+  "tested_at": "2026-12-08T16:59:45+00:00",
+  "asked": "2027-01-07 to 2027-07-06",
+  "days": 181,
+  "first": "2027-01-07",
+  "last": "2027-07-06",
+  "cheapest": 288,
+  "low_price_days": [
+   "2027-01-11",
+   "2027-01-12",
+   "2027-01-17",
+   "2027-01-18",
+   "2027-01-19",
+   "2027-01-24",
+   "2027-01-25",
+   "2027-01-26",
+   "2027-01-31",
+   "2027-02-01",
+   "2027-02-02",
+   "2027-02-07",
+   "2027-02-08",
+   "2027-02-09",
+   "2027-02-14",
+   "2027-02-15",
+   "2027-02-16",
+   "2027-02-21",
+   "2027-02-22",
+   "2027-02-23",
+   "2027-02-28",
+   "2027-03-01",
+   "2027-03-02",
+   "2027-03-07",
+   "2027-03-08",
+   "2027-03-14",
+   "2027-03-16",
+   "2027-03-21",
+   "2027-04-13",
+   "2027-04-25"
+  ]
+ }
+]
