@@ -1,280 +1,568 @@
-# SLC & PVU Flight Watcher
-
-A personal flight-deal watcher for Salt Lake City (SLC) and Provo (PVU). Twice a day it searches Google Flights through SerpAPI for cheap one-week round trips. When a fare drops under the price ceiling for its region, it sends a push notification to your phone.
-
-- **Prices are per person, round trip, with a carry-on included.** Searches ask for carry-on prices directly, so budget airlines' bag fees are already in the fare. Alerts also show a "family of 4" estimate.
-- **It runs on free tiers:** GitHub Actions to run it, the SerpAPI free plan (250 searches a month) and ntfy for push notifications.
-- **There's a dashboard** on GitHub Pages with every fare, a map, price trends and the watcher's health.
-
-**Status:** personal project, actively tuned. [`CHANGELOG.md`](CHANGELOG.md) records every setting change and the reason for it.
-
-## Contents
-
-- [How it works](#how-it-works)
-- [Price ceilings](#price-ceilings)
-- [Setup](#setup)
-- [Credit budget](#credit-budget)
-- [Manual runs](#manual-runs)
-- [Dashboard](#dashboard)
-- [Running locally](#running-locally)
-- [Tests](#tests)
-- [Files](#files)
-- [Errors and warnings](#errors-and-warnings)
-- [Known limits](#known-limits)
-- [Troubleshooting](#troubleshooting)
-
-## How it works
-
-### Searches
-
-Every search is for one-week trips (6 to 8 days) with up to one stop, priced with a carry-on. Each search costs 1 SerpAPI credit (one credit = one SerpAPI search).
-
-| Search | Covers | Runs | Setting |
-|---|---|---|---|
-| Everywhere | SLC and PVU to anywhere (in practice, the US, Canada and Mexico) | Every run | — |
-| Hawaii | SLC to Hawaii | Every run | — |
-| One month | Everywhere, for a single month 2 to 6 months ahead, a different month each time | Evening runs, every day | `MONTH_SCAN_DAYS`, `MONTH_SCAN_DAILY_FROM` |
-| Mexico | Beach towns such as Cancún, Puerto Vallarta, Tulum and Cozumel | Mon, Wed, Fri | `AREA_SCANS` |
-| Caribbean | San Juan, St. Thomas and the islands | Tue | `AREA_SCANS` |
-| Alaska | Anchorage and the rest of Alaska | Thu | `AREA_SCANS` |
-| Google Flights Deals | From SLC to anywhere, including the Caribbean and farther, with Google's usual price for each fare | Mon, Wed, Fri | `DEALS_SCAN_DAYS` |
-
-The region and Deals searches run on the first run of their day.
-
-> **Until Jan 8, 2027** (`TWICE_DAILY_FROM` to `TWICE_DAILY_UNTIL`, the paid plan's renewal date), the Mexico, Caribbean, Alaska, one-month and Deals searches all run every day on both runs, morning and evening. The days in the table above apply again on Jan 8. Delete this note after that date.
-
-Why the extra searches exist:
-
-- **One month:** The everywhere search picks each destination's cheapest dates in the next 6 months, which is almost always January or February, so spring and shoulder-season fares never show up. These fares are saved with `source` set to `month-4` (April) and so on, and can alert. The dashboard's tables and charts show only the everywhere search.
-- **Regions:** The everywhere search rarely or never returns these places. A region search adds only destinations the everywhere search didn't return. It allows a longer flight out where needed: 11 hours for Mexico and Alaska, 14 for the Caribbean.
-- **Deals:** The watcher searches without Deals' own trip-length and stops filters, because with them Deals returned only US cities. It then keeps trips of 5 to 10 nights (`DEALS_MIN_NIGHTS`, `DEALS_MAX_NIGHTS`) with up to one stop, and only destinations the other searches didn't return. It searches from SLC only, because it returns nothing for SLC and PVU together.
-
-Day settings take names like `"Tue"` or `"Mon,Wed,Fri"`, `"daily"`, or `""` to turn a search off. `TWICE_DAILY_FROM` and `TWICE_DAILY_UNTIL` override the day settings with "every day, both runs" for that period; `TWICE_DAILY_UNTIL = ""` turns it off.
-
-### Which fares alert
-
-A fare alerts when all of these are true:
-
-1. **The destination is watched.** That means anywhere in the US and its territories, except Utah (`UTAH_CITIES`, since you'd drive) and the small airports in `NOT_WATCHED_CITIES`. Abroad, only warm beaches are watched (`WARM_BEACHES_ONLY_ABROAD`): the Caribbean, Central America, the South Pacific and Mexico's beach towns, plus Canada (`ALSO_WATCHED_ABROAD`). Other destinations are still logged and appear under "Not watched" on the dashboard.
-2. **The flight out is 11 hours or less**, layovers included (`MAX_FLIGHT_HOURS`; 16 for Deals, `DEALS_MAX_FLIGHT_HOURS`). The searches apply this limit themselves, so they return the cheapest sensible fare rather than a slightly cheaper one with a 20-hour layover.
-3. **The fare is under its region's [ceiling](#price-ceilings).** One exception: a Deals fare 65% or more below Google's usual price (`EXCEPTIONAL_DISCOUNT_PCT`) alerts even when it's over its ceiling, tagged for example `[72% OFF]`.
-4. **It's a real drop.** Once a destination has 7 days of prices (`USUAL_MIN_DAYS`), the fare must also be 10% or more under its usual price (`ALERT_MIN_DROP_PCT`): the median of its cheapest fare per day over the 30 days before (`USUAL_DAYS`), from the watcher's own history. This keeps places that are always about that cheap, like Las Vegas at $107 or Philadelphia at $249, from alerting at their everyday price. New destinations use the ceiling alone, and `0` turns this off. The alert says how far under usual it is.
-5. **It's new news.** That means it's the first alert for that destination, or it's at least $25 cheaper than the last alert (`RE_ALERT_DROP`), or it's back at the last alert's price or lower after 14 days (`RE_ALERT_AFTER_DAYS`).
-
-If the flight out is more than 4 hours slower than the fastest seen for that destination (`SLOW_EXTRA_MIN`), the alert and dashboard say so, for example "about 8h slower than the fastest seen (2h 49m): likely a long layover". Explore doesn't report layover lengths, so this comparison is the watcher's own. The fare still alerts.
-
-The watcher also reads one free deal feed, [The Flight Deal](https://www.theflightdeal.com/), and alerts on posts that mention SLC or Provo. Feeds cost no credits.
-
-Every fare it sees goes into a monthly price log (`data/history/prices-YYYY-MM.csv`), so you can tune the ceilings from real data.
-
-### Deal check
-
-Before an alert goes out, the watcher looks up that exact trip with a carry-on. It gets the outbound and return flights and, for airlines that charge for a carry-on (Frontier, Allegiant, Breeze, United), the booking options. That costs 2 credits, or 3 with booking options.
-
-It prefers flights with no layover over 4 hours (`DEAL_CHECK_MAX_LAYOVER_MIN`) and none overnight. When the cheapest trip has a longer layover, the alert shows both prices. The alert then includes:
-
-- the checked price, with the search price for comparison ("up from $X" if it has risen above the ceiling)
-- whether it leaves from SLC or PVU
-- times, layovers and total travel time in each direction
-- the fares on offer and their bag rules, for example "Basic Fare $130 (bags not listed); Economy Bundle $210 (1 free carry-on)"
-- Google's own view of the route, when the search returns it: its price level and typical range, and the lowest and highest price of the last days ("Google: low price; typical $385-$690, last 61 days $296-$655"). It comes free with the first lookup and is saved with the deal check, so the dashboard's Trip details show it too.
-
-Deal checks are capped at 30 credits per billing period (`DEAL_CHECK_BUDGET`, about 10 to 15 deals), or 100 while twice-daily mode is on (`DEAL_CHECK_BUDGET_TWICE_DAILY`, until Jan 8, 2027). They never run if they would leave fewer than 20 credits (`CREDIT_RESERVE`). The best fares are checked first. If a check can't run or fails, the alert still goes out without it.
-
-## Price ceilings
-
-Ceilings are round-trip dollars per person, carry-on included. Edit them at the top of `deal_watcher.py`.
-
-| Setting | Default | Covers |
-|---|---|---|
-| `SHORT_HAUL_WEST_MAX` | $135 | Las Vegas, Phoenix, Denver, California, the Pacific Northwest and smaller western airports |
-| `CENTRAL_US_MAX` | $195 | The rest of the mainland west of the Mississippi (Texas, the Midwest, the Plains) |
-| `EASTERN_US_MAX` | $270 | East of the Mississippi, except Florida and the Gulf (`EASTERN_US_CITIES`) |
-| `FLORIDA_GULF_MAX` | $290 | Florida and the Gulf Coast |
-| `ALASKA_TERRITORY_MAX` | $430 | Alaska, Puerto Rico, US Virgin Islands |
-| `HAWAII_MAX` | $400 | Hawaii |
-| `MEXICO_BEACH_MAX` | $400 | Mexico's beach towns |
-| `CARIBBEAN_MAX` | $500 | Caribbean islands and Central America |
-| `NEAR_INTL_MAX` | $340 | Canada (watched through `ALSO_WATCHED_ABROAD`) and the rest of Mexico (not watched while `WARM_BEACHES_ONLY_ABROAD` is on) |
-| `EUROPE_SA_MAX` | $580 | Europe and South America |
-| `LONG_HAUL_PACIFIC_MAX` | $750 | Asia, Oceania, the Middle East, Africa |
-
-The ceilings were set on Nov 29, 2026 from Google's typical price range for each region's main routes plus the carry-on fee. The data is in `data/history/price-research.csv`. A fare under its ceiling is roughly in the cheapest 20% for its route. Once a few weeks of data exist, review the ceilings against `data/history/prices-*.csv`.
-
-## Setup
-
-You need a GitHub account, a [SerpAPI](https://serpapi.com) account (the free plan is enough), the [ntfy](https://ntfy.sh) app on your phone and a free [cron-job.org](https://cron-job.org) account.
-
-### 1. Notifications and API key
-
-1. Fork or copy this repository. It can be public, because secrets are not stored in it.
-2. Create a SerpAPI account and copy your API key.
-3. Pick a long, random ntfy topic name, for example `slc-flights-8f3k2m9x`. Anyone who knows the name can read and send to it, so treat it like a password.
-4. In the ntfy app, subscribe to that topic.
-5. In the repository, go to **Settings > Secrets and variables > Actions** and add two repository secrets:
-   - `SERPAPI_KEY`: your SerpAPI key
-   - `NTFY_TOPIC`: your ntfy topic name
-6. Go to **Actions > Check SLC and PVU Flight Deals > Run workflow** and choose **Test notification**. Your phone should get "Flight watcher test" within seconds. This uses no credits.
-
-### 2. Schedule (cron-job.org)
-
-The workflow has no GitHub schedule, because GitHub's scheduled runs were often hours late or skipped. Instead, cron-job.org starts a normal scan at **9:17 AM and 7:17 PM Mountain time** through GitHub's API. Airlines publish US fare changes on weekdays at about 8 AM, 11 AM, 2 PM and 6 PM Mountain time (3 PM on weekends), so each run comes after a batch.
-
-1. **Create a GitHub token:** go to **Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token**. Under repository access, choose **Only select repositories** and pick this one. Under permissions, set **Actions** to **Read and write**. The token can only start and view this repository's workflow runs.
-2. **Create the cron-job.org job:** choose **Create cronjob > Import from cURL** and paste the command below. Replace `YOUR_TOKEN` with your token, and `soBradical/slc-pvu-flight-watcher` with your repository's owner and name.
-
-   ```bash
-   curl -X POST "https://api.github.com/repos/soBradical/slc-pvu-flight-watcher/actions/workflows/watch.yml/dispatches" \
-     -H "Authorization: Bearer YOUR_TOKEN" \
-     -H "Accept: application/vnd.github+json" \
-     -H "X-GitHub-Api-Version: 2022-11-28" \
-     -H "Content-Type: application/json" \
-     -d '{"ref":"main"}'
-   ```
-
-   Set the schedule to **Custom**, `17 9,19 * * *`, with the time zone America/Denver, so it follows daylight saving time. Turn on notifications for failed executions.
-3. **Test it:** run the job once. cron-job.org should show **204**, and a run "Manually run by …" should appear in Actions.
-
-If you change the run times, also change `RUN_TIMES` in `dashboard/index.html` so the dashboard's "next run" times stay correct.
-
-When the token expires, cron-job.org emails you and the dashboard's "Last run" turns amber, then red. To fix it, make a new token and paste it into the job's Authorization header.
-
-### 3. Dashboard (GitHub Pages)
-
-1. Go to **Settings > Pages**.
-2. Under **Build and deployment**, set **Source** to **Deploy from a branch**.
-3. Set **Branch** to `main` and the folder to `/ (root)`, then click **Save**.
-4. After a minute or two, the dashboard is at `https://<your-username>.github.io/<repository-name>/dashboard/`.
-
-**The dashboard is public.** GitHub Pages on the free plan needs a public repository, so making the repository private turns the dashboard off. The page asks search engines not to list it and holds no secrets. Don't add trips you've actually booked to the repository, alerts or dashboard.
-
-## Credit budget
-
-| Item | Credits |
-|---|---|
-| Everywhere + Hawaii, twice a day | 28 a week |
-| One-month search (every evening) | 7 a week |
-| Region searches: Mexico (×3), Caribbean, Alaska | 5 a week |
-| Deals (Mon, Wed, Fri) | 3 a week |
-| **Scheduled searches per month** | **about 184** |
-| Deal checks (2–3 per alert) | up to 30 a month |
-
-That totals about 214 of the 250 free searches a month. Until Jan 8, 2027 (the paid plan's 1,000 searches), every search runs on both runs each day: 7 credits a run, about 420 a month, plus up to 100 for deal checks. On the free plan the scheduled searches use about 184 a month plus up to 30 for deal checks.
-
-Checking your credit balance is free. The watcher reads your plan's reset date from SerpAPI, so the deal-check budget and the low-credit warning reset when your credits do, or on the 1st of the month if SerpAPI gives no date.
-
-## Manual runs
-
-Go to **Actions > Check SLC and PVU Flight Deals > Run workflow** and pick an option from **What to run**. **Deal check**, **Price research** and **Area test** also need the airport and dates box. The other options ignore it.
-
-| Option | What it does | Credits |
-|---|---|---|
-| Normal scan | Same as a scheduled run. Sends real alerts. | 2, plus 1 for each Deals, region or one-month search due on that run |
-| Test notification | Sends one test push and stops. | 0 |
-| Bags test | Compares Explore prices with and without a carry-on and shows which airline becomes cheapest. If the scan is using estimated bag fees and carry-on pricing works again, it also ends that fallback. | 2 |
-| Deal check | Box: `AIRPORT START END`, for example `DFW 2027-01-30 2027-02-08`. Prints that trip in full: flights, times, layovers, Google's typical price range and booking options with bag prices. No alerts. | up to 3 |
-| Price research | Box: `AIRPORTS START END [FROM]`, for example `LAS,MCO,OGG 2027-02-09 2027-02-16`. Add `SLC,PVU` at the end to search from both (default: SLC). For each airport, it prints the cheapest round trip (up to 1 stop, no bags), Google's typical price range and recent price history, and adds a line to `data/history/price-research.csv`. Used to set ceilings. No alerts. | 1 per airport (15 max) |
-| Search test | Tries other Explore options (a $300 price cap, the beaches interest, the United States as an area) and the calendar search (prices for each departure date from SLC to St. Thomas, 9-day trips). It compares each with the cities already in the price history and saves the results to `data/history/search-tests.json`. No alerts. | 4 |
-| Area test | Box: up to 3 of `caribbean`, `mexico`, `alaska`, `central-america`, a Google `/m/` area ID or `everywhere`, optionally with `month=1`–`12`. Empty means `caribbean`. Example: `everywhere month=4`. Shows what Explore returns, with prices, airlines, ceilings and how many are watched. No alerts. | 1 per search |
-
-## Dashboard
-
-`dashboard/index.html` reads `data/status.json` and `data/history/` from the repository, so it updates by itself a minute or so after each run. It costs no credits.
-
-- **Header:** a status pill (for example "All OK · 130 credits", or amber or red when something needs attention) that links to Watcher health, and a Light / Dark / Auto theme switch.
-- **Fares:** each destination's latest fare against its ceiling. Green means a deal (under the ceiling and, once there's a usual price, 10% or more under it), amber means within 15% over the ceiling, and "Usual price" means under the ceiling at its everyday price, so no alert. You can set the number of travelers (1–9) for totals, star favorites to keep them at the top, and open a trip on Google Flights. Checked trips show their flights when you tap them. Click a destination to see its price over time.
-- **Map:** the same fares as pins on a map of the US, Mexico and the Caribbean, colored by status. Tap a pin for its price and dates. Outlines are from Natural Earth (public domain), and no map service is used.
-- **vs. usual:** each fare compared with its median over the 30 days before, from the watcher's own history (after 7 days of data), the same usual price the alerts use. The **Price drop** badge means 10% or more below usual. The **Lowest seen** badge means the cheapest in 90 days and at least 5% below usual (after 14 days of data).
-- **Recent alerts:** the latest pushes, newest first. The watcher keeps the last 200 (`ALERTS_KEEP`).
-- **Trends:** the cheapest fare per day for each region, and a chart for any destination.
-- **Watcher health:** the last and next run, credits left and when they reset, deal checks used, and each search's last result and next run.
-
-The dashboard loads the last 3 months of history (`HISTORY_MONTHS`) so it stays fast on a phone. Until the first run writes `data/status.json`, Watcher health says "No status yet". The fare tables and charts work from the price history right away.
-
-## Running locally
-
-You need Python 3.10 or newer (the workflow uses 3.12). There are no packages to install. First, set `SERPAPI_KEY` and `NTFY_TOPIC` as environment variables.
-
-```bash
-python deal_watcher.py                          # normal run
-python deal_watcher.py --dry-run                # print alerts instead of sending; data/deals.db is not changed
-python deal_watcher.py --save-fixture f.json    # normal run, then save the raw search results
-python deal_watcher.py --fixture f.json         # re-run from a saved file: no credits, no network searches
-python deal_watcher.py --test-push              # send one test notification
-python deal_watcher.py --bags-test              # 2 credits
-python deal_watcher.py --deal-check DFW 2027-01-30 2027-02-08           # up to 3 credits
-python deal_watcher.py --price-research LAS,MCO 2027-02-09 2027-02-16   # 1 credit per airport
-python deal_watcher.py --area-test mexico month=4                       # 1 credit per search
-python deal_watcher.py --search-test                                    # 4 credits
-```
-
-## Tests
-
-The **Tests** workflow runs on every change to `deal_watcher.py`, the tests or a workflow file, including edits made in GitHub's web editor. The tests use made-up data, so they cost no credits and send no notifications.
-
-- A green check next to your commit means the tests passed. A red X means something broke. GitHub emails you, and the Tests run in Actions shows which test failed. A bad paste usually shows up here.
-- The settings you tune, such as ceilings and fees, are fixed inside the tests, so changing them won't make tests fail.
-- To run them yourself, use **Actions > Tests > Run workflow**, or on your computer:
-
-  ```bash
-  pip install pyyaml   # optional: without it, the workflow-file tests are skipped
-  python -m unittest discover -s tests -v
-  ```
-
-## Files
-
-| Path | Purpose |
-|---|---|
-| `deal_watcher.py` | The whole program: settings at the top, then search, alert and lookup logic |
-| `CHANGELOG.md` | What changed and why, newest first. Add a line when you change a setting. |
-| `.github/workflows/watch.yml` | The scan and the manual-run options |
-| `.github/workflows/tests.yml` | Runs the tests when the code changes |
-| `tests/test_deal_watcher.py` | Offline tests |
-| `data/` | Everything the watcher writes. The workflow commits it after each run, so don't edit these by hand. |
-| `data/deals.db` | SQLite memory of past alerts, deal checks and destination coordinates |
-| `data/history/prices-YYYY-MM.csv` | Every fare seen, one file per month, with the ceiling that applied. Opens in Excel or Google Sheets. |
-| `data/history/price-research.csv` | Results of Price research runs |
-| `data/history/search-tests.json` | Results of Search test runs |
-| `data/status.json` | The last run's results, for the dashboard |
-| `dashboard/index.html` | The dashboard |
-| `dashboard/map-geo.json` | The map's outlines (Natural Earth, public domain), already projected. Rarely changes. |
-| `dashboard/airports.json` | Airport coordinates and states (OurAirports, public domain): places fares on the map when a search doesn't give a city's location, and adds the state after US cities in the tables |
-| `.nojekyll` | Tells GitHub Pages to serve the files as they are |
-| `.gitignore` | Keeps Python caches, `.env` files and local test fixtures out of commits |
-| `LICENSE` | MIT license |
-
-After each run, the workflow commits `data/`. If you edit files in the web editor during a run, it pulls your changes before pushing.
-
-## Errors and warnings
-
-- **Any error:** you get a "Flight watcher error" push, and the Actions run is marked failed. Alerts already sent are still saved, so they won't repeat. The same error is pushed at most once a day.
-- **Empty results from SerpAPI:** this usually clears by itself, so it only logs a warning and the dashboard shows "No results". You get one error push if the same search is empty 3 runs in a row (`EMPTY_RESULTS_ALERT_RUNS`).
-- **Low credits:** you get one push per billing period when fewer than 20 credits are left (`LOW_QUOTA_WARN`).
-- **Out of credits:** the watcher skips the searches, keeps reading the deal feed and sends one push a month. Searches resume when your plan resets.
-- **Deal feed down:** this logs a warning. You get one error push after 6 failed runs in a row (`RSS_FAIL_ALERT_RUNS`, about 3 days). If a feed stays blocked, remove it from `RSS_FEEDS`.
-
-GitHub also emails you about failed runs. Since the error push covers them, you can turn those emails off under GitHub **Settings > Notifications > Actions**.
-
-## Known limits
-
-- **Search coverage:**
-  - Explore reports only the cheapest carry-on fare per destination.
-  - Searches cover one-week trips with up to one stop.
-  - Travel times are for the flight out only. The flight back is known only for deal-checked trips.
-- **Departure airport:** when the search doesn't say which airport a fare leaves from, the airline decides it (`PVU_AIRLINES`). Allegiant and Breeze fly only from PVU, American from both, and every other airline only from SLC. Update the list if that changes.
-- **Carry-on pricing fallback:** if the everywhere search can't price a carry-on, it repeats without one and adds estimated fees (`CARRY_ON_FEES_RT`, `UNITED_NA_CARRY_ON_RT`). It retries carry-on pricing after 7 days (`CARRY_ON_RETRY_DAYS`). Alerts say "est. bag fee", and the dashboard marks those prices with \*. The estimates are hard-coded, so check them now and then. Set `SEARCH_BAGS = 0` to always use base fares plus estimates.
-- **Price log columns:** older rows in `data/history/prices-*.csv` list the base fare plus a `bag_fee`, and newer rows list the carry-on price with `bag_fee` 0. Compare `total_price`, which means the same in both.
-- **Group fares:** fares for 4 people may not all be available at the single-seat price.
-- **Bookkeeping cleanup:** day-to-day bookkeeping in `data/deals.db` is deleted after 45 days (`BOOKKEEPING_KEEP_DAYS`). Remembered alert prices are kept.
-
-## Troubleshooting
-
-- **No alerts:** this is normal. Alerts fire only when a fare is under its ceiling. To see how close the best fares came, check the dashboard or the latest `data/history/prices-*.csv`.
-- **A scheduled run didn't happen:** check the job's history on cron-job.org. A 401 means the token expired or was deleted. A 404 means the URL or the token's repository access is wrong. Also check that Actions is enabled under **Settings > Actions**.
-- **Red run in Actions:** open the log. The error is also in your push notification.
-- **The test notification doesn't arrive:** check that `NTFY_TOPIC` exactly matches the topic your phone is subscribed to.
-- **Alerts repeat after a code change:** the format of the saved keys in `data/deals.db` probably changed. Deleting `data/deals.db` gives a clean start, and the next run recreates it. This also clears the dashboard's Recent alerts, deal checks and map coordinates until new runs fill them in.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+# Changelog
+
+What changed and why, newest first. Commits made in the GitHub web editor only say
+"Update <file>", so this file is the record.
+
+Each day has at most one of each section, in this order: **Added**, **Changed**,
+**Removed**, **Fixed**. Add new lines to the right section of today's date (start the
+date if it isn't there yet), for example under Changed:
+`- **Hawaii ceiling:** raised HAWAII_MAX from $400 to $420.`
+
+Which section an entry goes in:
+
+- **Added:** a new search, setting, feature or file.
+- **Changed:** different behavior, including something turned off but still in the code.
+- **Removed:** code, settings or options deleted from the repo.
+- **Fixed:** something that didn't work as intended.
+
+Start each entry with a short bold label, then what changed, then why (with the evidence, if
+any). When an entry renames or replaces settings, name the old ones.
+
+## Upcoming: Jan 1 recheck
+
+Decisions for the free plan (250 searches a month), made with about 3 weeks of twice-daily data
+(Dec 8 to Jan 8) and applied on Jan 8, when twice-daily mode and the paid plan end. Move each
+item to that day's entry once it's done.
+
+- [ ] **Twice-daily month (Dec 8 to Jan 8):** use the extra data to decide what the free plan
+  keeps (about 184 scheduled plus 30 for deal checks). `TWICE_DAILY_UNTIL` ends it on Jan 8; then
+  remove the README note and cancel the paid plan if it isn't wanted. Measure, from
+  `data/history/prices-*.csv` (`scan`, `source`, `observed_at`):
+  - Morning vs. evening: do evening runs add alerts or drops the morning missed? If not, the
+    everywhere search can run once a day (saves about 60 credits a month).
+  - How long drops last (17 of 21 lasted 2 or more runs through Dec 8): if most last a day or
+    more, once a day is enough.
+  - Which weekdays Mexico, Caribbean, Alaska and Deals find new cities or drops.
+  - Which months (2 to 6 ahead) of the one-month search produce deals.
+  - Which searches mostly repeat the others (cities found by no other search).
+  - Alerts and new cities per credit for each search, as one ranked table (build the report once
+    there is a week of data).
+  - Firm up ceilings and the usual price: Price research for about 30 key airports (about 30
+    credits) and a test of Aviasales as a free source.
+- [ ] **Search areas:** Central America and the South Pacific are watched (`CARIBBEAN_CENTRAL_AMERICA`,
+  `SOUTH_PACIFIC`) but no search returns them: none are in the price history. Run Area test
+  with `central-america /m/059g4 /m/05nrg` (North America and Oceania, 3 credits), then decide
+  whether one wider search can replace Mexico, Caribbean and Alaska, and whether to add Central
+  America and the South Pacific. Canada: check which Canadian fares alerted at $340.
+- [ ] **Region searches, one-month search and Deals on the free plan:** pick their days from the
+  twice-daily results above (now `AREA_SCANS` Mon/Wed/Fri, Tue and Thu; `MONTH_SCAN_DAILY_FROM`
+  evenings every day; `DEALS_SCAN_DAYS` Mon/Wed/Fri). If the evidence is thin, keep these, which
+  already fit in 250.
+- [ ] **Price ceilings:** recheck all of them against `data/history/prices-*.csv` and
+  shoulder-season Price research (set Nov 29). Also check `ALERT_MIN_DROP_PCT` (10%, since Dec 7):
+  which fares it held back (`not_a_drop` in each run's `status.json`, in the watcher's commits) and
+  whether any were real deals.
+- [ ] **One-month baselines:** build per-city, per-month baselines from the `month-N` rows
+  (since Dec 5; twice a day from Dec 8).
+- [ ] **Deals trial:** keep it only if it still adds fares the Explore searches missed (since
+  Dec 4). It found the $288 Saint Thomas and $207 Akron alerts on Dec 7, which Explore didn't
+  return. It runs every run until Jan 8, so the "new" count per run shows which days and which
+  run (morning or evening) find fares the one before didn't; set `DEALS_SCAN_DAYS` from that.
+- [ ] **Suggested dates on alerts (tabled Dec 8):** one Calendar lookup (1 credit) returns 181
+  consecutive days for one trip length (Saint Thomas: cheapest $288, 30 low-price days, leaving
+  Sunday to Tuesday from Jan 11 to Mar 21, then Apr 13 and Apr 25, none May to July). A mockup
+  ("Sample dates": same price as the deal, three at most, in Trip details and the alert) was made
+  and shelved because it isn't clear what it adds. Revisit only if alerts need it; about 1
+  credit per checked alert, from the deal-check budget.
+- [ ] **Hawaii search frequency:** run it on the morning run only (saves about 30 credits a
+  month), if the morning vs. evening comparison above shows the evening run adds little. Hawaii is
+  5 cities for 60 credits a month; in Nov 28 to Dec 8 only about 1 in 10 drops appeared and ended
+  within one evening.
+- [ ] **Per-city alert line:** replace "10% under the median" with a line per city, for example
+  the cheapest fifth of that city's last 60 days, under the regional ceiling. Cities that swing
+  (Kauai $351 to $605) and cities that don't (Philadelphia flat at $249) need different lines.
+  Test it on the data available by Jan 1 before switching.
+- [ ] **Deal-check budget:** set the free plan's `DEAL_CHECK_BUDGET` (30) from the 100-credit
+  month: how many alerts got checked, how often the checked price matched the Explore price, and
+  whether any alert was missed for lack of budget. Use a round number. The scheduled searches
+  use about 184 a month on the free plan, which leaves about 36 spare, or about 49 without Deals.
+- [ ] **United carry-on estimate:** review `UNITED_NA_CARRY_ON_RT` ($45). One fare to Ottawa
+  showed +$120 (Nov 29).
+- [ ] **Region charts:** decide whether "Cheapest fare per day, by region" stays, is replaced
+  (best-month grid, deals per day, region vs. usual) or is removed (questioned Dec 5).
+- [ ] **Best-month grid:** add it to the dashboard from the `month-N` rows (approved Dec 5;
+  needs about 3 weeks of daily one-month data, which twice-daily mode provides by about Dec 29).
+  Scheduled for Jan 22.
+
+## 2026-12-08
+
+### Added
+- **Search test:** a new "Search test (4 credits)" option in the workflow (`--search-test`). It
+  tries three other Explore options (`max_price` $300, the beaches `interest`, and the United
+  States as `arrival_area_id`) and the Calendar search (a price for each departure date, SLC to
+  St. Thomas, 9-day trips, about 6 months ahead). It compares each with the cities already in the
+  price history and saves the results to `data/history/search-tests.json`. Why: in Nov 28 to
+  Dec 8 the normal search returned the same 62 cities every run, so about 120 credits a month
+  re-check places already known, while Deals found 28 new cities for 4 credits. This shows
+  whether another option returns places the normal search never does.
+  Result (Dec 8, 4 credits): `max_price` $300 returned 17 priced cities, all already known. The
+  beaches interest found 8 new places ($412 to $686, for example Sarasota, Havana, Nassau) and the
+  United States area 5 (Kansas City $300, Myrtle Beach $404, Alaska $633 and up). None came close
+  to a ceiling, so the normal search already covers the cheap places and the Explore options
+  aren't worth searching regularly. The Calendar search reached 181 days from one lookup.
+- **Google's price data on deal checks:** the first lookup of a deal check already returns Google's
+  price level, typical range and about 60 days of daily prices for that route. It's now kept in
+  `deal_checks` (`insights`), shown on the alert ("Google: low price; typical $385-$690, last 61
+  days $296-$655") and in the dashboard's Trip details. It costs no extra credits. Shown only
+  when Google returns it for that search.
+- **Canada watched:** a new `ALSO_WATCHED_ABROAD` setting ({"Canada"}) lets Canadian cities alert
+  under the $340 near-international ceiling (`NEAR_INTL_MAX`); an empty set goes back to beaches
+  only. No new search: the everywhere search already returns Canada (Montreal, Victoria, Ottawa,
+  Toronto, Québec City in the 27 runs since Nov 28; Montreal's cheapest was $326, Victoria $469).
+  Until now they were logged under "Not watched".
+
+### Changed
+- **Twice-daily searches until Jan 8:** the Mexico, Caribbean, Alaska, one-month and Deals
+  searches now run every day on both runs (morning and evening) until the paid plan renews
+  (`TWICE_DAILY_FROM` "2026-12-08", `TWICE_DAILY_UNTIL` "2027-01-08"). The one-month search takes
+  a different month on each run. Before this: region searches started Dec 27 (Mexico Mon/Wed/Fri,
+  Caribbean Tue, Alaska Thu), the one-month search ran on Tue to Thu evenings (daily from Dec 27)
+  and Deals ran Mon/Wed/Fri on the first run. On Jan 8 those settings apply again by themselves.
+  Why: the Starter plan gives 1,000 searches until Jan 8 (about 31 days). Every search on both
+  runs is 7 credits a run, about 420, plus up to 30 for deal checks. The dashboard's schedule
+  shows "Twice a day until Jan 8" and its credits note uses about 14 a day.
+- **Deal-check budget 100 until Jan 8:** `DEAL_CHECK_BUDGET` stays 30; a new
+  `DEAL_CHECK_BUDGET_TWICE_DAILY` of 100 applies while twice-daily mode is on. Why: about 500 of
+  the 1,000 credits are spare, and checking more alerts shows how often the Explore price holds up
+  on Google Flights, which decides how small the budget can be on 250.
+
+### Fixed
+- **Region searches waited for Dec 27 in twice-daily mode:** the first twice-daily run (Dec 8)
+  showed Mexico, Caribbean and Alaska as "Not started", because they still waited for
+  `AREA_SCANS_FROM` (Dec 27). Twice-daily mode now starts them at once. Found from that run's
+  `status.json`; the tests had set the start date to the past.
+
+## 2026-12-07
+
+### Added
+- **Alerts need a real drop:** `ALERT_MIN_DROP_PCT` (10), `USUAL_DAYS` (30) and `USUAL_MIN_DAYS` (7).
+  A fare under its ceiling now alerts only if it's also 10% or more under the destination's usual
+  price (the median of its cheapest fare per day over the 30 days before, from the price history).
+  Destinations with under 7 days of history use the ceiling alone. The alert adds a "Usual here"
+  line. Why: one ceiling per region can't fit both Las Vegas (usually $107) and Los Angeles
+  (usually $190). 7 of the 13 alerts since Nov 28 were everyday prices (Las Vegas, Phoenix,
+  Philadelphia, Pittsburgh twice, Atlanta, Detroit), each with a deal check, and they would have
+  re-alerted on Dec 14 under `RE_ALERT_AFTER_DAYS`. With Dec 7's data, Las Vegas alerts at $96 or
+  less, Phoenix $105, Philadelphia and Pittsburgh $224, Atlanta and Detroit $231, Dallas $186.
+  Kauai's $351 (usual $453) and fares with no history yet, like Saint Thomas and Akron, still alert.
+  The ceilings themselves are unchanged. Each run lists the fares it held back in `status.json`
+  (`not_a_drop`), so the Jan 1 recheck can see whether 10% is too strict.
+- **Airport locations file:** `dashboard/airports.json` has the coordinates and US state of 1,128
+  airports with scheduled flights in North America, the Caribbean and Hawaii, plus the state of each
+  US city name that's in only one state (from OurAirports, public domain).
+
+### Changed
+- **State after the city:** the fare table and Recent alerts show US cities with their state
+  ("Akron, OH"), so a city like Jackson or Portland is clear without opening the row. Two cities in
+  one row share it when they're in the same state ("Miami / Fort Lauderdale, FL"). A name that's in
+  more than one state gets the airport's state. The map labels stay as they were. Long names now
+  wrap next to the star instead of below it.
+- **Dashboard deals match the alerts:** a fare under its ceiling but not 10% under its usual price
+  shows "Usual price" in gray instead of a green Deal, sorts after the Close fares, and
+  is a gray pin on the map (the legend's "Over ceiling" is now "Not a deal"). "vs. usual" now
+  compares the latest fare with the 30 days before it, as the alerts do, instead of the last 30
+  days including that day.
+- **Recent alerts vs. usual:** an alert from the Deals search with under 7 days of history before
+  it now compares with Google's usual price ("Google usual $414"), as the fare table already does.
+  Evidence: the Dec 7 Akron and Saint Thomas alerts showed "usual: too new", though Google gave a
+  usual price for both. The column header "vs. usual then" is now "vs. usual at the time".
+
+### Fixed
+- **Deals always labeled on the map:** a deal or close fare now always gets a price label. If every
+  spot next to its pin is taken, the label tries the corners, then covers other pins (never another
+  label). Evidence: the $207 Akron deal on Dec 7 had a pin but no label, because the pins around
+  Cleveland and Detroit took all four spots.
+- **Missing map pins:** fares found only by the Deals search had no pin, because Deals results don't
+  include coordinates. The map now places them by airport code from `airports.json`. Evidence: the
+  $288 Saint Thomas (STT) alert on Dec 7 wasn't on the map, and neither were 13 other Deals-only
+  destinations (Oakland, Yuma, Grand Rapids and others). The note under the map now says a
+  destination's location isn't known, instead of saying it's added the next time a search returns it.
+
+## 2026-12-06
+
+### Added
+- **MIT `LICENSE` file** (Copyright (c) 2026 soBradical), which the README links to.
+- **`.gitignore`** for Python caches, `.env` files and local test fixtures.
+
+### Changed
+- **Everything the watcher writes is now in `data/`:** `data/deals.db`, `data/status.json` and
+  `data/history/`. The first run with the new code moves the old files there itself
+  (`move_old_data()`), and the workflow commits the move. The dashboard reads either place
+  until then.
+- **The map's outlines moved from `dashboard/index.html` into `dashboard/map-geo.json`**, so the
+  page is about 95 KB of readable code instead of 134 KB with one 40 KB line.
+- **Dashboard travelers:** a first visit starts at 1 traveler (it was 4); each browser still
+  remembers what was picked. With 1 traveler, the ×N Travelers column (and the "Total for N"
+  sort option) is hidden, since it would repeat the per-person price.
+- **Dashboard footer:** one line (the link to the data files is gone).
+
+### Fixed
+- **The low-credit push overstated monthly use before Dec 27.** `monthly_scan_credits()`
+  counted the Mexico, Caribbean and Alaska searches every week even before they start
+  (`AREA_SCANS_FROM`), giving about 167 a month instead of about 146. It now counts them only
+  from that date.
+
+## 2026-12-05
+
+### Added
+- **Region searches for the Caribbean and Alaska**, alongside Mexico, in one setting
+  (`AREA_SCANS`, all from Dec 27, `AREA_SCANS_FROM`; replaces `MEXICO_SCAN_DAYS`,
+  `MEXICO_SCAN_FROM` and `MEXICO_MAX_FLIGHT_HOURS`). Mexico runs Monday, Wednesday and
+  Friday (11-hour limit), the Caribbean on Tuesday (14 hours) and Alaska on Thursday
+  (11 hours), 1 credit each. The everywhere search has never returned San Juan or
+  Anchorage, so the $430 Alaska & territories ceiling watched nothing, though both look
+  reachable: San Juan was $384 in the Nov 29 research and $420 in the Dec 4 Caribbean test;
+  Anchorage's typical low was $410. The Caribbean gets 14 hours because only 13 of its 56
+  places had a price at 11. Smaller Alaska towns (Kodiak, Nome, Juneau...) are listed so
+  they get the Alaska ceiling.
+- **One-month search on evening runs** (1 credit; Tuesday, Wednesday and Thursday until
+  Dec 27, then every evening: `MONTH_SCAN_DAYS`, `MONTH_SCAN_DAILY_FROM`). The normal
+  search picks each destination's cheapest dates in the next 6 months; on Dec 5 that was
+  January or February for 55 of 60 places, so later trips never showed up. An April-only
+  Area test found the same places at a median $62 more, with Breeze nonstops from Provo
+  cheapest to Las Vegas, Phoenix, San Francisco, Dallas and Washington. This search takes
+  a different month each time, 2 to 6 months ahead, and saves its prices (`source`
+  "month-N") for per-city, per-month baselines at the Dec 28 recheck. Its fares can
+  alert, but the dashboard's tables and charts show only the normal search. Weekdays
+  because airlines publish fare changes four times a weekday and once on weekends.
+- **Dashboard map** above the fare table's filters: pins colored by status with per-person
+  prices, ↓/★ for price drops and lowest seen, a home marker for SLC · PVU, tap for the price,
+  status and dates with "Show in table", and zoom (+/−, pinch, double-click, Ctrl/⌘ + scroll)
+  with drag to pan. Open by default on a computer, closed on a phone. The watcher now saves
+  each destination's coordinates from Explore (`places` table, `places` in `status.json`).
+- **Map arcs:** pointing at a pin draws a dashed arc from SLC · PVU to it, and the pin you open
+  gets a solid one, as on Google Flights Explore. For Alaska and Hawaii the arc heads where the
+  place really is, stops at the map's edge and picks up in the box from the direction of Utah
+  (east-northeast of Hawaii, southeast of Alaska). Lines pass under the Alaska and Hawaii boxes.
+- **Dashboard: Recent alerts:** the latest pushes, newest first, at the price they alerted
+  at. The watcher keeps the last 200 and filled in past alerts it already knew about.
+- **Dashboard: vs. usual column:** the fare against its median over the last 30 days of our
+  own history, with "Price drop" and "Lowest seen" badges at 10% below usual and the cheapest
+  in 90 days; sortable, with details on hover.
+- **Dashboard: favorites:** a star that keeps a destination at the top; saved per browser.
+
+### Changed
+- **Dashboard layout and wording:**
+  - Fares (map and table) come first, then Recent alerts, the charts and Watcher health at
+    the bottom. The header shows a status pill ("All OK · 130 credits") that links to Watcher
+    health, and the theme button says what it's set to (Auto, Light or Dark).
+  - The fare section is "Fares from SLC & PVU" with a one-line summary and a "How to read
+    these fares" note you can open, with one short line per term (Deal, Close, vs. usual,
+    Price drop, Lowest seen, Flight time, Flight back, Checked, Google Flights).
+  - "Search" links are now "Google Flights ↗" (also on the map) and use the number of
+    travelers picked and the trip's departure airport. The map's "Show in table" is
+    "Trip details ↓".
+  - The Ceiling column is now a line under each status, so the table has room for vs. usual.
+  - Checked trips fold into one line in the fare table; tap it for the flights and bags.
+  - Recent alerts are a small table with the fare table's columns in the same order: city,
+    alert price, vs. its usual price at the time, status vs. the ceiling, and the trip and
+    day sent; 5 at first, and a city jumps to its row. Opening a checked trip no longer
+    repeats the "Checked $X" line.
+  - Readable chart labels (12 px), a destination's name opens its chart, and the phone
+    filters fit on two rows.
+- **Dashboard travelers:** the heading says how many ("×4 Travelers"). "of 250 / mo" sits next
+  to the number of credits left. The Per person, total and Ceiling columns are centered under
+  their headings (the sort arrow no longer shifts the heading); phones are unchanged.
+- **Dashboard: Watcher health redesigned.** Three boxes (Last run with the next run; SerpAPI
+  credits with deal checks; Searches with "All OK" or the problem, and what the next run will
+  search and cost) and a Search schedule table with each search's last result, days and next
+  run, open by itself when something fails. The feed is listed with the searches. The watcher
+  adds each search's days to `status.json` (`schedule`). "One month" says why it didn't run:
+  "Not a scan day", "Not this run" (a morning run) or "Ran earlier today".
+- **One row and one alert when a fare serves two cities** (same airport, dates and price, e.g.
+  "Washington, D.C. / Baltimore" for PVU-IAD).
+- **Dashboard loads the last 3 months of price history** (`HISTORY_MONTHS`). Each month
+  is about 500 KB, so loading every month would reach about 6 MB a visit after a year.
+  The full history stays in `history/`.
+- **Old bookkeeping in `deals.db` is deleted after 45 days** (`BOOKKEEPING_KEEP_DAYS`):
+  which searches ran on a given day, error and quota pushes sent, feed posts seen and
+  past deal-check budgets. Remembered alert prices are kept.
+- **Area test takes `alaska`, `everywhere` and `month=1`–`12`**, to check Alaska and to
+  compare one month with the normal search (which covers the next 6 months).
+- **Departure airport from the airline** (`PVU_AIRLINES`). Explore doesn't say whether a
+  SLC,PVU fare leaves from SLC or PVU, so most rows said "SLC/PVU". Allegiant and Breeze
+  fly only from Provo, American from both, and every other airline only from Salt Lake
+  (checked Dec 5, 2026), so fares now show PVU or SLC, and "SLC/PVU" only for American.
+  Deal checks still show the airport they found. Sun Country starts SLC–Mesa on April 15,
+  2027 (an SLC airline); update the list if an airline starts or stops flying from Provo.
+
+### Removed
+- **Hub scan code** (LAX/SEA/SFO/PHX to Hawaii plus a separate SLC/PVU flight), its
+  settings (`HUB_SCAN_DAYS`, `HUB_HAWAII_TOTAL_MAX`, `POSITIONING_*`, `HUB_CHECK_*`), the
+  Hub check manual run and the "Hub to Hawaii" ceiling. It had been off since Dec 4 (see
+  that day for why). The 20-credit reserve that deal checks keep is now
+  `CREDIT_RESERVE`. Old hub rows in the price history are ignored.
+- **Beaches and outdoors options in the Area test**, added earlier the same day. Both
+  interests returned mostly US cities (beaches: 57 of 71, led by Las Vegas, Phoenix and
+  Denver; no Cancún, Puerto Vallarta or Caribbean islands), so the one-month search and the
+  region searches cover beach trips better.
+
+### Fixed
+- **"null" in chart tooltips** (after the date or city) and in the status pill when the credits
+  are unknown.
+
+## 2026-12-04
+
+### Added
+- **Area test** in the Run workflow menu (1 credit per area): what Explore returns from
+  SLC/PVU when searched by region (Caribbean, Mexico, Central America), the way the Hawaii
+  search works. The everywhere search has never returned Cancún, Puerto Vallarta, San Juan
+  or any Caribbean island; this shows whether a beach search would.
+- **Mexico search** (1 credit, Monday, Wednesday and Friday from Dec 27, when credits
+  renew: `MEXICO_SCAN_DAYS`, `MEXICO_SCAN_FROM`). The Area test showed the everywhere
+  search misses most of Mexico's beach towns; searched on its own, Mexico returned 47
+  places, including Cancún ($583), Puerto Vallarta ($621), Tulum and Cozumel. Google's
+  typical lows for those are $355–425 and they dipped to $345–397 in the 61 days before
+  the Nov 29 research, so the $400 ceiling catches real drops. It has its own 11-hour
+  flight-out limit (`MEXICO_MAX_FLIGHT_HOURS`) and only adds places the everywhere search
+  didn't return. About 13 credits a month. (Folded into `AREA_SCANS` on Dec 5.)
+- **"Slower than usual" note** (`SLOW_EXTRA_MIN`, 4 hours): when a fare's flight out is
+  more than 4 hours slower than the fastest seen for that destination, the alert and the
+  dashboard say so ("about 8h slower than the fastest seen (2h 49m): likely a long
+  layover"). Explore doesn't report layover length; in the first week 20 of 535 fares
+  (4%) were that much slower, none under its ceiling.
+- **Re-alert at the same price after 14 days** (`RE_ALERT_AFTER_DAYS`). A destination
+  that alerted and went back up (Kauai: $351 on Dec 2, $605 on Dec 4) alerts again if
+  it's back at that price or lower two weeks later. A $25 drop still re-alerts any time.
+
+### Changed
+- **Deals trial without its own filters.** With the one-week and 1-stop filters, the
+  first three Deals searches returned only US cities (mostly small western airports),
+  nothing abroad and no usual prices; without them, the Nov 28 test returned the
+  Caribbean and usual prices. The watcher now keeps trips of 5–10 nights
+  (`DEALS_MIN_NIGHTS`, `DEALS_MAX_NIGHTS`) with up to 1 stop and a flight out of 16 hours
+  or less. To be reviewed at the Dec 28 recheck: if it still adds nothing, turn Deals off.
+- **Hub scan turned off** (`HUB_SCAN_DAYS = ""`) and its table removed from the
+  dashboard. In its first week hub totals (with the trip to the hub) ran $427–487, while
+  direct Hawaii fares ran $351–516; nothing came near the $300 hub ceiling. Saves about
+  4 credits a month. (The code was removed on Dec 5.)
+- **Small airports not watched** (`NOT_WATCHED_CITIES`): Lanai, Ho'olehua and Hana
+  (commuter flights around $800–950), and Elko, Twin Falls, Idaho Falls, Pocatello and
+  Grand Junction. Still logged; hidden on the dashboard unless you pick "Not watched".
+
+### Fixed
+- **Caribbean countries written with "&"** (St. Kitts & Nevis, Turks & Caicos Islands,
+  Antigua & Barbuda, Trinidad & Tobago, St. Vincent & Grenadines) got the $750 long-haul
+  ceiling and "Not watched"; the lists used "and". Found by the first Area test, which
+  returned 56 Caribbean destinations (13 with a price). Cuba and Haiti stay not watched.
+
+## 2026-11-30
+
+### Changed
+- **One alert per destination.** Alerts were remembered by destination and dates, so
+  Pittsburgh alerted again at the same $249 when its dates moved from Jan 30 to Jan 23,
+  spending another deal check. Now a destination re-alerts only when its fare drops $25
+  below the last alert, whatever the dates. Alerts remembered the old way still count.
+- **Deal checks show the cheapest trip too.** For Kauai the search showed $399 and the
+  check reported $497, because the $399 trip has layovers of about 4 hours (3h 58m in LAX,
+  3h 55m in SEA) and the check picks trips without layovers over 3 hours. The alert and
+  dashboard now lead with the cheapest checked price and also show the shorter-layover
+  price. If even the cheapest checked price is more than $25 over the ceiling, no alert
+  is sent (it's checked again only after a $25 drop).
+- **Deals only adds what Explore missed.** Monday's first scheduled Deals search returned
+  30 US destinations, all also in the everywhere search and none with Google's usual
+  price. Deals can't price a carry-on, so its estimates replaced real prices on the
+  dashboard (Las Vegas showed $118 with an estimated bag instead of $102). The log and
+  `status.json` now show how many Deals results had a usual price and how many were new.
+- **Deal checks accept layovers up to 4 hours** (`DEAL_CHECK_MAX_LAYOVER_MIN` 180 → 240),
+  so trips like Kauai's $399 (3h 58m in LAX, 3h 55m in SEA) are looked up in full,
+  including the flight back. Longer layovers, like the 8 hours in Denver that cheap
+  Dallas fares hide, are still skipped.
+- **Western cities** like Santa Rosa, Monterey, Jackson, Twin Falls, Idaho Falls, Elko and
+  Grand Junction get the West ceiling ($135); they were getting Central US ($195).
+- **Utah destinations not watched** (`UTAH_CITIES`: St. George, Cedar City, Moab and others),
+  since you'd drive. Still logged.
+
+## 2026-11-29
+
+### Added
+- **Price research** in the Run workflow menu (1 credit per airport, 15 at most): the
+  cheapest round trip from SLC (or `SLC,PVU`), which airport it leaves from, and Google's
+  typical price range and recent price history for those dates. Saved to
+  `history/price-research.csv`. Used to set the new ceilings below.
+- **Travelers on the dashboard** (1–9, default 4): the total column shows the per-person
+  fare times the number chosen. Each browser remembers its choice. Alerts still use
+  `FAMILY_SIZE` (4). Nine is the most Google Flights and most airlines book at once.
+- **Runs started by cron-job.org** at 9:17 AM and 7:17 PM Mountain time
+  (`17 9,19 * * *`, America/Denver). GitHub's own schedule skipped both morning runs
+  (Nov 28 and 29) and ran evening ones up to 8 hours late, so it's removed from
+  `watch.yml`. A fine-grained token that can only run this repository's workflows lets
+  cron-job.org start the scan. Airlines publish US fare changes on weekdays at about
+  8 AM, 11 AM, 2 PM and 6 PM Mountain time (3 PM on weekends), so each run comes after a
+  batch; the first schedule's 7:17 AM run saw almost the same fares as the night before.
+  The dashboard's "next scheduled" time follows, including daylight saving time.
+
+### Changed
+- **New price ceilings and groups**, set from Google's typical price range for one week
+  (Mar 2–9, 2027, from SLC or PVU) plus the carry-on fee where the cheapest airline
+  charges one: about the cheapest 20% of fares. Kayak's 12-month route pages for SLC and
+  PVU and the watcher's own history agreed. Most old ceilings were below the cheapest
+  fares seen, so they could almost never alert. To be rechecked after the Dec 27 credit
+  reset with 4 weeks of history and shoulder-season research.
+
+  | Group | Old | New | Evidence (typical low, base fare) |
+  |---|---|---|---|
+  | West | $110 | $135 | Las Vegas $55, Phoenix $55, LAX $65 (Frontier, +$80 carry-on) |
+  | Central US (was Mainland US) | $195 | $195 | Dallas $110 (+$80); lowest in 61 days $116 |
+  | Eastern US (new) | $195 | $270 | Atlanta $190 (+$80); Philadelphia/Pittsburgh $249 Delta nonstop seen |
+  | Florida & Gulf | $230 | $290 | Orlando $185 (+$80), 61-day low $265; Allegiant PVU–Sanford $196 (+$90) |
+  | Hawaii | $360 | $400 | Maui $385, Kauai $400, Honolulu $405 (Alaska, carry-on included) |
+  | Alaska & territories | $340 | $430 | Anchorage $410, San Juan $470 (today $384, "low") |
+  | Mexico beaches (new) | $340 | $400 | Cancún $355, Puerto Vallarta $415, Los Cabos $425 |
+  | Caribbean & Central America (new) | $340 | $500 | Kayak about $500+; the 65% bargain alert covers the rest |
+
+  Eastern US is everything east of the Mississippi except Florida and the Gulf
+  (`EASTERN_US_CITIES`, e.g. Atlanta, Chicago, Nashville, New York, Boston). Canada and the
+  rest of Mexico keep the $340 "Near international" ceiling but stay not watched. Hub to
+  Hawaii ($300) and South Pacific ($750) are unchanged.
+- **Limit on the flight out: 11 hours** (`MAX_FLIGHT_HOURS`; 16 for Deals). Explore's
+  travel time turned out to be the flight out only, layovers included, and its cheapest
+  fare often hid an overnight layover: Dallas $123 with 21h 58m in Las Vegas became $133
+  at 5h 24m; Houston $134 at 18h 44m became $195 at 7h 26m; San Francisco $115 at 18h 15m
+  became $255 at 4h 24m. The limit is applied in the search, so Explore returns the
+  cheapest fare that fits. It can't filter the flight back (those cheap fares came back
+  in 16h 56m and 18h 21m); the deal check picks a sensible return, and the dashboard now
+  says the flight back isn't known until a trip is checked.
+- **Flight time wording:** dashboard and alerts say "5h 24m out" instead of "total", and nonstop flights show
+  their flight time too ("nonstop · 1h 37m out").
+- **"Empty results" is a warning at first.** SerpAPI once returned no results for both
+  Explore searches on a run, though the same searches worked hours earlier. It now only
+  logs a warning and keeps the run green; one error push comes after 3 empty runs in a
+  row for the same search (`EMPTY_RESULTS_ALERT_RUNS`). Other errors still alert right
+  away. An empty hub or Deals search is retried on the next run that day.
+- **Bags test ends the carry-on pause** when its carry-on search works, so the scan
+  doesn't have to wait for its own 7-day retry.
+
+### Removed
+- **Deals test** and the short-lived **Duration test** from the Run workflow menu. They
+  answered their questions (Deals works from SLC only, one week, up to 1 stop; Explore's
+  travel time is the flight out), and both answers are built into the scan.
+
+### Fixed
+- **Carry-on pricing works again** for the everywhere search (it failed from Nov 28; the
+  Bags test returned 54 destinations with a carry-on). Real carry-on prices matter: the
+  cheapest airline changed for 16 of 51 destinations, e.g. Detroit $257 on American
+  instead of about $335 estimated for Frontier, and Dallas $199 instead of $213. Fees
+  seen: Frontier +$64 to +$85, Breeze +$90, Delta/American/Alaska/Southwest +$0, United
+  +$120 (one fare to Ottawa; `UNITED_NA_CARRY_ON_RT` is $45, review at the recheck).
+
+## 2026-11-28
+
+### Added
+- **Dashboard** (`dashboard/index.html`, published with GitHub Pages): watcher health,
+  the latest fare for each destination against its ceiling (SLC/PVU and hub tables), a
+  chart per region and a chart for any one destination. Each row shows the route, region
+  and flight time. Click a column heading (or use Sort by on a phone) to sort. A `*`
+  marks any price that includes an estimate (a carry-on fee or the SLC/PVU hop for hub
+  fares). It updates itself after each run and asks search engines not to list it.
+- **`status.json`**, saved after each run for the dashboard: run time, credits left,
+  how each search went, the deal feed, and errors scrubbed of secrets.
+- **Deals search** (1 credit, Monday, Wednesday and Friday, `DEALS_SCAN_DAYS`). Travel
+  Explore's everywhere search only returns the US, Canada and Mexico, so the Europe,
+  Caribbean and long-haul ceilings never applied. Google Flights Deals from SLC (one
+  week, up to 1 stop) covers those and gives Google's usual price and discount. A fare
+  65%+ below usual (`EXCEPTIONAL_DISCOUNT_PCT`) alerts even over its ceiling and gets a
+  "Bargain" badge on the dashboard. Price history gains `source`, `usual_price` and
+  `discount_pct` columns.
+- **Deal check on alerts** (2–3 credits per alert, 30 per billing period): the exact trip
+  with a carry-on, out and back, with SLC or PVU, times, layovers and the fares' bag
+  rules. The checked price leads the alert, best deals are checked first, and the details
+  show on the dashboard. The Dallas test showed why: the $189 alert's fare had risen to
+  $210, and a PVU nonstop on American was $239.
+- **Deal check** and **Deals test** in the Run workflow menu.
+- **Billing cycle from your SerpAPI account.** The low-credit warning, the
+  out-of-credits push and the 36-credit hub-lookup budget reset when your SerpAPI credits
+  do (the plan's renewal date), not on the 1st of the month. The dashboard shows your
+  monthly allowance and reset date.
+- **Carry-on fallback.** When SerpAPI returns "Empty results" for the everywhere search
+  with a carry-on, the watcher repeats it without one, adds estimated fees, and tries
+  carry-on pricing again after 7 days (`CARRY_ON_RETRY_DAYS`). No error push.
+- **Departure airport column** (`departure_airport`) in the price history.
+
+### Changed
+- **Fewer searches:** the hub scan runs on Tuesdays only (`HUB_SCAN_DAYS`), about 137
+  credits a month for the scheduled searches instead of about 180.
+- **Abroad, only warm beaches alert** (`WARM_BEACHES_ONLY_ABROAD`): the Caribbean,
+  Central America, the South Pacific and Mexico's beach towns. The US and its territories
+  are unchanged. Everything else abroad is logged as "Not watched".
+- **Flights only:** the everywhere, Hawaii and hub searches ask for flights only
+  (`travel_mode=1`); by default they can include places reached by other ways of travel.
+- **"SLC/PVU" as the departure airport:** the everywhere search's departure airport shows as "SLC/PVU": SerpAPI's links cover
+  the whole search, so they can't tell which airport a fare leaves from. The deal check
+  finds it.
+- **Carry-on fee estimates** (round trip), checked against the bags test and airline
+  sites: Frontier $95 → $80, Breeze $85 → $90, Allegiant $85 → $90, United Basic Economy
+  $90 → $45. Removed Spirit (stopped flying in 2026) and JetBlue (Blue Basic has included
+  a carry-on since September 2024). Only used when a search can't price the carry-on
+  itself.
+
+### Fixed
+- **Hana, Ho'olehua and Lanai** are treated as Hawaii; they had the $195 mainland
+  ceiling instead of $360.
+- **Caribbean and Central America ceilings:** these countries got the $340 near-international ceiling (some
+  fell through to $750), and Deals' "Saint Croix" and "Saint Thomas" count as US
+  territories.
+
+## 2026-11-27
+
+### Added
+- **The watcher** (`deal_watcher.py`, Python with no extra packages) and a GitHub Actions
+  workflow (`watch.yml`) that runs it on a schedule. It searches SerpAPI's Google Travel
+  Explore from SLC and PVU and sends an ntfy push, with a Google Flights link, for each
+  fare under its price ceiling. `deals.db` remembers what has been alerted, so a fare
+  re-alerts only after dropping $25 more (`RE_ALERT_DROP`). The SerpAPI key and ntfy topic
+  are GitHub secrets.
+- **Regional price ceilings**, replacing the first three (US $140, near international
+  $320, everywhere else $550): West $110, rest of the mainland $195, Florida & Gulf $230,
+  Alaska & territories $340, Hawaii $360, Mexico/Canada/Caribbean $340, Europe & South
+  America $580, long haul $750, with city and country lists to sort destinations.
+- **Searches:** one-week trips with up to 1 stop (`TRIP_DURATIONS`, `MAX_STOPS`), plus SLC
+  to Hawaii and the hubs LAX, SEA, SFO and PHX to Hawaii.
+- **Verified hub deals.** When a hub fare to Hawaii could beat `HUB_HAWAII_TOTAL_MAX`
+  ($300, including the trip to the hub), the watcher spends 2 credits to find the real
+  same-day SLC/PVU hop that lands 3+ hours early. Capped at 36 credits a month and never
+  below 20 credits left. This replaced a $215 ceiling on the hub fare alone.
+- **No US fares over 11 hours** (`MAX_DOMESTIC_HOURS`), to skip overnight layovers. Fares
+  over the limit were dropped after the search (since Nov 29 the limit is part of the
+  search).
+- **Carry-on pricing.** Searches ask SerpAPI for prices with one carry-on included, so
+  bag fees are already in the fare and the cheapest carry-on-friendly airline shows up.
+  The bags test found the cheapest airline changed for 15 of 47 destinations. Fee
+  estimates (`CARRY_ON_FEES_RT`) cover fares the search can't price.
+- **Free deal feeds** (0 credits): The Flight Deal and Secret Flying, alerting on posts
+  that mention SLC, Salt Lake, PVU or Provo.
+- **Manual runs menu**: Normal scan, Test notification, Bags test and Hub check.
+- **Price history** (`history/prices-YYYY-MM.csv`): every fare seen, with its ceiling.
+- **Family of 4 estimate** in alerts.
+- **Error and credit warnings**: one "Flight watcher error" push per problem per day, a
+  low-credit push under 20 credits, and searches pause cleanly at 0 credits with one push
+  a month.
+- **Offline tests** (`tests/test_deal_watcher.py`) and a **Tests** workflow that runs them
+  whenever the code or a workflow changes. Uses no credits.
+- **Dry run and saved-run replay** (`--dry-run`, `--fixture`, `--save-fixture`) for
+  testing without credits or pushes.
+- **README.**
+
+### Changed
+- **Schedule**, to save credits: every 3 hours, then every 2, then every 4, and finally
+  twice a day at about 7:17 AM and 7:17 PM Mountain time.
+- **Hub scan once a day:** it runs once a day (first run of the Utah day), not every run: about 150 credits
+  a month instead of 180.
+- **Hub hop estimate:** the minimum SLC/PVU hop used for hub deals raised from $90 to $170. Real hops cost about
+  $190–$260 round trip, so the old value spent credits on fares that couldn't win.
+- **Blocked feeds:** a blocked deal feed only warns, and sends one error after 6 failed runs in a row.
+- **Credit tracking:** every search is counted against the credits-left estimate, so the hub-lookup reserve
+  check is accurate.
+- **Ceilings unchanged:** price ceilings were left as they were, to be reviewed once price history existed (done
+  Nov 29).
+
+### Removed
+- **Secret Flying feed** (it blocks GitHub's servers).
+- **School-break tags** on alerts, added earlier in the day (not needed).
+
+### Fixed
+- **Foreign cities with US names:** Melbourne, Australia and Panama City, Panama no longer get US ceilings.
+- **United carry-on fee:** itineraries like "Delta and United" no longer get the United Basic Economy carry-on
+  fee; it applies only when United is the only airline.
+- **Workflow safety:** the workflow saves `deals.db` even when a run has errors, pulls your web-editor commits
+  before pushing, and never runs two scans at once.
