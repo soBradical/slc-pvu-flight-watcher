@@ -406,8 +406,8 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
   </section>
 
   <section aria-labelledby="h-regions">
-    <h2 id="h-regions">Cheapest fare per day, by region</h2>
-    <p class="sub">Each panel has its own price scale. The green line is the region's ceiling; anything in the shaded band below it would alert. Click a destination's name in the fare table to see it over time below.</p>
+    <h2 id="h-regions">Price level by region</h2>
+    <p class="sub">Each line is the typical city in the region as a percent of its own usual price, so one always-cheap city can't take over. The shaded band reaches down to the cheapest city that day. The green zone is 10% or more under usual, where an alert can fire (a fare also has to be under its ceiling). A city needs 7 days of data to have a usual. Click a destination's name in the fare table to see its prices over time below.</p>
     <div class="multiples" id="multiples"></div>
     <details id="region-table"><summary>Show as a table</summary></details>
   </section>
@@ -1354,6 +1354,30 @@ function renderMap(list, family, status, showInTable) {
   }
 }
 
+// ---------- smooth lines ----------
+// A monotone cubic curve through the points (no overshoot, so a curve never dips below the lowest
+// real price or above the highest). P is [[x, y], ...]; with move=false it continues an open path.
+function curvePath(P, move = true) {
+  const n = P.length;
+  if (n < 2) return move ? `M${P[0][0]},${P[0][1]}` : "";
+  const dx = [], sl = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = P[i + 1][0] - P[i][0] || 1e-6; sl[i] = (P[i + 1][1] - P[i][1]) / dx[i]; }
+  const m = [sl[0]];
+  for (let i = 1; i < n - 1; i++) m[i] = sl[i - 1] * sl[i] <= 0 ? 0 : (sl[i - 1] + sl[i]) / 2;
+  m[n - 1] = sl[n - 2];
+  for (let i = 0; i < n - 1; i++) {
+    if (sl[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i] / sl[i], b = m[i + 1] / sl[i], h = a * a + b * b;
+    if (h > 9) { const t = 3 / Math.sqrt(h); m[i] = t * a * sl[i]; m[i + 1] = t * b * sl[i]; }
+  }
+  let d = move ? `M${P[0][0].toFixed(1)},${P[0][1].toFixed(1)}` : "";
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    d += `C${(P[i][0] + h).toFixed(1)},${(P[i][1] + m[i] * h).toFixed(1)} ${(P[i + 1][0] - h).toFixed(1)},${(P[i + 1][1] - m[i + 1] * h).toFixed(1)} ${P[i + 1][0].toFixed(1)},${P[i + 1][1].toFixed(1)}`;
+  }
+  return d;
+}
+
 // ---------- line chart (one series + ceiling) ----------
 function lineChart(container, points, ceiling, opts = {}) {
   container.replaceChildren();
@@ -1389,7 +1413,7 @@ function lineChart(container, points, ceiling, opts = {}) {
     t.textContent = fmtDay(p.d); svg.append(t);
   });
   if (points.length > 1) {
-    const d = points.map((p, i) => `${i ? "L" : "M"}${x(p.d).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
+    const d = curvePath(points.map(p => [x(p.d), y(p.v)]));
     svg.append(svgEl("path", { class: "area", d: `${d}L${x(points[points.length - 1].d)},${m.t + ih}L${x(points[0].d)},${m.t + ih}Z` }));
     svg.append(svgEl("path", { class: "line", d }));
   }
@@ -1437,6 +1461,107 @@ function lineChart(container, points, ceiling, opts = {}) {
     if (e.key === "ArrowLeft") { show(idx - 1); e.preventDefault(); }
     if (e.key === "ArrowRight") { show(idx + 1); e.preventDefault(); }
   });
+}
+// One region's panel: the typical city (median of each city's price as a percent of its own usual),
+// the cheapest city that day (the band's lower edge) and the zone 10% or more under usual.
+function regionChart(container, series, label) {
+  container.replaceChildren();
+  container.classList.add("chart");
+  const W = 260, H = 140, m = { l: 44, r: 12, t: 10, b: 22 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b, lo = 70, hi = 125;
+  const t0 = +new Date(series[0].d + "T12:00:00"), t1 = +new Date(series[series.length - 1].d + "T12:00:00");
+  const span = Math.max(t1 - t0, 1);
+  const x = d => m.l + (series.length === 1 ? iw / 2 : ((+new Date(d + "T12:00:00") - t0) / span) * iw);
+  const y = v => m.t + ih - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * ih;
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label });
+  for (const v of [80, 100, 120]) {
+    svg.append(svgEl("line", { class: "grid", x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) }));
+    const t = svgEl("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end" }); t.textContent = v + "%"; svg.append(t);
+  }
+  svg.append(svgEl("rect", { class: "zone", x: m.l, y: y(100 - ALERT_DROP), width: iw, height: m.t + ih - y(100 - ALERT_DROP) }));
+  svg.append(svgEl("line", { class: "ceiling", x1: m.l, x2: W - m.r, y1: y(100 - ALERT_DROP), y2: y(100 - ALERT_DROP) }));
+  svg.append(svgEl("line", { class: "axis", x1: m.l, x2: W - m.r, y1: m.t + ih, y2: m.t + ih }));
+  const xl = [series[0]]; if (series.length > 1) xl.push(series[series.length - 1]);
+  xl.forEach((p, i) => {
+    const t = svgEl("text", { x: x(p.d), y: H - 6, "text-anchor": series.length === 1 ? "middle" : i === 0 ? "start" : "end" });
+    t.textContent = fmtDay(p.d); svg.append(t);
+  });
+  if (series.length > 1) {
+    const top = series.map(p => [x(p.d), y(p.min)]), mid = series.map(p => [x(p.d), y(p.med)]), back = [...mid].reverse();
+    svg.append(svgEl("path", { class: "area", d: `${curvePath(top)}L${back[0][0].toFixed(1)},${back[0][1].toFixed(1)}${curvePath(back, false)}Z` }));
+    svg.append(svgEl("path", { class: "line", d: curvePath(mid) }));
+  }
+  const last = series[series.length - 1];
+  svg.append(svgEl("circle", { class: "pt", cx: x(last.d), cy: y(last.med), r: 4.5 }));
+  const lastLabel = svgEl("text", { x: Math.min(x(last.d), W - m.r), y: y(last.med) - 9, "text-anchor": "end" });
+  lastLabel.textContent = Math.round(last.med) + "%"; lastLabel.style.fill = "var(--ink)"; svg.append(lastLabel);
+
+  const cross = svgEl("line", { class: "cross", y1: m.t, y2: m.t + ih, visibility: "hidden" });
+  const dot = svgEl("circle", { class: "pt", r: 4.5, visibility: "hidden" });
+  svg.append(cross, dot);
+  const hit = svgEl("rect", { class: "hit", x: m.l, y: 0, width: iw, height: H, tabindex: 0 });
+  svg.append(hit);
+  container.append(svg);
+  const tip = el("div", { class: "tip" });
+  container.append(tip);
+  let idx = series.length - 1;
+  function show(i) {
+    idx = Math.max(0, Math.min(series.length - 1, i));
+    const p = series[idx];
+    cross.setAttribute("x1", x(p.d)); cross.setAttribute("x2", x(p.d)); cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", x(p.d)); dot.setAttribute("cy", y(p.med)); dot.setAttribute("visibility", "visible");
+    tip.replaceChildren(el("strong", { text: `${Math.round(p.med)}% of usual` }), fmtDay(p.d),
+      el("div", { class: "small", text: `Cheapest: ${p.city} at ${Math.round(p.min)}%` }));
+    tip.style.display = "block";
+    const box = svg.getBoundingClientRect(), scale = box.width / W;
+    const px = x(p.d) * scale, tw = tip.offsetWidth;
+    tip.style.left = `${Math.max(0, Math.min(box.width - tw, px - tw / 2))}px`;
+    tip.style.top = `${Math.max(0, y(p.med) * scale - tip.offsetHeight - 12)}px`;
+  }
+  function hide() { cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); tip.style.display = "none"; }
+  hit.addEventListener("pointermove", e => {
+    const box = svg.getBoundingClientRect(), sx = (e.clientX - box.left) * (W / box.width);
+    let best = 0, bd = Infinity;
+    series.forEach((p, i) => { const dd = Math.abs(x(p.d) - sx); if (dd < bd) { bd = dd; best = i; } });
+    show(best);
+  });
+  hit.addEventListener("pointerleave", hide);
+  hit.addEventListener("focus", () => show(idx));
+  hit.addEventListener("blur", hide);
+  hit.addEventListener("keydown", e => {
+    if (e.key === "ArrowLeft") { show(idx - 1); e.preventDefault(); }
+    if (e.key === "ArrowRight") { show(idx + 1); e.preventDefault(); }
+  });
+}
+// Each region's days: the typical city's percent of usual and the cheapest city's, from every
+// watched city in the region with USUAL_MIN_DAYS days of data in the last USUAL_DAYS days.
+function regionSeries(regionRows) {
+  const byKey = new Map();
+  let newest = 0;
+  for (const r of regionRows) newest = Math.max(newest, dayNum(r.day));
+  for (const r of regionRows) {
+    if (newest - dayNum(r.day) >= USUAL_DAYS) continue;
+    if (!byKey.has(r.key)) byKey.set(r.key, new Map());
+    const d = byKey.get(r.key);
+    if (!d.has(r.day) || r.total < d.get(r.day)) d.set(r.day, r.total);
+  }
+  const usual = new Map();
+  for (const [k, d] of byKey) {
+    if (d.size < USUAL_MIN_DAYS) continue;
+    const v = [...d.values()].sort((a, b) => a - b), n = v.length;
+    usual.set(k, n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2);
+  }
+  const days = [...new Set([...byKey.values()].flatMap(d => [...d.keys()]))].sort();
+  const series = [];
+  for (const day of days) {
+    const v = [];
+    for (const [k, u] of usual) if (byKey.get(k).has(day)) v.push({ city: k.split("|")[1], r: byKey.get(k).get(day) / u * 100 });
+    if (!v.length) continue;
+    const r = v.map(x => x.r).sort((a, b) => a - b), n = r.length;
+    const low = v.reduce((a, x) => (x.r < a.r ? x : a));
+    series.push({ d: day, med: n % 2 ? r[(n - 1) / 2] : (r[n / 2 - 1] + r[n / 2]) / 2, min: low.r, city: low.city });
+  }
+  return { series, cities: usual.size };
 }
 function niceStep(raw) {
   const p = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1))));
@@ -1616,19 +1741,22 @@ function render({ status, rows: allRows }) {
   }
   const tableRows = [];
   for (const g of [...byRegion.keys()].filter(g => g !== NOT_WATCHED).sort((a, b) => REGION_ORDER.indexOf(a) - REGION_ORDER.indexOf(b))) {
-    const pts = dailyCheapest(byRegion.get(g));
-    const ceiling = status?.ceilings?.[g] ?? pts[pts.length - 1].ceil;
-    const days = pts.length;
+    const { series, cities } = regionSeries(byRegion.get(g));
+    const total = new Set(byRegion.get(g).map(r => r.key)).size;
+    const last = series[series.length - 1];
     const panel = el("div", { class: "card panel" },
       el("h3", { text: g }),
-      el("div", { class: "small", text: `Ceiling ${money(ceiling)} · ${days} day${days === 1 ? "" : "s"} of data` }));
+      el("div", { class: "small", text: last
+        ? `Typical ${Math.round(last.med)}% · cheapest ${last.city} ${Math.round(last.min)}%`
+        : `${total} ${total === 1 ? "city" : "cities"} · building history` }));
     const c = el("div");
     panel.append(c);
     multi.append(panel);
-    lineChart(c, pts, ceiling, { label: `${g}: cheapest fare per day` });
-    for (const p of pts) tableRows.push([g, p.d, money(p.v) + (p.est ? "*" : ""), p.note, money(ceiling)]);
+    if (last) regionChart(c, series, `${g}: typical city as a percent of its usual price`);
+    else c.append(el("div", { class: "empty", text: `Needs ${USUAL_MIN_DAYS} days of data per city.` }));
+    for (const p of series) tableRows.push([g, p.d, Math.round(p.med) + "%", `${p.city} ${Math.round(p.min)}%`]);
   }
-  dataTable(document.getElementById("region-table"), ["Region", "Day", "Cheapest", "Destination", "Ceiling"], tableRows);
+  dataTable(document.getElementById("region-table"), ["Region", "Day", "Typical city (% of usual)", "Cheapest city (% of usual)"], tableRows);
 
   // Destination picker.
   const destSel = document.getElementById("dest");
