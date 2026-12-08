@@ -56,6 +56,7 @@ def load(stub_network=True):
     # Files go straight into each test's own temp folder (the real run uses data/).
     m.DB_PATH, m.STATUS_PATH, m.HISTORY_DIR = "deals.db", "status.json", "history"
     m.PRICE_RESEARCH_PATH = os.path.join("history", "price-research.csv")
+    m.SEARCH_TESTS_PATH = os.path.join("history", "search-tests.json")
 
     # Pin everything you might tune, so tests check behavior, not today's numbers.
     m.SHORT_HAUL_WEST_MAX = 110
@@ -1241,6 +1242,71 @@ class TestManualCommands(InTempDir):
         self.assertIn("Frontier: $189 Basic | bags: ['1 carry-on: 79']", out)
         self.assertFalse(os.path.exists("deals.db"))
 
+    def test_price_insights_are_kept_and_shown_in_the_alert(self):
+        m = load()
+        data = {"price_insights": {"lowest_price": 189, "price_level": "low", "typical_price_range": [230, 340],
+                                   "price_history": [[1, 200], [2, 190], [3, 260]]}}
+        ins = m.price_insights_summary(data)
+        self.assertEqual((ins["level"], ins["typical_low"], ins["typical_high"], ins["history_days"],
+                          ins["history_min"], ins["history_median"], ins["history_max"]),
+                         ("low", 230, 340, 3, 190, 200, 260))
+        self.assertIsNone(m.price_insights_summary({"best_flights": []}), "no insights in the response")
+        check = {"out": {"from": "SLC", "to": "STT"}, "price": 288, "insights": ins}
+        m.describe_trip = lambda t: "trip"
+        self.assertIn("Google: low price; typical $230-$340, last 3 days $190-$260", m.deal_check_lines(check, 400, False))
+        del check["insights"]
+        self.assertNotIn("Google:", m.deal_check_lines(check, 400, False))
+
+    def test_search_test(self):
+        m = live_module([])
+        os.makedirs("history", exist_ok=True)
+        with open("history/prices-2026-12.csv", "w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["city"])
+            w.writerow(["Las Vegas"])
+        calls = []
+
+        def fake(dur, departure_id=None, arrival_area_id=None, bags=0, **kw):
+            calls.append((arrival_area_id, bags, kw))
+            if arrival_area_id:
+                raise RuntimeError("Unsupported arrival_area_id")
+            return [dest("Las Vegas", 120, code="LAS"), dest("Moab", 150, code="CNY")]
+
+        m.fetch_explore_deals = fake
+        urls = []
+        m.urlopen = lambda req, timeout=0: (urls.append(req.full_url), FakeResp(json.dumps({"prices": [
+            {"outbound_date": "2027-02-01", "return_date": "2027-02-10", "price": 560, "low_price": True},
+            {"outbound_date": "2027-05-10", "return_date": "2027-05-19", "price": 640}]}).encode()))[1]
+        sys.argv = ["deal_watcher.py", "--search-test"]
+        m.SERPAPI_KEY = "secret-key"
+        rc, out = self.quiet(m.main)
+        self.assertEqual(rc, 1, "the failed variant is reported")
+        self.assertEqual(calls[0][2], {"extra": {"max_price": 300}})
+        self.assertEqual(calls[1][2], {"extra": {"interest": "/m/0b3yr"}})
+        self.assertEqual(calls[2][0], "/m/09c7w0")
+        self.assertIn("2 destinations, 2 priced, 1 not seen in the history: Moab $150", out)
+        self.assertIn("engine=google_flights_calendar", urls[0])
+        self.assertIn("round_trip_days=9", urls[0])
+        self.assertIn("Calendar SLC-STT: 2 days priced, 2027-02-01 to 2027-05-10", out)
+        with open(m.SEARCH_TESTS_PATH) as fh:
+            saved = json.load(fh)
+        self.assertEqual([e["test"] for e in saved][-1], "Calendar, SLC to STT, 9-day trips")
+        self.assertEqual(saved[0]["new"][0]["city"], "Moab")
+        self.assertIn("error", saved[2])
+        self.assertNotIn("secret-key", json.dumps(saved), "the key is never saved")
+
+    def test_explore_extra_params_drop_travel_mode_with_interest(self):
+        m = load(stub_network=False)
+        urls = []
+        m.SERPAPI_KEY = "k"
+        m.urlopen = lambda req, timeout=0: (urls.append(req.full_url), FakeResp(b'{"destinations": []}'))[1]
+        m.fetch_explore_deals(2, extra={"interest": "/m/0b3yr"})
+        m.fetch_explore_deals(2, extra={"max_price": 300})
+        self.assertNotIn("travel_mode", urls[0])
+        self.assertIn("interest=", urls[0])
+        self.assertIn("travel_mode=1", urls[1])
+        self.assertIn("max_price=300", urls[1])
+
     def test_deal_check_rejects_bad_input(self):
         m = load()
         sys.argv = ["deal_watcher.py", "--deal-check", "dfw", "2027-01-30", "2027-02-08"]
@@ -1436,7 +1502,7 @@ class TestWorkflowMenu(unittest.TestCase):
         return r.returncode, r.stdout.strip()
 
     def test_menu(self):
-        normal, test, bags, check, research, area = self.mode["options"]
+        normal, test, bags, check, research, area, search = self.mode["options"]
         self.assertIn(self.mode["default"], self.mode["options"])
         self.assertEqual(self.sh(""), (0, "RUN"), "scheduled runs have no inputs")
         self.assertEqual(self.sh(normal), (0, "RUN"))
@@ -1447,6 +1513,7 @@ class TestWorkflowMenu(unittest.TestCase):
         self.assertEqual(self.sh(research, "LAS,OGG 2027-02-09 2027-02-16"),
                          (0, "RUN --price-research LAS,OGG 2027-02-09 2027-02-16"))
         self.assertEqual(self.sh(research)[0], 1)
+        self.assertEqual(self.sh(search), (0, "RUN --search-test"))
         self.assertEqual(self.sh(area), (0, "RUN --area-test"))
         self.assertEqual(self.sh(area, "caribbean mexico"), (0, "RUN --area-test caribbean mexico"))
         rc, out = self.sh(normal, "LIH 2027-01-07 2027-01-13")
