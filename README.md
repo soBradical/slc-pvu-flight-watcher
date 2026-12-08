@@ -79,7 +79,7 @@ It prefers flights with no layover over 4 hours (`DEAL_CHECK_MAX_LAYOVER_MIN`) a
 - the fares on offer and their bag rules, for example "Basic Fare $130 (bags not listed); Economy Bundle $210 (1 free carry-on)"
 - Google's own view of the route, when the search returns it: its price level and typical range, and the lowest and highest price of the last days ("Google: low price; typical $385-$690, last 61 days $296-$655"). It comes free with the first lookup and is saved with the deal check, so the dashboard's Trip details show it too.
 
-Deal checks are capped at 30 credits per billing period (`DEAL_CHECK_BUDGET`, about 10 to 15 deals). They never run if they would leave fewer than 20 credits (`CREDIT_RESERVE`). The best fares are checked first. If a check can't run or fails, the alert still goes out without it.
+Deal checks are capped at 30 credits per billing period (`DEAL_CHECK_BUDGET`, about 10 to 15 deals), or 100 while twice-daily mode is on (`DEAL_CHECK_BUDGET_TWICE_DAILY`, until Jan 8, 2027). They never run if they would leave fewer than 20 credits (`CREDIT_RESERVE`). The best fares are checked first. If a check can't run or fails, the alert still goes out without it.
 
 ## Price ceilings
 
@@ -159,7 +159,7 @@ When the token expires, cron-job.org emails you and the dashboard's "Last run" t
 | **Scheduled searches per month** | **about 184** |
 | Deal checks (2–3 per alert) | up to 30 a month |
 
-That totals about 214 of the 250 free searches a month. Until Jan 8, 2027 (the paid plan's 1,000 searches), every search runs on both runs each day: 7 credits a run, about 420 a month, plus up to 30 for deal checks. Dec 8-27 was 146 a month before that on the free plan.
+That totals about 214 of the 250 free searches a month. Until Jan 8, 2027 (the paid plan's 1,000 searches), every search runs on both runs each day: 7 credits a run, about 420 a month, plus up to 100 for deal checks. On the free plan the scheduled searches use about 184 a month plus up to 30 for deal checks.
 
 Checking your credit balance is free. The watcher reads your plan's reset date from SerpAPI, so the deal-check budget and the low-credit warning reset when your credits do, or on the 1st of the month if SerpAPI gives no date.
 
