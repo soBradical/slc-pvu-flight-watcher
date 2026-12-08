@@ -94,6 +94,11 @@ AREA_SCANS = {
     "Alaska": {"area": "/m/0hjy", "days": "Thu", "max_hours": 11},
 }
 AREA_SCANS_FROM = "2026-12-27"    # They start when SerpAPI credits renew (not enough to spare before then)
+# Twice-daily mode, for a month on the paid plan (1,000 searches until it renews Jan 8, 2027): the
+# region, one-month and Deals searches all run every day on both runs (morning and evening). On
+# TWICE_DAILY_UNTIL the schedule falls back to the settings around it (the free plan's). "" turns it off.
+TWICE_DAILY_FROM = "2026-12-08"
+TWICE_DAILY_UNTIL = "2027-01-08"
 MONTH_SCAN_DAYS = "Tue,Wed,Thu"   # Evening runs: one extra everywhere search for a single month (1 credit).
 MONTH_SCAN_DAILY_FROM = "2026-12-27"  # ...every evening from when credits renew.
 # The normal search picks each destination's cheapest dates in the next 6 months, which in the
@@ -678,8 +683,33 @@ def scan_day_today(setting: str) -> bool:
     return WEEKDAYS[datetime.now(UTAH_TIME).weekday()] in scan_days(setting)
 
 
+def twice_daily_on() -> bool:
+    """True from TWICE_DAILY_FROM until (not including) TWICE_DAILY_UNTIL."""
+    today = f"{datetime.now(UTAH_TIME):%Y-%m-%d}"
+    return bool(TWICE_DAILY_UNTIL) and TWICE_DAILY_FROM <= today < TWICE_DAILY_UNTIL
+
+
+def days_for(setting: str) -> str:
+    """A search's days: every day in twice-daily mode (a search that's turned off stays off)."""
+    return "daily" if setting and twice_daily_on() else setting
+
+
+def run_slot() -> str:
+    """"am" for the morning run, "pm" for the evening one (after 3 PM Utah time)."""
+    return "am" if datetime.now(UTAH_TIME).hour < 15 else "pm"
+
+
+def once_key(prefix: str) -> str:
+    """The key that marks a search as done: once a day, or once per run in twice-daily mode."""
+    return f"{prefix}|{datetime.now(UTAH_TIME):%Y-%m-%d}" + (f"|{run_slot()}" if twice_daily_on() else "")
+
+
 def monthly_scan_credits() -> int:
     """Rough credits a month for the scheduled searches (not counting deal checks)."""
+    if twice_daily_on():  # every search on both daily runs
+        per_run = 2 * len(TRIP_DURATIONS) + (1 if DEALS_SCAN_DAYS else 0) + (1 if MONTH_SCAN_DAYS else 0)
+        per_run += sum(1 for a in AREA_SCANS.values() if a["days"])
+        return per_run * 2 * 30
     per_week = 7 * 2 * 2 * len(TRIP_DURATIONS)  # 2 runs a day: everywhere + Hawaii
     per_week += len(scan_days(DEALS_SCAN_DAYS))
     if area_scans_started():  # region searches only count once they've started (AREA_SCANS_FROM)
@@ -689,7 +719,7 @@ def monthly_scan_credits() -> int:
 
 
 def month_scan_key() -> str:
-    return f"month-scan|{datetime.now(UTAH_TIME):%Y-%m-%d}"
+    return once_key("month-scan")
 
 
 def month_scan_due(conn: sqlite3.Connection) -> bool:
@@ -697,7 +727,8 @@ def month_scan_due(conn: sqlite3.Connection) -> bool:
     Daily from MONTH_SCAN_DAILY_FROM."""
     now = datetime.now(UTAH_TIME)
     days = "daily" if f"{now:%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else MONTH_SCAN_DAYS
-    if now.hour < 15 or not scan_day_today(days):
+    days = days_for(days)
+    if (now.hour < 15 and not twice_daily_on()) or not scan_day_today(days):
         return False
     return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (month_scan_key(),)).fetchone() is None
 
@@ -706,22 +737,23 @@ def month_scan_state(conn: sqlite3.Connection) -> str:
     """Why the month search didn't run, for status.json: not a month-search day, a morning run,
     or it already ran today."""
     now = datetime.now(UTAH_TIME)
-    days = "daily" if f"{now:%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else MONTH_SCAN_DAYS
+    days = days_for("daily" if f"{now:%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else MONTH_SCAN_DAYS)
     if not scan_day_today(days):
         return "off-day"
-    return "evenings" if now.hour < 15 else "skipped"
+    return "evenings" if now.hour < 15 and not twice_daily_on() else "skipped"
 
 
 def month_to_scan(today: date | None = None) -> int:
     """The month (1-12) for today's month search: 2 to 6 months ahead, taking turns by date
     (Explore only lets you pick a month within the next 6)."""
     today = today or datetime.now(UTAH_TIME).date()
-    ahead = 2 + today.toordinal() % 5
+    # Twice a day, the evening run takes the next month along so the two runs differ.
+    ahead = 2 + (today.toordinal() * (2 if twice_daily_on() else 1) + (run_slot() == "pm" if twice_daily_on() else 0)) % 5
     return (today.month - 1 + ahead) % 12 + 1
 
 
 def area_scan_key(name: str) -> str:
-    return f"area-scan|{name}|{datetime.now(UTAH_TIME):%Y-%m-%d}"
+    return once_key(f"area-scan|{name}")
 
 
 def area_scans_started() -> bool:
@@ -730,7 +762,7 @@ def area_scans_started() -> bool:
 
 def area_scan_due(conn: sqlite3.Connection, name: str) -> bool:
     """True if region searches have started, today is one of this one's days, and it hasn't run today."""
-    if not (area_scans_started() and scan_day_today(AREA_SCANS[name]["days"])):
+    if not (area_scans_started() and scan_day_today(days_for(AREA_SCANS[name]["days"]))):
         return False
     return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (area_scan_key(name),)).fetchone() is None
 
@@ -746,8 +778,8 @@ def run_area_scans(conn: sqlite3.Connection, dur: int) -> dict[str, list[dict]]:
                                        max_duration=cfg["max_hours"] * 60, conn=conn)
             if STATUS["searches"].get(name, {}).get("status") == "ok" and not DRY_RUN:
                 remember_price(conn, area_scan_key(name), 0)
-        elif area_scans_started() and scan_day_today(cfg["days"]):
-            print(f"{name} search skipped: already ran today.")
+        elif area_scans_started() and scan_day_today(days_for(cfg["days"])):
+            print(f"{name} search skipped: already ran {'this run' if twice_daily_on() else 'today'}.")
             STATUS["searches"][name] = {"status": "skipped"}
         else:
             STATUS["searches"][name] = ({"status": "off-day"} if area_scans_started()
@@ -756,12 +788,12 @@ def run_area_scans(conn: sqlite3.Connection, dur: int) -> dict[str, list[dict]]:
 
 
 def deals_scan_key() -> str:
-    return f"deals-scan|{datetime.now(UTAH_TIME):%Y-%m-%d}"
+    return once_key("deals-scan")
 
 
 def deals_scan_due(conn: sqlite3.Connection) -> bool:
     """True if today is a Deals day and its Deals search hasn't run yet."""
-    if not scan_day_today(DEALS_SCAN_DAYS):
+    if not scan_day_today(days_for(DEALS_SCAN_DAYS)):
         return False
     return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (deals_scan_key(),)).fetchone() is None
 
@@ -2116,6 +2148,10 @@ def search_schedule() -> dict:
     }
     for name, cfg in AREA_SCANS.items():
         sched[name] = {"days": cfg["days"], "from": AREA_SCANS_FROM, "once": True}
+    if twice_daily_on():  # every day, both runs, until TWICE_DAILY_UNTIL
+        for name in ("Month", "Deals", *AREA_SCANS):
+            if scan_days(sched[name]["days"]):
+                sched[name] = {"days": "daily", "twice_until": TWICE_DAILY_UNTIL, **({"trial": True} if name == "Deals" else {})}
     return {k: {**v, "days": sorted(scan_days(v["days"]), key=WEEKDAYS.index)} for k, v in sched.items()
             if scan_days(v["days"])}
 
@@ -2142,6 +2178,7 @@ def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
         "last_run": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "credits_left": CREDITS_LEFT,
         "plan": {"searches_per_month": PLAN.get("per_month"), "renews": PLAN.get("renews")},
+        "scan_credits_per_day": round(monthly_scan_credits() / 30),
         "out_of_credits": out_of_credits_now,
         "searches": STATUS["searches"],
         "feeds": STATUS["feeds"],
@@ -2221,8 +2258,8 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
             deals_batch = entry.get("deals", [])
         elif deals_scan_due(conn):
             deals_batch = fetch_deal_destinations(conn)
-        elif scan_day_today(DEALS_SCAN_DAYS):
-            print("Deals search skipped: already ran today.")
+        elif scan_day_today(days_for(DEALS_SCAN_DAYS)):
+            print(f"Deals search skipped: already ran {'this run' if twice_daily_on() else 'today'}.")
             STATUS["searches"]["Deals"] = {"status": "skipped"}
         elif DEALS_SCAN_DAYS:
             STATUS["searches"]["Deals"] = {"status": "off-day"}
