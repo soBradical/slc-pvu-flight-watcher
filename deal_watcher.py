@@ -109,6 +109,7 @@ SLOW_EXTRA_MIN = 240              # A flight out this much slower than the faste
 DEALS_SCAN_DAYS = "Mon,Wed,Fri"  # Google Flights Deals search
 DEALS_DEPARTURE = "SLC"       # Deals finds nothing when given two airports, so it searches from SLC only
 DEAL_CHECK_BUDGET = 30        # SerpAPI credits per billing period for checking alerted fares (3 per deal)
+DEAL_CHECK_BUDGET_TWICE_DAILY = 100  # ...while twice-daily mode is on (the paid plan's 1,000 searches)
 DEAL_CHECK_MAX_LAYOVER_MIN = 240  # A deal check prefers flights with no layover longer than this (or overnight)
 EXCEPTIONAL_DISCOUNT_PCT = 65 # A Deals fare this far below Google's usual price alerts even over its ceiling
 EMPTY_RESULTS_ALERT_RUNS = 3  # SerpAPI "Empty results" is usually a passing hiccup: only a warning until a
@@ -757,7 +758,8 @@ def area_scan_key(name: str) -> str:
 
 
 def area_scans_started() -> bool:
-    return f"{datetime.now(UTAH_TIME):%Y-%m-%d}" >= AREA_SCANS_FROM
+    """From AREA_SCANS_FROM, or at once in twice-daily mode."""
+    return twice_daily_on() or f"{datetime.now(UTAH_TIME):%Y-%m-%d}" >= AREA_SCANS_FROM
 
 
 def area_scan_due(conn: sqlite3.Connection, name: str) -> bool:
@@ -1238,10 +1240,15 @@ def spend_deal_credit(conn: sqlite3.Connection):
         CREDITS_LEFT -= 1
 
 
+def deal_check_budget() -> int:
+    """Credits a billing period for deal checks: bigger while twice-daily mode is on."""
+    return DEAL_CHECK_BUDGET_TWICE_DAILY if twice_daily_on() else DEAL_CHECK_BUDGET
+
+
 def can_afford_deal_check(conn: sqlite3.Connection) -> bool:
-    if not ALLOW_LOOKUPS or not SERPAPI_KEY or not DEAL_CHECK_BUDGET:
+    if not ALLOW_LOOKUPS or not SERPAPI_KEY or not deal_check_budget():
         return False
-    if DEAL_CHECK_BUDGET - deal_credits_used(conn) < 3:
+    if deal_check_budget() - deal_credits_used(conn) < 3:
         print("  Deal check skipped: this period's deal-check budget is used up.")
         return False
     if CREDITS_LEFT is not None and CREDITS_LEFT - 3 < CREDIT_RESERVE:
@@ -2185,7 +2192,7 @@ def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
         "errors": [redact(e) for e in ERRORS[:20]],
         "carry_on_estimated_until": carry_on_paused_until(conn),
         "deal_checks_used": deal_credits_used(conn),
-        "deal_check_budget": DEAL_CHECK_BUDGET,
+        "deal_check_budget": deal_check_budget(),
         "deal_check_max_layover_min": DEAL_CHECK_MAX_LAYOVER_MIN,
         "pvu_airlines": PVU_AIRLINES,
         "schedule": search_schedule(),
