@@ -24,12 +24,11 @@ Decisions for the free plan (250 searches a month), made with about 3 weeks of t
 (Dec 8 to Jan 8) and applied on Jan 8, when twice-daily mode and the paid plan end. Move each
 item to that day's entry once it's done.
 
-- [ ] **Calendar sweep and price research:** run Calendar sweep (33 credits) and Price research
-  for 30 more airports (2 runs of 15) while the paid plan lasts. Then use
-  `data/history/calendar-sweep.csv` for each destination's cheapest months and usual price by
-  month, and `data/history/price-research.csv` for Google's typical ranges, to set the ceilings
-  and the best-month grid. Check that the sweep's prices include the carry-on (compare Saint
-  Thomas with the $288 fare of Jan 11-20).
+- [ ] **Calendar sweep:** use `data/history/calendar-sweep.csv` for each destination's cheapest
+  months and price curve, for the best-month grid and the ceilings (price research for 46
+  airports is done). The sweep's prices are base fares (no carry-on on budget
+  airlines), so use it for the shape of each route, not exact amounts. Retry Saint Croix, San
+  Diego and Los Angeles.
 - [ ] **Provo-only search:** from `data/history/pvu-search.csv`, count how often Provo is as cheap
   as, or within $30 of, the everywhere search's price, by city and airline (Breeze, Allegiant,
   American), and decide whether Provo fares deserve their own alert.
@@ -49,14 +48,15 @@ item to that day's entry once it's done.
   - Firm up ceilings and the usual price: Price research for about 30 key airports (about 30
     credits) and a test of Aviasales as a free source.
 - [ ] **Canada ceiling:** check which Canadian fares alerted or came close at $340
-  (`NEAR_INTL_MAX`; Montreal was $341 on Dec 8) and decide whether $340 is too low. Canadian fares
+  (`CANADA_MAX`; Montreal was $341 on Dec 8) and decide whether $340 is too low. Canadian fares
   from SLC run $340 to $630.
 - [ ] **Region searches, one-month search and Deals on the free plan:** pick their days from the
   twice-daily results above (now `AREA_SCANS` Mon/Wed/Fri, Tue and Thu; `MONTH_SCAN_DAILY_FROM`
   evenings every day; `DEALS_SCAN_DAYS` Mon/Wed/Fri). If the evidence is thin, keep these, which
   already fit in 250.
-- [ ] **Price ceilings:** recheck all of them against `data/history/prices-*.csv` and
-  shoulder-season Price research (set Nov 29). Also check `ALERT_MIN_DROP_PCT` (10%, since Dec 7):
+- [ ] **Price ceilings:** recheck all of them, including `CITY_CEILINGS` (Dec 8), against
+  `data/history/prices-*.csv`, and Philadelphia and Pittsburgh: their $249 fares sit under Google's
+  typical range ($275 and $285 and up) but were held back as everyday prices (Dec 8). Also check `ALERT_MIN_DROP_PCT` (10%, since Dec 7):
   which fares it held back (`not_a_drop` in each run's `status.json`, in the watcher's commits) and
   whether any were real deals.
 - [ ] **One-month baselines:** build per-city, per-month baselines from the `month-N` rows
@@ -78,7 +78,8 @@ item to that day's entry once it's done.
 - [ ] **Per-city alert line:** replace "10% under the median" with a line per city, for example
   the cheapest fifth of that city's last 60 days, under the regional ceiling. Cities that swing
   (Kauai $351 to $605) and cities that don't (Philadelphia flat at $249) need different lines.
-  Test it on the data available by Jan 1 before switching.
+  Test it on the data available by Jan 1 before switching. `CITY_CEILINGS` (Dec 8) is the first
+  step: ceilings per city, set by hand.
 - [ ] **Deal-check budget:** set the free plan's `DEAL_CHECK_BUDGET` (30) from the 100-credit
   month: how many alerts got checked, how often the checked price matched the Explore price, and
   whether any alert was missed for lack of budget. Use a round number. The scheduled searches
@@ -114,17 +115,38 @@ item to that day's entry once it's done.
   when Google returns it for that search.
 - **Calendar sweep:** a new "Calendar sweep (33 credits)" workflow option
   (`--calendar-sweep`, destinations in `CALENDAR_SWEEP`). One Calendar lookup prices every
-  departure date for about 6 months, 7-day trips from SLC, up to 1 stop (`stops` and `bags` are
-  passed; the first run's prices show whether the search honors them). It saves one row per date
-  and destination to `data/history/calendar-sweep.csv`. Why: the Search test showed one lookup
+  departure date for about 6 months, 7-day trips from SLC, up to 1 stop. It saves one row per
+  date and destination to `data/history/calendar-sweep.csv`. Why: the Search test showed one lookup
   returns 181 days for 1 credit; 33 lookups give each main destination its own price curve and
   usual price by month, which feeds the best-month grid, the ceilings and the usual price.
+  Result (Dec 8, 33 credits): 30 destinations returned 181 days each (5,430 prices); Saint Croix,
+  San Diego and Los Angeles returned no results. The prices are base fares, not carry-on prices:
+  Las Vegas shows $38 where a Deal check (3 credits) found Frontier's $38 basic fare and its
+  $102 bundle with a carry-on. Where the cheapest fare is American, Delta or Alaska the sweep
+  matches Explore to the dollar (Montreal $341, Vancouver $590, Anchorage $633). So the sweep is
+  for the shape of each route's prices, not exact budget-airline amounts, and the `bags` option
+  isn't passed. What it shows: Saint Thomas's $288 is about 58% under its $678 median and only 2
+  days are flagged low; Nassau, Aruba, Montego Bay and Punta Cana never go under $686; Hawaii's
+  cheapest in 6 months is $482 to $486 against a $400 ceiling.
 - **Provo-only search (data only):** while twice-daily mode is on (`PVU_SEARCH`), each run also
   searches Explore from PVU alone (1 credit) and saves each city's price next to the everywhere
   search's price to `data/history/pvu-search.csv`. No alerts. Why: the combined SLC/PVU search
   returns only the cheaper airport, so Provo's price was hidden whenever Salt Lake was cheaper;
   this shows what Provo costs and settles the open Provo question. It shows as "Provo only" on
   the dashboard's schedule.
+- **Per-city ceilings:** a new `CITY_CEILINGS` list replaces the group ceiling for 10 cities
+  (US cities only): Seattle $195, San Diego $215, San Francisco $215, Portland $235 (group West
+  $135); Austin $255, Houston $255, Minneapolis $235, New Orleans $300 (Central US $195); Fort
+  Lauderdale $300, Pensacola $300 (Florida & Gulf $290). Why: Price research for 30 more airports
+  (Dec 8, Mar 2-9, 2027) showed the cities in a group differ more than the group ceilings allow.
+  Typical low price plus the carry-on fee (about the cheapest 20%, the Nov 29 rule): Dallas $190
+  and Orange County $190 but Houston $255 and Austin $255; Denver $125, Las Vegas $135 and Phoenix
+  $135 but Seattle $195, San Diego $215, San Francisco $215 and Portland $235. New Orleans (typical
+  $295 to $475), Fort Lauderdale ($310 to $510) and Pensacola ($280 to $480) are set lower than
+  that rule gives ($375, $390, $360) to keep only real deals. The 10% drop rule (Dec 7) keeps
+  everyday fares from alerting at the higher ceilings. The other groups already fit: Eastern US,
+  Florida, Hawaii, territories and Canada. Caribbean stays $500, so Nassau (typical low $570),
+  Punta Cana ($620), Montego Bay ($780) and Aruba ($790) alert only on fares far under typical.
 - **Canada watched:** a new `ALSO_WATCHED_ABROAD` setting ({"Canada"}) lets Canadian cities alert
   under the $340 near-international ceiling (`NEAR_INTL_MAX`); an empty set goes back to beaches
   only. No new search: the everywhere search already returns Canada (Montreal, Victoria, Ottawa,
@@ -155,6 +177,20 @@ item to that day's entry once it's done.
   `DEAL_CHECK_BUDGET_TWICE_DAILY` of 100 applies while twice-daily mode is on. Why: about 500 of
   the 1,000 credits are spare, and checking more alerts shows how often the Explore price holds up
   on Google Flights, which decides how small the budget can be on 250.
+- **Regions regrouped:** the dashboard's region groups now match geography. "Alaska & territories"
+  became **Alaska** (Anchorage, Juneau and the other Alaska airports) and **Puerto Rico & USVI**
+  (San Juan, Saint Thomas, Saint Croix). "West" became **West Coast** (California, Oregon and
+  Washington, `WEST_COAST_CITIES`) and **Mountain & desert** (Las Vegas, Phoenix, Denver,
+  Albuquerque, Boise, Montana, Wyoming and the rest). "Mexico beaches" is now **Mexico** (only the
+  beach towns still alert; the rest of Mexico stays under "Not watched"). "Near international"
+  became **Canada**; Guatemala moved to "Caribbean & Central America". Settings renamed:
+  `ALASKA_TERRITORY_MAX` ($430) is now `ALASKA_MAX` and `PR_USVI_MAX` (both $430),
+  `SHORT_HAUL_WEST_MAX` ($135) is now `WEST_COAST_MAX` and `MOUNTAIN_DESERT_MAX` (both $135), and
+  `NEAR_INTL_MAX` ($340) is now `CANADA_MAX`; `ALASKA_TERRITORY_CITIES` is split into
+  `ALASKA_CITIES` and `PR_USVI_CITIES`. Every new group keeps its old ceiling, so no alert
+  changes. Why: Alaska is nowhere near the territories, and West mixed Seattle with Las Vegas, so
+  one always-cheap city (Las Vegas, usually about $107) set the whole group's line on the region
+  charts. The history files don't store regions, so past data is unaffected.
 
 ### Fixed
 - **Region searches waited for Dec 27 in twice-daily mode:** the first twice-daily run (Dec 8)
