@@ -205,6 +205,7 @@ HAWAII_CITIES = {
 # WARM_BEACHES_ONLY_ABROAD, these and the Mexican beach towns below are the only
 # international destinations that alert; everything abroad is still logged.
 WARM_BEACHES_ONLY_ABROAD = True
+ALSO_WATCHED_ABROAD = {"Canada"}  # Not beaches, but watched anyway (ceiling NEAR_INTL_MAX). Empty set = beaches only.
 CARIBBEAN_CENTRAL_AMERICA = {
     "Bahamas", "The Bahamas", "Jamaica", "Dominican Republic", "Puerto Rico", "U.S. Virgin Islands",
     "British Virgin Islands", "Cayman Islands", "Turks and Caicos", "Turks and Caicos Islands",
@@ -388,7 +389,7 @@ def is_watched(city: str, country: str) -> bool:
         return True
     if country == "Mexico":
         return city in MEXICO_BEACH_CITIES
-    return country in WARM_BEACH_COUNTRIES
+    return country in WARM_BEACH_COUNTRIES or country in ALSO_WATCHED_ABROAD
 
 
 def region_ceilings() -> dict[str, int]:
