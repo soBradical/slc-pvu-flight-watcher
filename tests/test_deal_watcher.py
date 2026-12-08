@@ -64,6 +64,7 @@ def load(stub_network=True):
     m.SHORT_HAUL_WEST_MAX = 110
     m.CENTRAL_US_MAX = 195
     m.EASTERN_US_MAX = 270
+    m.CITY_CEILINGS = {}  # the city-ceiling tests set this explicitly
     m.MEXICO_BEACH_MAX = 400
     m.CARIBBEAN_MAX = 500
     m.FLORIDA_GULF_MAX = 230
@@ -233,6 +234,10 @@ class TestCeilingsAndFees(unittest.TestCase):
         self.assertEqual((shipped.DEAL_CHECK_BUDGET, shipped.DEAL_CHECK_BUDGET_TWICE_DAILY), (30, 100))
         self.assertEqual(shipped.ALSO_WATCHED_ABROAD, {"Canada"})
         self.assertTrue(shipped.PVU_SEARCH)
+        self.assertEqual(shipped.CITY_CEILINGS, {
+            "Seattle": 195, "San Diego": 215, "San Francisco": 215, "Portland": 235,
+            "Austin": 255, "Houston": 255, "Minneapolis": 235, "New Orleans": 300,
+            "Fort Lauderdale": 300, "Pensacola": 300})
         self.assertEqual(len(shipped.CALENDAR_SWEEP), 33)
         self.assertFalse(hasattr(shipped, "HUB_SCAN_DAYS"), "hub scan removed Dec 5")
         self.assertEqual((shipped.DEALS_MIN_NIGHTS, shipped.DEALS_MAX_NIGHTS, shipped.RE_ALERT_AFTER_DAYS), (5, 10, 14))
@@ -835,6 +840,16 @@ class TestWarmBeachesOnly(InTempDir):
                 self.assertEqual(m.is_watched(city, country), want)
         m.WARM_BEACHES_ONLY_ABROAD = False
         self.assertTrue(m.is_watched("Poznan", "Poland"))
+
+    def test_city_ceilings_replace_the_group_ceiling(self):
+        m = load()
+        m.CITY_CEILINGS = {"Houston": 255, "Seattle": 195}
+        self.assertEqual(m.get_threshold("Houston", "United States"), 255)
+        self.assertEqual(m.get_threshold("Dallas", "United States"), m.CENTRAL_US_MAX)
+        self.assertEqual(m.get_threshold("Seattle", "United States"), 195)
+        self.assertEqual(m.get_threshold("Seattle", "Canada"), m.NEAR_INTL_MAX, "US cities only")
+        m.CITY_CEILINGS = {}
+        self.assertEqual(m.get_threshold("Houston", "United States"), m.CENTRAL_US_MAX)
 
     def test_canada_is_watched_with_the_near_international_ceiling(self):
         m = load()
