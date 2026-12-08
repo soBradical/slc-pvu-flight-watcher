@@ -57,6 +57,8 @@ def load(stub_network=True):
     m.DB_PATH, m.STATUS_PATH, m.HISTORY_DIR = "deals.db", "status.json", "history"
     m.PRICE_RESEARCH_PATH = os.path.join("history", "price-research.csv")
     m.SEARCH_TESTS_PATH = os.path.join("history", "search-tests.json")
+    m.PVU_SEARCH_PATH = os.path.join("history", "pvu-search.csv")
+    m.CALENDAR_SWEEP_PATH = os.path.join("history", "calendar-sweep.csv")
 
     # Pin everything you might tune, so tests check behavior, not today's numbers.
     m.SHORT_HAUL_WEST_MAX = 110
@@ -230,6 +232,8 @@ class TestCeilingsAndFees(unittest.TestCase):
         self.assertEqual((shipped.TWICE_DAILY_FROM, shipped.TWICE_DAILY_UNTIL), ("2026-12-08", "2027-01-08"))
         self.assertEqual((shipped.DEAL_CHECK_BUDGET, shipped.DEAL_CHECK_BUDGET_TWICE_DAILY), (30, 100))
         self.assertEqual(shipped.ALSO_WATCHED_ABROAD, {"Canada"})
+        self.assertTrue(shipped.PVU_SEARCH)
+        self.assertEqual(len(shipped.CALENDAR_SWEEP), 33)
         self.assertFalse(hasattr(shipped, "HUB_SCAN_DAYS"), "hub scan removed Dec 5")
         self.assertEqual((shipped.DEALS_MIN_NIGHTS, shipped.DEALS_MAX_NIGHTS, shipped.RE_ALERT_AFTER_DAYS), (5, 10, 14))
 
@@ -1515,7 +1519,7 @@ class TestWorkflowMenu(unittest.TestCase):
         return r.returncode, r.stdout.strip()
 
     def test_menu(self):
-        normal, test, bags, check, research, area, search = self.mode["options"]
+        normal, test, bags, check, research, area, search, sweep = self.mode["options"]
         self.assertIn(self.mode["default"], self.mode["options"])
         self.assertEqual(self.sh(""), (0, "RUN"), "scheduled runs have no inputs")
         self.assertEqual(self.sh(normal), (0, "RUN"))
@@ -1527,6 +1531,7 @@ class TestWorkflowMenu(unittest.TestCase):
                          (0, "RUN --price-research LAS,OGG 2027-02-09 2027-02-16"))
         self.assertEqual(self.sh(research)[0], 1)
         self.assertEqual(self.sh(search), (0, "RUN --search-test"))
+        self.assertEqual(self.sh(sweep), (0, "RUN --calendar-sweep"))
         self.assertEqual(self.sh(area), (0, "RUN --area-test"))
         self.assertEqual(self.sh(area, "caribbean mexico"), (0, "RUN --area-test caribbean mexico"))
         rc, out = self.sh(normal, "LIH 2027-01-07 2027-01-13")
@@ -1939,7 +1944,10 @@ class TestMonthSearch(InTempDir):
             def now(cls, tz=None):
                 return datetime(2026, 12, 8, 12, 0, tzinfo=tz or timezone.utc)
         m.datetime = FakeNow
+        self.assertEqual(m.monthly_scan_credits(), 8 * 2 * 30, "7 searches a run plus the Provo-only search")
+        m.PVU_SEARCH = False
         self.assertEqual(m.monthly_scan_credits(), 7 * 2 * 30)
+        m.PVU_SEARCH = True
         sched = m.search_schedule()
         for name in ("Month", "Deals", "Mexico", "Caribbean", "Alaska"):
             self.assertEqual(sched[name]["days"], m.WEEKDAYS)
@@ -1952,6 +1960,62 @@ class TestMonthSearch(InTempDir):
         self.assertEqual(m.deal_check_budget(), 30)
         m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2000-01-01", "2999-01-01"
         self.assertEqual(m.deal_check_budget(), 100)
+
+    def test_pvu_search_is_data_only_and_follows_twice_daily_mode(self):
+        m = self.env(hour=9)
+        m.PVU_SEARCH_PATH = os.path.join("history", "pvu-search.csv")
+        seen = []
+
+        def fake(dur, departure_id=None, arrival_area_id=None, bags=0, **kw):
+            seen.append(departure_id)
+            if departure_id == "PVU":
+                return [dest("Las Vegas", 140, "Breeze", code="LAS"), dest("Moab", 90, "Breeze", code="CNY")]
+            return [dest("Las Vegas", 107, "Frontier", code="LAS")]
+
+        m.fetch_explore_deals = fake
+        self.quiet(m.run)
+        self.assertNotIn("PVU", seen, "off outside twice-daily mode")
+        m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2026-12-08", "2027-01-08"
+        _, out = self.quiet(m.run)
+        self.assertIn("PVU", seen)
+        self.assertIn("PVU only: 2 priced destinations; 0 as cheap as the SLC/PVU search, 0 within $30 of it.", out)
+        with open(m.PVU_SEARCH_PATH, newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        las = next(r for r in rows if r["city"] == "Las Vegas")
+        self.assertEqual((las["pvu_price"], las["combined_price"], las["combined_airline"]), ("140", "107", "Frontier"))
+        self.assertEqual(next(r for r in rows if r["city"] == "Moab")["combined_price"], "")
+        with open("status.json") as fh:
+            status = json.load(fh)
+        self.assertEqual(status["searches"]["PVU"]["status"], "ok")
+        self.assertEqual(status["schedule"]["PVU"]["twice_until"], "2027-01-08")
+
+    def test_calendar_sweep(self):
+        m = live_module([])
+        m.CALENDAR_SWEEP = {"STT": "Saint Thomas", "SJU": "San Juan"}
+        urls = []
+
+        def fake_open(req, timeout=0):
+            urls.append(req.full_url)
+            if "arrival_id=SJU" in req.full_url:
+                return FakeResp(json.dumps({"error": "Google hasn't returned any results for this query."}).encode())
+            return FakeResp(json.dumps({"prices": [
+                {"outbound_date": "2027-02-01", "return_date": "2027-02-08", "price": 560, "low_price": True},
+                {"outbound_date": "2027-05-10", "return_date": "2027-05-17", "price": 640}]}).encode())
+
+        m.urlopen = fake_open
+        m.SERPAPI_KEY = "secret-key"
+        sys.argv = ["deal_watcher.py", "--calendar-sweep"]
+        rc, out = self.quiet(m.main)
+        self.assertEqual(rc, 1, "the failed destination is reported")
+        self.assertIn("arrival_id=STT", urls[0])
+        self.assertIn("round_trip_days=7", urls[0])
+        self.assertIn("stops=2", urls[0])
+        self.assertIn("STT Saint Thomas: 2 days, cheapest $560 (2027-02-01), median $640, 1 low-price days", out)
+        with open(m.CALENDAR_SWEEP_PATH, newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertEqual([(r["airport"], r["outbound_date"], r["price"], r["low_price"]) for r in rows],
+                         [("STT", "2027-02-01", "560", "1"), ("STT", "2027-05-10", "640", "0")])
+        self.assertNotIn("secret-key", open(m.CALENDAR_SWEEP_PATH).read())
 
     def test_not_a_month_search_day(self):
         m = self.env(hour=19)
