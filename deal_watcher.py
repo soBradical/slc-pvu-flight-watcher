@@ -429,10 +429,11 @@ def fetch_explore_deals(
     bags: int = 0,
     max_duration: int | None = None,
     month: int = 0,
+    extra: dict | None = None,
 ) -> list[dict]:
     """One Travel Explore search (1 credit). max_duration is in minutes for the flight
     out; None uses MAX_FLIGHT_HOURS, 0 means no limit. month 1-12 searches only that month
-    (0: the next 6 months)."""
+    (0: the next 6 months). extra adds or overrides request parameters (used by the search test)."""
     if max_duration is None:
         max_duration = MAX_FLIGHT_HOURS * 60
     params = {
@@ -455,6 +456,10 @@ def fetch_explore_deals(
         params["bags"] = bags
     if max_duration:
         params["max_duration"] = max_duration  # minutes
+    if extra:
+        params.update(extra)
+        if "interest" in params:
+            params.pop("travel_mode", None)  # Explore doesn't allow travel_mode together with interest
 
     query = urlencode(params)
     req = Request(f"https://serpapi.com/search?{query}")
@@ -1253,6 +1258,23 @@ def describe_trip(t: dict) -> str:
     return f"{t['from']} {clock(t['depart'])} -> {t['to']} {clock(t['arrive'])}, {stops}{total} ({t['airline']})"
 
 
+def price_insights_summary(data: dict) -> dict | None:
+    """Google's price insights from a Flights search (typical range, level, daily price history),
+    kept small for deal_checks and the dashboard. None if the response has none."""
+    insights = data.get("price_insights") or {}
+    low, high = (list(insights.get("typical_price_range") or []) + [None, None])[:2]
+    prices = sorted(p[1] for p in insights.get("price_history") or []
+                    if isinstance(p, (list, tuple)) and len(p) > 1 and isinstance(p[1], (int, float)))
+    if low is None and not prices and not insights.get("price_level"):
+        return None
+    out = {"level": insights.get("price_level") or "", "typical_low": low, "typical_high": high,
+           "lowest": insights.get("lowest_price")}
+    if prices:
+        out.update({"history_days": len(prices), "history_min": prices[0],
+                    "history_median": prices[len(prices) // 2], "history_max": prices[-1]})
+    return out
+
+
 def check_deal(conn: sqlite3.Connection, deal_key: str, airport_code: str, start_date: str, end_date: str) -> dict | None:
     """Look up the exact trip from SLC/PVU with a carry-on: outbound, return and booking
     options (3 credits). Returns a summary, or None when no check was made."""
@@ -1266,7 +1288,11 @@ def check_deal(conn: sqlite3.Connection, deal_key: str, airport_code: str, start
     result: dict = {"status": "partial", "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     try:
         spend_deal_credit(conn)
-        options = flight_options(fetch_flights(base))
+        first = fetch_flights(base)
+        options = flight_options(first)
+        insights = price_insights_summary(first)
+        if insights:
+            result["insights"] = insights  # free with the search: Google's typical range and recent prices
         outbound = pick_option(options, "departure_token")
         if outbound is None:
             result["status"] = "no-flights"
@@ -1328,6 +1354,11 @@ def deal_check_lines(check: dict | None, ceiling: int, exceptional: bool) -> str
     if cheap and isinstance(check.get("price"), (int, float)):
         lines.append(f"Cheapest: ${cheap['price']}, flight out {describe_trip(cheap['out'])}. "
                      f"Without layovers over {DEAL_CHECK_MAX_LAYOVER_MIN / 60:g} hours: ${check['price']}:")
+    ins = check.get("insights")
+    if ins and ins.get("typical_low") is not None and ins.get("typical_high") is not None:
+        lines.append(f"Google: {ins.get('level') or 'typical'} price; typical ${ins['typical_low']}-${ins['typical_high']}"
+                     + (f", last {ins['history_days']} days ${ins['history_min']}-${ins['history_max']}"
+                        if ins.get("history_days") else ""))
     lines.append("Out: " + describe_trip(check["out"]))
     if check.get("back"):
         lines.append("Back: " + describe_trip(check["back"]))
@@ -1663,6 +1694,96 @@ def run_area_test(areas: list[str], month: int = 0):
                   f", {d.get('number_of_stops')} stop(s), {fmt_gap(d.get('flight_duration') or 0)} out, "
                   f"{d.get('start_date')} to {d.get('end_date')}; ceiling ${get_threshold(d.get('name') or '', d.get('country') or '')}"
                   + watched)
+
+
+SEARCH_TESTS_PATH = os.path.join(HISTORY_DIR, "search-tests.json")
+US_AREA_ID = "/m/09c7w0"       # Google's ID for the United States
+BEACHES_INTEREST = "/m/0b3yr"  # Explore's "beaches" interest
+
+
+def known_cities() -> set[str]:
+    """Every city the price history has seen: what the normal searches already return."""
+    cities: set[str] = set()
+    for path in glob.glob(os.path.join(HISTORY_DIR, "prices-*.csv")):
+        try:
+            with open(path, newline="", encoding="utf-8") as fh:
+                cities.update(row.get("city") or "" for row in csv.DictReader(fh))
+        except OSError:
+            continue
+    return cities
+
+
+def run_search_test():
+    """Manual test, 4 SerpAPI credits: do other Explore options and the calendar search return
+    more useful data than the normal search? Each Explore variant is compared with the cities the
+    price history already has. Results go to data/history/search-tests.json. No alerts."""
+    known = known_cities()
+    base = {"bags": SEARCH_BAGS}
+    explore = [
+        ("Explore, max_price $300", {**base, "extra": {"max_price": 300}}),
+        ("Explore, beaches interest", {**base, "extra": {"interest": BEACHES_INTEREST}}),
+        ("Explore, United States only", {**base, "arrival_area_id": US_AREA_ID}),
+    ]
+    results = []
+    for label, kwargs in explore:
+        entry = {"test": label, "tested_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        try:
+            dests = fetch_explore_deals(TRIP_DURATIONS[0], **kwargs)
+            priced = sorted((d for d in dests if isinstance(d.get("flight_price"), (int, float))),
+                            key=lambda d: d["flight_price"])
+            new = [d for d in priced if (d.get("name") or "") not in known]
+            entry.update({
+                "destinations": len(dests), "priced": len(priced), "not_in_history": len(new),
+                "new": [{"city": d.get("name"), "country": d.get("country"), "price": d["flight_price"],
+                         "dates": f"{d.get('start_date')} to {d.get('end_date')}"} for d in new[:25]],
+                "cheapest": [{"city": d.get("name"), "price": d["flight_price"]} for d in priced[:5]],
+            })
+            print(f"{label}: {len(dests)} destinations, {len(priced)} priced, {len(new)} not seen in the history: "
+                  + ", ".join(f"{d.get('name')} ${d['flight_price']}" for d in new[:12]))
+        except Exception as exc:
+            entry["error"] = redact(str(exc))[:200]
+            print(f"{label}: failed - {entry['error']}")
+        results.append(entry)
+
+    # The calendar search: how far ahead does one lookup reach, and what does it return?
+    start = (datetime.now(UTAH_TIME) + timedelta(days=30)).date()
+    end = start + timedelta(days=180)
+    entry = {"test": "Calendar, SLC to STT, 9-day trips", "tested_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+             "asked": f"{start} to {end}"}
+    try:
+        query = urlencode({"engine": "google_flights_calendar", "departure_id": "SLC", "arrival_id": "STT",
+                           "date_range_start": str(start), "date_range_end": str(end), "round_trip_days": 9,
+                           "currency": "USD", "gl": "us", "hl": "en", "api_key": SERPAPI_KEY})
+        with urlopen(Request(f"https://serpapi.com/search?{query}"), timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if "error" in data:
+            raise RuntimeError(data["error"])
+        days = [p for p in data.get("prices") or [] if isinstance(p.get("price"), (int, float))]
+        entry.update({"days": len(days),
+                      "first": min((p["outbound_date"] for p in days), default=None),
+                      "last": max((p["outbound_date"] for p in days), default=None),
+                      "cheapest": min((p["price"] for p in days), default=None),
+                      "low_price_days": [p["outbound_date"] for p in days if p.get("low_price")][:30]})
+        print(f"Calendar SLC-STT: {len(days)} days priced, {entry['first']} to {entry['last']} (asked {start} to {end}), "
+              f"cheapest ${entry['cheapest']}, {len(entry['low_price_days'])} low-price days")
+    except Exception as exc:
+        entry["error"] = redact(str(exc))[:200]
+        print(f"Calendar: failed - {entry['error']}")
+    results.append(entry)
+
+    if not DRY_RUN:
+        os.makedirs(HISTORY_DIR, exist_ok=True)
+        try:
+            with open(SEARCH_TESTS_PATH, encoding="utf-8") as fh:
+                old = json.load(fh)
+        except (OSError, ValueError):
+            old = []
+        with open(SEARCH_TESTS_PATH, "w", encoding="utf-8") as fh:
+            json.dump(old + results, fh, indent=1)
+        print(f"Saved to {SEARCH_TESTS_PATH}.")
+    for entry in results:
+        if "error" in entry:
+            record_error(f"{entry['test']} failed: {entry['error']}")
 
 
 def run_bags_test():
@@ -2225,6 +2346,11 @@ def main() -> int:
              "(default caribbean; 1 SerpAPI credit each)",
     )
     parser.add_argument(
+        "--search-test", action="store_true",
+        help="try other Explore options and the calendar search (uses 4 SerpAPI credits; "
+             "results go to data/history/search-tests.json)",
+    )
+    parser.add_argument(
         "--bags-test", action="store_true",
         help="compare Explore prices with and without 1 carry-on bag (uses 2 SerpAPI credits)",
     )
@@ -2268,6 +2394,11 @@ def main() -> int:
             sys.exit("SERPAPI_KEY is not set.")
         run_area_test(areas, month)
         return 0
+    if args.search_test:
+        if not SERPAPI_KEY:
+            sys.exit("SERPAPI_KEY is not set.")
+        run_search_test()
+        return 1 if ERRORS else 0
     if args.bags_test:
         if not SERPAPI_KEY:
             sys.exit("SERPAPI_KEY is not set.")
