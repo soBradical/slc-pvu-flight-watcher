@@ -37,11 +37,12 @@ item to that day's entry once it's done.
   on Dec 7, which Explore didn't return. If it stays, consider Mon–Fri (`DEALS_SCAN_DAYS =
   "Mon,Tue,Wed,Thu,Fri"`, about +9 credits a month) only if the "new" count per Deals run shows
   that each run finds fares the last one didn't.
-- [ ] **Search test results (Dec 8):** read `data/history/search-tests.json` once the Search test
-  has run. Does `max_price`, the beaches interest or the US area return cities the normal search
-  never does (Explore returned the same 62 cities every run), and how far ahead does one calendar
-  lookup reach? Use it to decide where the 120 credits a month of Everywhere searches should go,
-  and whether the calendar can show "other good dates" on alerts (about 1 credit per alert).
+- [ ] **Suggested dates on alerts:** the Dec 8 Search test showed one Calendar lookup (1 credit)
+  returns 181 consecutive days, about 6 months, for one trip length. For Saint Thomas it found the
+  cheapest, $288, and 30 low-price days: leaving Sunday to Tuesday from Jan 11 to Mar 21, then
+  Apr 13 and Apr 25, none from May to July. Decide whether to add "other good dates" to alerts
+  and the dashboard (about 1 credit per alert, from the deal-check budget). Aviasales is a
+  free fallback to test.
 - [ ] **Hawaii search frequency:** run it on the morning run only (saves about 30 credits a
   month). Hawaii is 5 cities for 60 credits a month; in Nov 28 to Dec 8 only about 1 in 10 drops
   appeared and ended within one evening.
@@ -73,6 +74,11 @@ item to that day's entry once it's done.
   Dec 8 the normal search returned the same 62 cities every run, so about 120 credits a month
   re-check places already known, while Deals found 28 new cities for 4 credits. This shows
   whether another option returns places the normal search never does.
+  Result (Dec 8, 4 credits): `max_price` $300 returned 17 priced cities, all already known. The
+  beaches interest found 8 new places ($412 to $686, for example Sarasota, Havana, Nassau) and the
+  United States area 5 (Kansas City $300, Myrtle Beach $404, Alaska $633 and up). None came close
+  to a ceiling, so the normal search already covers the cheap places and the Explore options
+  aren't worth searching regularly. The Calendar search reached 181 days from one lookup.
 - **Google's price data on deal checks:** the first lookup of a deal check already returns Google's
   price level, typical range and about 60 days of daily prices for that route. It's now kept in
   `deal_checks` (`insights`), shown on the alert ("Google: low price; typical $385-$690, last 61
