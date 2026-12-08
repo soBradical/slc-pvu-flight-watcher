@@ -24,6 +24,15 @@ Decisions for the free plan (250 searches a month), made with about 3 weeks of t
 (Dec 8 to Jan 8) and applied on Jan 8, when twice-daily mode and the paid plan end. Move each
 item to that day's entry once it's done.
 
+- [ ] **Calendar sweep and price research:** run Calendar sweep (33 credits) and Price research
+  for 30 more airports (2 runs of 15) while the paid plan lasts. Then use
+  `data/history/calendar-sweep.csv` for each destination's cheapest months and usual price by
+  month, and `data/history/price-research.csv` for Google's typical ranges, to set the ceilings
+  and the best-month grid. Check that the sweep's prices include the carry-on (compare Saint
+  Thomas with the $288 fare of Jan 11-20).
+- [ ] **Provo-only search:** from `data/history/pvu-search.csv`, count how often Provo is as cheap
+  as, or within $30 of, the everywhere search's price, by city and airline (Breeze, Allegiant,
+  American), and decide whether Provo fares deserve their own alert.
 - [ ] **Twice-daily month (Dec 8 to Jan 8):** use the extra data to decide what the free plan
   keeps (about 184 scheduled plus 30 for deal checks). `TWICE_DAILY_UNTIL` ends it on Jan 8; then
   remove the README note and cancel the paid plan if it isn't wanted. Measure, from
@@ -103,6 +112,19 @@ item to that day's entry once it's done.
   `deal_checks` (`insights`), shown on the alert ("Google: low price; typical $385-$690, last 61
   days $296-$655") and in the dashboard's Trip details. It costs no extra credits. Shown only
   when Google returns it for that search.
+- **Calendar sweep:** a new "Calendar sweep (33 credits)" workflow option
+  (`--calendar-sweep`, destinations in `CALENDAR_SWEEP`). One Calendar lookup prices every
+  departure date for about 6 months, 7-day trips from SLC, up to 1 stop (`stops` and `bags` are
+  passed; the first run's prices show whether the search honors them). It saves one row per date
+  and destination to `data/history/calendar-sweep.csv`. Why: the Search test showed one lookup
+  returns 181 days for 1 credit; 33 lookups give each main destination its own price curve and
+  usual price by month, which feeds the best-month grid, the ceilings and the usual price.
+- **Provo-only search (data only):** while twice-daily mode is on (`PVU_SEARCH`), each run also
+  searches Explore from PVU alone (1 credit) and saves each city's price next to the everywhere
+  search's price to `data/history/pvu-search.csv`. No alerts. Why: the combined SLC/PVU search
+  returns only the cheaper airport, so Provo's price was hidden whenever Salt Lake was cheaper;
+  this shows what Provo costs and settles the open Provo question. It shows as "Provo only" on
+  the dashboard's schedule.
 - **Canada watched:** a new `ALSO_WATCHED_ABROAD` setting ({"Canada"}) lets Canadian cities alert
   under the $340 near-international ceiling (`NEAR_INTL_MAX`); an empty set goes back to beaches
   only. No new search: the everywhere search already returns Canada (Montreal, Victoria, Ottawa,
