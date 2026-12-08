@@ -100,7 +100,19 @@ Ceilings are round-trip dollars per person, carry-on included. Edit them at the 
 | `EUROPE_SA_MAX` | $580 | Europe and South America |
 | `LONG_HAUL_PACIFIC_MAX` | $750 | Asia, Oceania, the Middle East, Africa |
 
-The ceilings were set on Nov 29, 2026 from Google's typical price range for each region's main routes plus the carry-on fee. The data is in `data/history/price-research.csv`. A fare under its ceiling is roughly in the cheapest 20% for its route. Once a few weeks of data exist, review the ceilings against `data/history/prices-*.csv`.
+A few cities have their own ceiling in `CITY_CEILINGS`, which replaces their group's (US cities only):
+
+| City | Ceiling | Group ceiling |
+|---|---|---|
+| Seattle | $195 | $135 |
+| San Diego, San Francisco | $215 | $135 |
+| Portland | $235 | $135 |
+| Austin, Houston | $255 | $195 |
+| Minneapolis | $235 | $195 |
+| New Orleans | $300 | $195 |
+| Fort Lauderdale, Pensacola | $300 | $290 |
+
+The ceilings were set on Nov 29, 2026 from Google's typical price range for each region's main routes plus the carry-on fee. The city ceilings (Dec 8) use the same rule for 46 airports researched in total. The data is in `data/history/price-research.csv`. A fare under its ceiling is roughly in the cheapest 20% for its route. Once a few weeks of data exist, review the ceilings against `data/history/prices-*.csv`.
 
 ## Setup
 
@@ -176,7 +188,7 @@ Go to **Actions > Check SLC and PVU Flight Deals > Run workflow** and pick an op
 | Deal check | Box: `AIRPORT START END`, for example `DFW 2027-01-30 2027-02-08`. Prints that trip in full: flights, times, layovers, Google's typical price range and booking options with bag prices. No alerts. | up to 3 |
 | Price research | Box: `AIRPORTS START END [FROM]`, for example `LAS,MCO,OGG 2027-02-09 2027-02-16`. Add `SLC,PVU` at the end to search from both (default: SLC). For each airport, it prints the cheapest round trip (up to 1 stop, no bags), Google's typical price range and recent price history, and adds a line to `data/history/price-research.csv`. Used to set ceilings. No alerts. | 1 per airport (15 max) |
 | Search test | Tries other Explore options (a $300 price cap, the beaches interest, the United States as an area) and the calendar search (prices for each departure date from SLC to St. Thomas, 9-day trips). It compares each with the cities already in the price history and saves the results to `data/history/search-tests.json`. No alerts. | 4 |
-| Calendar sweep | Prices every departure date for the next 6 months, 7-day trips from SLC (up to 1 stop, carry-on included if the search honors it), to each of 33 destinations in `CALENDAR_SWEEP` (Hawaii, Mexico, the Caribbean, Florida and others). Saves one row per date to `data/history/calendar-sweep.csv`. Builds each destination's price curve by month and its usual price. No alerts. | 33 |
+| Calendar sweep | Prices every departure date for the next 6 months, 7-day trips from SLC (up to 1 stop), to each of 33 destinations in `CALENDAR_SWEEP` (Hawaii, Mexico, the Caribbean, Florida and others). Saves one row per date to `data/history/calendar-sweep.csv`. Builds each destination's price curve by month. Prices are base fares: budget airlines' fares leave out the carry-on (Las Vegas showed $38 against $102 with one), so use them for the shape of the prices, not exact amounts. No alerts. | 33 |
 | Area test | Box: up to 3 of `caribbean`, `mexico`, `alaska`, `central-america`, a Google `/m/` area ID or `everywhere`, optionally with `month=1`–`12`. Empty means `caribbean`. Example: `everywhere month=4`. Shows what Explore returns, with prices, airlines, ceilings and how many are watched. No alerts. | 1 per search |
 
 ## Dashboard
