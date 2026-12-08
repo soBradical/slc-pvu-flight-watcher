@@ -23,9 +23,12 @@ any). When an entry renames or replaces settings, name the old ones.
 Decisions waiting for the Dec 27 credit reset and about 4 weeks of price history. Move each
 item to that day's entry once it's done.
 
-- [ ] **Region searches and daily one-month search:** confirm they started on Dec 27
-  (`AREA_SCANS_FROM`, `MONTH_SCAN_DAILY_FROM`), then remove the pre-Dec 27 notes from the
-  README.
+- [ ] **Twice-daily month (Dec 8 to Jan 8):** check which of the extra runs found new cities or
+  deals (`data/history/prices-*.csv`, `source`), then decide what to keep on the free plan
+  (250 a month, about 184 scheduled). `TWICE_DAILY_UNTIL` ends it on Jan 8; also remove the
+  README note and cancel the paid plan if it isn't wanted.
+- [ ] **Region searches and daily one-month search:** confirm the Dec 27 settings still look right
+  for the free plan (`AREA_SCANS_FROM`, `MONTH_SCAN_DAILY_FROM`).
 - [ ] **Price ceilings:** recheck all of them against `data/history/prices-*.csv` and
   shoulder-season Price research (set Nov 29). Also check `ALERT_MIN_DROP_PCT` (10%, since Dec 7):
   which fares it held back (`not_a_drop` in each run's `status.json`, in the watcher's commits) and
@@ -84,6 +87,17 @@ item to that day's entry once it's done.
   `deal_checks` (`insights`), shown on the alert ("Google: low price; typical $385-$690, last 61
   days $296-$655") and in the dashboard's Trip details. It costs no extra credits. Shown only
   when Google returns it for that search.
+
+### Changed
+- **Twice-daily searches until Jan 8:** the Mexico, Caribbean, Alaska, one-month and Deals
+  searches now run every day on both runs (morning and evening) until the paid plan renews
+  (`TWICE_DAILY_FROM` "2026-12-08", `TWICE_DAILY_UNTIL` "2027-01-08"). The one-month search takes
+  a different month on each run. Before this: region searches started Dec 27 (Mexico Mon/Wed/Fri,
+  Caribbean Tue, Alaska Thu), the one-month search ran on Tue to Thu evenings (daily from Dec 27)
+  and Deals ran Mon/Wed/Fri on the first run. On Jan 8 those settings apply again by themselves.
+  Why: the Starter plan gives 1,000 searches until Jan 8 (about 31 days). Every search on both
+  runs is 7 credits a run, about 420, plus up to 30 for deal checks. The dashboard's schedule
+  shows "Twice a day until Jan 8" and its credits note uses about 14 a day.
 
 ## 2026-12-07
 
