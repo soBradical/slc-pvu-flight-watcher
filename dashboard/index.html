@@ -864,6 +864,11 @@ function checkLines(c, status, folded = false) {
   } else if (!folded) {
     lines.push(el("div", { class: "small", text: `Checked ${c.price != null ? money(c.price) : ""} with a carry-on (${fmtDay(c.checked_at.slice(0, 10))}):` }));
   }
+  const ins = c.insights;
+  if (ins && ins.typical_low != null && ins.typical_high != null) {
+    lines.push(el("div", { class: "small", text: `Google: ${ins.level || "typical"} price; typical ${money(ins.typical_low)}–${money(ins.typical_high)}`
+      + (ins.history_days ? `, last ${ins.history_days} days ${money(ins.history_min)}–${money(ins.history_max)}` : "") }));
+  }
   lines.push(el("div", { class: "small", text: `Out: ${legText(c.out)}` }));
   if (c.back) lines.push(el("div", { class: "small", text: `Back: ${legText(c.back)}` }));
   if (c.bags_note) lines.push(el("div", { class: "small", text: `Bags: ${c.bags_note}` }));
