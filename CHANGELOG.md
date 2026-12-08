@@ -37,6 +37,20 @@ item to that day's entry once it's done.
   on Dec 7, which Explore didn't return. If it stays, consider Mon–Fri (`DEALS_SCAN_DAYS =
   "Mon,Tue,Wed,Thu,Fri"`, about +9 credits a month) only if the "new" count per Deals run shows
   that each run finds fares the last one didn't.
+- [ ] **Search test results (Dec 8):** read `data/history/search-tests.json` once the Search test
+  has run. Does `max_price`, the beaches interest or the US area return cities the normal search
+  never does (Explore returned the same 62 cities every run), and how far ahead does one calendar
+  lookup reach? Use it to decide where the 120 credits a month of Everywhere searches should go,
+  and whether the calendar can show "other good dates" on alerts (about 1 credit per alert).
+- [ ] **Hawaii search frequency:** run it on the morning run only (saves about 30 credits a
+  month). Hawaii is 5 cities for 60 credits a month; in Nov 28 to Dec 8 only about 1 in 10 drops
+  appeared and ended within one evening.
+- [ ] **Caribbean search days:** add Thu and Sat to Tue (`AREA_SCANS["Caribbean"]["days"]`, about
+  +9 credits a month), since Saint Thomas, the best fare so far, came from outside Explore.
+- [ ] **Per-city alert line:** replace "10% under the median" with a line per city, for example
+  the cheapest fifth of that city's last 60 days, under the regional ceiling. Cities that swing
+  (Kauai $351 to $605) and cities that don't (Philadelphia flat at $249) need different lines.
+  Test it on the 34 days of data available by Jan 1 before switching.
 - [ ] **Deal-check budget:** decide January's `DEAL_CHECK_BUDGET` (30) once Deals is decided.
   From Dec 27 the scheduled searches use about 184 credits a month, which leaves about 36 spare
   with Deals and about 49 without. Use a round number. December stayed at 30 (26 used by Dec 7);
@@ -47,6 +61,23 @@ item to that day's entry once it's done.
   (best-month grid, deals per day, region vs. usual) or is removed (questioned Dec 5).
 - [ ] **Best-month grid:** add it to the dashboard from the `month-N` rows (approved Dec 5;
   needs about 3 weeks of daily one-month data). Scheduled for Jan 22.
+
+## 2026-12-08
+
+### Added
+- **Search test:** a new "Search test (4 credits)" option in the workflow (`--search-test`). It
+  tries three other Explore options (`max_price` $300, the beaches `interest`, and the United
+  States as `arrival_area_id`) and the Calendar search (a price for each departure date, SLC to
+  St. Thomas, 9-day trips, about 6 months ahead). It compares each with the cities already in the
+  price history and saves the results to `data/history/search-tests.json`. Why: in Nov 28 to
+  Dec 8 the normal search returned the same 62 cities every run, so about 120 credits a month
+  re-check places already known, while Deals found 28 new cities for 4 credits. This shows
+  whether another option returns places the normal search never does.
+- **Google's price data on deal checks:** the first lookup of a deal check already returns Google's
+  price level, typical range and about 60 days of daily prices for that route. It's now kept in
+  `deal_checks` (`insights`), shown on the alert ("Google: low price; typical $385-$690, last 61
+  days $296-$655") and in the dashboard's Trip details. It costs no extra credits. Shown only
+  when Google returns it for that search.
 
 ## 2026-12-07
 
