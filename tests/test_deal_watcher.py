@@ -228,6 +228,7 @@ class TestCeilingsAndFees(unittest.TestCase):
         self.assertEqual(shipped.AREA_SCANS_FROM, "2026-12-27")
         self.assertEqual((shipped.MONTH_SCAN_DAYS, shipped.MONTH_SCAN_DAILY_FROM), ("Tue,Wed,Thu", "2026-12-27"))
         self.assertEqual((shipped.TWICE_DAILY_FROM, shipped.TWICE_DAILY_UNTIL), ("2026-12-08", "2027-01-08"))
+        self.assertEqual((shipped.DEAL_CHECK_BUDGET, shipped.DEAL_CHECK_BUDGET_TWICE_DAILY), (30, 100))
         self.assertFalse(hasattr(shipped, "HUB_SCAN_DAYS"), "hub scan removed Dec 5")
         self.assertEqual((shipped.DEALS_MIN_NIGHTS, shipped.DEALS_MAX_NIGHTS, shipped.RE_ALERT_AFTER_DAYS), (5, 10, 14))
 
@@ -1897,6 +1898,16 @@ class TestMonthSearch(InTempDir):
         self.assertEqual(len(evening), 1)
         self.assertNotEqual(evening[0], morning[0], "the evening run takes another month")
 
+    def test_twice_daily_starts_region_searches_before_their_start_date(self):
+        m = self.env(hour=9)
+        m.AREA_SCANS_FROM = "2026-12-27"  # still in the future
+        m.AREA_SCANS = {"Mexico": {"area": "/m/0b90_r", "days": "Mon", "max_hours": 11}}  # a Monday-only search; today is Tuesday
+        self.assertFalse(m.area_scans_started())
+        m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2026-12-08", "2027-01-08"
+        self.assertTrue(m.area_scans_started())
+        self.quiet(m.run)
+        self.assertIn(("/m/0b90_r", 0), self.calls, "Mexico ran although it's not a Monday")
+
     def test_twice_daily_ends_on_the_renewal_date(self):
         m = self.env(hour=19)
         m.MONTH_SCAN_DAYS, m.MONTH_SCAN_DAILY_FROM = "Wed", "2099-01-01"
@@ -1924,6 +1935,13 @@ class TestMonthSearch(InTempDir):
             self.assertEqual(sched[name]["days"], m.WEEKDAYS)
             self.assertEqual(sched[name]["twice_until"], "2027-01-08")
         self.assertNotIn("once", sched["Mexico"])
+
+    def test_twice_daily_raises_the_deal_check_budget(self):
+        m = load()
+        m.DEAL_CHECK_BUDGET, m.DEAL_CHECK_BUDGET_TWICE_DAILY = 30, 100
+        self.assertEqual(m.deal_check_budget(), 30)
+        m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2000-01-01", "2999-01-01"
+        self.assertEqual(m.deal_check_budget(), 100)
 
     def test_not_a_month_search_day(self):
         m = self.env(hour=19)
