@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-08T18:17:45+00:00",
- "credits_left": 996,
+ "last_run": "2026-12-08T18:25:59+00:00",
+ "credits_left": 986,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -15,42 +15,38 @@
   },
   "SLC-Hawaii": {
    "status": "empty",
-   "runs_in_a_row": 1
+   "runs_in_a_row": 2
   },
   "Month": {
    "status": "empty",
-   "runs_in_a_row": 1
+   "runs_in_a_row": 2
   },
   "Mexico": {
-   "status": "starts",
-   "from": "2026-12-27"
+   "status": "ok",
+   "results": 47
   },
   "Caribbean": {
-   "status": "starts",
-   "from": "2026-12-27"
+   "status": "ok",
+   "results": 56
   },
   "Alaska": {
-   "status": "starts",
-   "from": "2026-12-27"
+   "status": "ok",
+   "results": 30
   },
   "Deals": {
-   "status": "ok",
-   "results": 30,
-   "kept": 14,
-   "new": 11,
-   "with_usual": 14
+   "status": "skipped"
   }
  },
  "feeds": {
   "The Flight Deal": {
    "status": "failing",
-   "runs_in_a_row": 1
+   "runs_in_a_row": 2
   }
  },
  "errors": [],
  "carry_on_estimated_until": null,
- "deal_checks_used": 0,
- "deal_check_budget": 30,
+ "deal_checks_used": 4,
+ "deal_check_budget": 100,
  "deal_check_max_layover_min": 240,
  "pvu_airlines": {
   "allegiant": "PVU",
@@ -143,6 +139,20 @@
   }
  },
  "recent_alerts": [
+  {
+   "sent_at": "2026-12-08T18:25:59.857896+00:00",
+   "title": "$384 RT/person: SLC -> San Juan (SJU)",
+   "city": "San Juan",
+   "price": 384,
+   "url": "https://www.google.com/travel/explore?hl=en&gl=us&curr=USD&tfs=CBwQAxoeEgoyMDI3LTAxLTI4agcIARIDU0xDagcIARIDUFZVGh4SCjIwMjctMDItMDNyBwgBEgNTTENyBwgBEgNQVlVAAUgBcAGCAQsI____________AZgBAbIBDioMCAMSCC9tLzBmdzR2"
+  },
+  {
+   "sent_at": "2026-12-08T18:25:31.079050+00:00",
+   "title": "$299 RT/person: SLC -> Saint Croix (STX)",
+   "city": "Saint Croix",
+   "price": 299,
+   "url": "https://www.google.com/travel/explore?hl=en&gl=us&curr=USD&tfs=CBwQAxoeEgoyMDI3LTAxLTI0agcIARIDU0xDagcIARIDUFZVGh4SCjIwMjctMDItMDFyBwgBEgNTTENyBwgBEgNQVlVAAUgBcAGCAQsI____________AZgBAbIBDyoNCAMSCS9tLzAxaGQ2Mw"
+  },
   {
    "sent_at": "2026-12-07T16:17:53.282764+00:00",
    "title": "$207 RT/person: SLC -> Akron (CAK)",
@@ -260,6 +270,76 @@
   }
  ],
  "deal_checks": {
+  "SLC/PVU|San Juan|2027-01-28|2027-02-03": {
+   "status": "ok",
+   "checked_at": "2026-12-08T18:25:31+00:00",
+   "out": {
+    "from": "SLC",
+    "to": "SJU",
+    "depart": "2027-01-28 08:15",
+    "arrive": "2027-01-28 21:54",
+    "airline": "American",
+    "layovers": [
+     [
+      "DFW",
+      192
+     ]
+    ],
+    "total_min": 639
+   },
+   "price": 384,
+   "back": {
+    "from": "SJU",
+    "to": "SLC",
+    "depart": "2027-02-03 15:41",
+    "arrive": "2027-02-04 00:05",
+    "airline": "American",
+    "layovers": [
+     [
+      "ORD",
+      116
+     ]
+    ],
+    "total_min": 684
+   },
+   "fares": [],
+   "bags_note": "carry-on included on every fare"
+  },
+  "SLC/PVU|Saint Croix|2027-01-24|2027-02-01": {
+   "status": "ok",
+   "checked_at": "2026-12-08T18:25:22+00:00",
+   "out": {
+    "from": "SLC",
+    "to": "STX",
+    "depart": "2027-01-24 00:50",
+    "arrive": "2027-01-24 15:04",
+    "airline": "American",
+    "layovers": [
+     [
+      "MIA",
+      220
+     ]
+    ],
+    "total_min": 674
+   },
+   "price": 299,
+   "back": {
+    "from": "STX",
+    "to": "SLC",
+    "depart": "2027-02-01 15:54",
+    "arrive": "2027-02-01 23:16",
+    "airline": "American",
+    "layovers": [
+     [
+      "MIA",
+      95
+     ]
+    ],
+    "total_min": 622
+   },
+   "fares": [],
+   "bags_note": "carry-on included on every fare"
+  },
   "SLC/PVU|Akron|2026-12-31|2027-01-06": {
    "status": "ok",
    "checked_at": "2026-12-07T16:17:42+00:00",
@@ -780,7 +860,54 @@
   "direct|Florence|Italy": "Not watched",
   "direct|Grand Rapids|United States": "Eastern US",
   "direct|Lawton|United States": "Central US",
-  "direct|Caracas|Venezuela": "Not watched"
+  "direct|Caracas|Venezuela": "Not watched",
+  "direct|Mexico City|Mexico": "Not watched",
+  "direct|Cancún|Mexico": "Mexico beaches",
+  "direct|Puerto Vallarta|Mexico": "Mexico beaches",
+  "direct|Oaxaca|Mexico": "Not watched",
+  "direct|Cozumel|Mexico": "Mexico beaches",
+  "direct|Tulum|Mexico": "Mexico beaches",
+  "direct|Merida|Mexico": "Not watched",
+  "direct|Guadalajara|Mexico": "Not watched",
+  "direct|Puerto Escondido|Mexico": "Mexico beaches",
+  "direct|Acapulco|Mexico": "Mexico beaches",
+  "direct|La Paz|Mexico": "Mexico beaches",
+  "direct|Heroica Veracruz|Mexico": "Not watched",
+  "direct|San Luis Potosi|Mexico": "Not watched",
+  "direct|Morelia|Mexico": "Not watched",
+  "direct|Ixtapa|Mexico": "Mexico beaches",
+  "direct|Ciudad Juárez|Mexico": "Not watched",
+  "direct|Manzanillo|Mexico": "Mexico beaches",
+  "direct|Hermosillo|Mexico": "Not watched",
+  "direct|Tuxtla Gutiérrez|Mexico": "Not watched",
+  "direct|Leon|Mexico": "Not watched",
+  "direct|Culiacán|Mexico": "Not watched",
+  "direct|Aruba|Aruba": "Caribbean & Central America",
+  "direct|Curaçao|Curaçao": "Caribbean & Central America",
+  "direct|San Juan|Puerto Rico": "Alaska & territories",
+  "direct|Punta Cana|Dominican Republic": "Caribbean & Central America",
+  "direct|Havana|Cuba": "Not watched",
+  "direct|Nassau|Bahamas": "Caribbean & Central America",
+  "direct|Sint Maarten|Sint Maarten": "Caribbean & Central America",
+  "direct|Montego Bay|Jamaica": "Caribbean & Central America",
+  "direct|Bonaire|Caribbean Netherlands": "Caribbean & Central America",
+  "direct|Santo Domingo|Dominican Republic": "Caribbean & Central America",
+  "direct|Grand Cayman|Cayman Islands": "Caribbean & Central America",
+  "direct|Saint Croix|U.S. Virgin Islands": "Alaska & territories",
+  "direct|Ocho Rios|Jamaica": "Caribbean & Central America",
+  "direct|Saint Kitts|St. Kitts & Nevis": "Caribbean & Central America",
+  "direct|Puerto Plata|Dominican Republic": "Caribbean & Central America",
+  "direct|Tortola|British Virgin Islands": "Caribbean & Central America",
+  "direct|Kingston|Jamaica": "Caribbean & Central America",
+  "direct|Providenciales|Turks & Caicos Islands": "Caribbean & Central America",
+  "direct|Port of Spain|Trinidad & Tobago": "Caribbean & Central America",
+  "direct|Freeport|Bahamas": "Caribbean & Central America",
+  "direct|Santiago de los Caballeros|Dominican Republic": "Caribbean & Central America",
+  "direct|Anchorage|United States": "Alaska & territories",
+  "direct|Juneau|United States": "Alaska & territories",
+  "direct|Fairbanks|United States": "Alaska & territories",
+  "direct|Ketchikan|United States": "Alaska & territories",
+  "direct|Sitka|United States": "Alaska & territories"
  },
  "places": {
   "Honolulu|United States": [
@@ -1046,6 +1173,206 @@
   "Bismarck|United States": [
    46.804,
    -100.788
+  ],
+  "Mexico City|Mexico": [
+   19.433,
+   -99.133
+  ],
+  "Cancún|Mexico": [
+   21.162,
+   -86.852
+  ],
+  "Puerto Vallarta|Mexico": [
+   20.657,
+   -105.211
+  ],
+  "Oaxaca|Mexico": [
+   17.073,
+   -96.727
+  ],
+  "Cozumel|Mexico": [
+   20.423,
+   -86.922
+  ],
+  "Tulum|Mexico": [
+   20.211,
+   -87.465
+  ],
+  "Merida|Mexico": [
+   20.967,
+   -89.593
+  ],
+  "Guadalajara|Mexico": [
+   20.675,
+   -103.347
+  ],
+  "Puerto Escondido|Mexico": [
+   15.868,
+   -97.08
+  ],
+  "Santiago de Querétaro|Mexico": [
+   20.589,
+   -100.39
+  ],
+  "Acapulco|Mexico": [
+   16.864,
+   -99.882
+  ],
+  "La Paz|Mexico": [
+   24.143,
+   -110.313
+  ],
+  "Heroica Veracruz|Mexico": [
+   19.174,
+   -96.134
+  ],
+  "San Luis Potosi|Mexico": [
+   22.152,
+   -100.973
+  ],
+  "Morelia|Mexico": [
+   19.706,
+   -101.195
+  ],
+  "Ixtapa|Mexico": [
+   17.663,
+   -101.593
+  ],
+  "Ciudad Juárez|Mexico": [
+   31.69,
+   -106.425
+  ],
+  "Manzanillo|Mexico": [
+   19.054,
+   -104.317
+  ],
+  "Chihuahua|Mexico": [
+   28.643,
+   -106.059
+  ],
+  "Hermosillo|Mexico": [
+   29.073,
+   -110.956
+  ],
+  "Tuxtla Gutiérrez|Mexico": [
+   16.752,
+   -93.103
+  ],
+  "Leon|Mexico": [
+   21.125,
+   -101.686
+  ],
+  "Culiacán|Mexico": [
+   24.809,
+   -107.394
+  ],
+  "Aruba|Aruba": [
+   12.521,
+   -69.968
+  ],
+  "Curaçao|Curaçao": [
+   12.17,
+   -68.99
+  ],
+  "San Juan|Puerto Rico": [
+   18.415,
+   -66.059
+  ],
+  "Punta Cana|Dominican Republic": [
+   18.56,
+   -68.373
+  ],
+  "Havana|Cuba": [
+   23.134,
+   -82.359
+  ],
+  "Nassau|Bahamas": [
+   25.044,
+   -77.35
+  ],
+  "Sint Maarten|Sint Maarten": [
+   18.042,
+   -63.055
+  ],
+  "Montego Bay|Jamaica": [
+   18.471,
+   -77.923
+  ],
+  "Bonaire|Caribbean Netherlands": [
+   12.202,
+   -68.262
+  ],
+  "Santo Domingo|Dominican Republic": [
+   18.463,
+   -69.936
+  ],
+  "Grand Cayman|Cayman Islands": [
+   19.322,
+   -81.241
+  ],
+  "Saint Thomas|U.S. Virgin Islands": [
+   18.338,
+   -64.894
+  ],
+  "Saint Croix|U.S. Virgin Islands": [
+   17.725,
+   -64.835
+  ],
+  "Ocho Rios|Jamaica": [
+   18.407,
+   -77.103
+  ],
+  "Saint Kitts|St. Kitts & Nevis": [
+   17.343,
+   -62.756
+  ],
+  "Puerto Plata|Dominican Republic": [
+   19.786,
+   -70.688
+  ],
+  "Tortola|British Virgin Islands": [
+   18.433,
+   -64.633
+  ],
+  "Kingston|Jamaica": [
+   18.018,
+   -76.81
+  ],
+  "Providenciales|Turks & Caicos Islands": [
+   21.774,
+   -72.272
+  ],
+  "Port of Spain|Trinidad & Tobago": [
+   10.654,
+   -61.51
+  ],
+  "Freeport|Bahamas": [
+   26.533,
+   -78.643
+  ],
+  "Santiago de los Caballeros|Dominican Republic": [
+   19.479,
+   -70.693
+  ],
+  "Anchorage|United States": [
+   61.218,
+   -149.9
+  ],
+  "Juneau|United States": [
+   58.3,
+   -134.42
+  ],
+  "Fairbanks|United States": [
+   64.84,
+   -147.72
+  ],
+  "Ketchikan|United States": [
+   55.342,
+   -131.646
+  ],
+  "Sitka|United States": [
+   57.053,
+   -135.335
   ]
  }
 }
