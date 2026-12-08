@@ -39,11 +39,9 @@ item to that day's entry once it's done.
     there is a week of data).
   - Firm up ceilings and the usual price: Price research for about 30 key airports (about 30
     credits) and a test of Aviasales as a free source.
-- [ ] **Search areas:** Central America and the South Pacific are watched (`CARIBBEAN_CENTRAL_AMERICA`,
-  `SOUTH_PACIFIC`) but no search returns them: none are in the price history. Run Area test
-  with `central-america /m/059g4 /m/05nrg` (North America and Oceania, 3 credits), then decide
-  whether one wider search can replace Mexico, Caribbean and Alaska, and whether to add Central
-  America and the South Pacific. Canada: check which Canadian fares alerted at $340.
+- [ ] **Canada ceiling:** check which Canadian fares alerted or came close at $340
+  (`NEAR_INTL_MAX`; Montreal was $341 on Dec 8) and decide whether $340 is too low. Canadian fares
+  from SLC run $340 to $630.
 - [ ] **Region searches, one-month search and Deals on the free plan:** pick their days from the
   twice-daily results above (now `AREA_SCANS` Mon/Wed/Fri, Tue and Thu; `MONTH_SCAN_DAILY_FROM`
   evenings every day; `DEALS_SCAN_DAYS` Mon/Wed/Fri). If the evidence is thin, keep these, which
@@ -110,6 +108,16 @@ item to that day's entry once it's done.
   only. No new search: the everywhere search already returns Canada (Montreal, Victoria, Ottawa,
   Toronto, Québec City in the 27 runs since Nov 28; Montreal's cheapest was $326, Victoria $469).
   Until now they were logged under "Not watched".
+  Area test (Dec 8, 3 credits) on wider areas, to see whether fewer searches could cover more:
+  - Central America: 22 places, only 4 with a price ($629 Liberia, $648 Guatemala City, $670
+    Belize City, $750 San José), all above the $500 ceiling.
+  - North America (`/m/059g4`): 65 places, 43 of them in the United States, 12 in Canada
+    (Montreal $341, Winnipeg $547, Vancouver $590, Toronto $628) and only 9 Mexican or Caribbean.
+    It can't replace the Mexico and Caribbean searches, which add 43 and 55 places the everywhere
+    search doesn't return.
+  - Oceania (`/m/05nrg`): 82 places, only 2 with a price (Kailua-Kona and Hilo, which we already
+    watch). No South Pacific fares came back from SLC.
+  Decision: keep the three region searches, and add no Central America or South Pacific search.
 
 ### Changed
 - **Twice-daily searches until Jan 8:** the Mexico, Caribbean, Alaska, one-month and Deals
