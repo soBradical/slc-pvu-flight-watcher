@@ -20,51 +20,64 @@ any). When an entry renames or replaces settings, name the old ones.
 
 ## Upcoming: Jan 1 recheck
 
-Decisions waiting for the Dec 27 credit reset and about 4 weeks of price history. Move each
+Decisions for the free plan (250 searches a month), made with about 3 weeks of twice-daily data
+(Dec 8 to Jan 8) and applied on Jan 8, when twice-daily mode and the paid plan end. Move each
 item to that day's entry once it's done.
 
-- [ ] **Twice-daily month (Dec 8 to Jan 8):** check which of the extra runs found new cities or
-  deals (`data/history/prices-*.csv`, `source`), then decide what to keep on the free plan
-  (250 a month, about 184 scheduled). `TWICE_DAILY_UNTIL` ends it on Jan 8; also remove the
-  README note and cancel the paid plan if it isn't wanted.
-- [ ] **Region searches and daily one-month search:** confirm the Dec 27 settings still look right
-  for the free plan (`AREA_SCANS_FROM`, `MONTH_SCAN_DAILY_FROM`).
+- [ ] **Twice-daily month (Dec 8 to Jan 8):** use the extra data to decide what the free plan
+  keeps (about 184 scheduled plus 30 for deal checks). `TWICE_DAILY_UNTIL` ends it on Jan 8; then
+  remove the README note and cancel the paid plan if it isn't wanted. Measure, from
+  `data/history/prices-*.csv` (`scan`, `source`, `observed_at`):
+  - Morning vs. evening: do evening runs add alerts or drops the morning missed? If not, the
+    everywhere search can run once a day (saves about 60 credits a month).
+  - How long drops last (17 of 21 lasted 2 or more runs through Dec 8): if most last a day or
+    more, once a day is enough.
+  - Which weekdays Mexico, Caribbean, Alaska and Deals find new cities or drops.
+  - Which months (2 to 6 ahead) of the one-month search produce deals.
+  - Which searches mostly repeat the others (cities found by no other search).
+  - Alerts and new cities per credit for each search, as one ranked table (build the report once
+    there is a week of data).
+  - Firm up ceilings and the usual price: Price research for about 30 key airports (about 30
+    credits) and a test of Aviasales as a free source.
+- [ ] **Region searches, one-month search and Deals on the free plan:** pick their days from the
+  twice-daily results above (now `AREA_SCANS` Mon/Wed/Fri, Tue and Thu; `MONTH_SCAN_DAILY_FROM`
+  evenings every day; `DEALS_SCAN_DAYS` Mon/Wed/Fri). If the evidence is thin, keep these, which
+  already fit in 250.
 - [ ] **Price ceilings:** recheck all of them against `data/history/prices-*.csv` and
   shoulder-season Price research (set Nov 29). Also check `ALERT_MIN_DROP_PCT` (10%, since Dec 7):
   which fares it held back (`not_a_drop` in each run's `status.json`, in the watcher's commits) and
   whether any were real deals.
 - [ ] **One-month baselines:** build per-city, per-month baselines from the `month-N` rows
-  (since Dec 5).
-- [ ] **Deals trial:** if it still adds nothing the Explore searches missed, turn it off
-  (`DEALS_SCAN_DAYS = ""`) (since Dec 4). It found the $288 Saint Thomas and $207 Akron alerts
-  on Dec 7, which Explore didn't return. If it stays, consider Mon–Fri (`DEALS_SCAN_DAYS =
-  "Mon,Tue,Wed,Thu,Fri"`, about +9 credits a month) only if the "new" count per Deals run shows
-  that each run finds fares the last one didn't.
-- [ ] **Suggested dates on alerts:** the Dec 8 Search test showed one Calendar lookup (1 credit)
-  returns 181 consecutive days, about 6 months, for one trip length. For Saint Thomas it found the
-  cheapest, $288, and 30 low-price days: leaving Sunday to Tuesday from Jan 11 to Mar 21, then
-  Apr 13 and Apr 25, none from May to July. Decide whether to add "other good dates" to alerts
-  and the dashboard (about 1 credit per alert, from the deal-check budget). Aviasales is a
-  free fallback to test.
+  (since Dec 5; twice a day from Dec 8).
+- [ ] **Deals trial:** keep it only if it still adds fares the Explore searches missed (since
+  Dec 4). It found the $288 Saint Thomas and $207 Akron alerts on Dec 7, which Explore didn't
+  return. It runs every run until Jan 8, so the "new" count per run shows which days and which
+  run (morning or evening) find fares the one before didn't; set `DEALS_SCAN_DAYS` from that.
+- [ ] **Suggested dates on alerts (tabled Dec 8):** one Calendar lookup (1 credit) returns 181
+  consecutive days for one trip length (Saint Thomas: cheapest $288, 30 low-price days, leaving
+  Sunday to Tuesday from Jan 11 to Mar 21, then Apr 13 and Apr 25, none May to July). A mockup
+  ("Sample dates": same price as the deal, three at most, in Trip details and the alert) was made
+  and shelved because it isn't clear what it adds. Revisit only if alerts need it; about 1
+  credit per checked alert, from the deal-check budget.
 - [ ] **Hawaii search frequency:** run it on the morning run only (saves about 30 credits a
-  month). Hawaii is 5 cities for 60 credits a month; in Nov 28 to Dec 8 only about 1 in 10 drops
-  appeared and ended within one evening.
-- [ ] **Caribbean search days:** add Thu and Sat to Tue (`AREA_SCANS["Caribbean"]["days"]`, about
-  +9 credits a month), since Saint Thomas, the best fare so far, came from outside Explore.
+  month), if the morning vs. evening comparison above shows the evening run adds little. Hawaii is
+  5 cities for 60 credits a month; in Nov 28 to Dec 8 only about 1 in 10 drops appeared and ended
+  within one evening.
 - [ ] **Per-city alert line:** replace "10% under the median" with a line per city, for example
   the cheapest fifth of that city's last 60 days, under the regional ceiling. Cities that swing
   (Kauai $351 to $605) and cities that don't (Philadelphia flat at $249) need different lines.
-  Test it on the 34 days of data available by Jan 1 before switching.
-- [ ] **Deal-check budget:** decide January's `DEAL_CHECK_BUDGET` (30) once Deals is decided.
-  From Dec 27 the scheduled searches use about 184 credits a month, which leaves about 36 spare
-  with Deals and about 49 without. Use a round number. December stayed at 30 (26 used by Dec 7);
-  raise it to 35 only if it runs out before Dec 27.
+  Test it on the data available by Jan 1 before switching.
+- [ ] **Deal-check budget:** set the free plan's `DEAL_CHECK_BUDGET` (30) from the 100-credit
+  month: how many alerts got checked, how often the checked price matched the Explore price, and
+  whether any alert was missed for lack of budget. Use a round number. The scheduled searches
+  use about 184 a month on the free plan, which leaves about 36 spare, or about 49 without Deals.
 - [ ] **United carry-on estimate:** review `UNITED_NA_CARRY_ON_RT` ($45). One fare to Ottawa
   showed +$120 (Nov 29).
 - [ ] **Region charts:** decide whether "Cheapest fare per day, by region" stays, is replaced
   (best-month grid, deals per day, region vs. usual) or is removed (questioned Dec 5).
 - [ ] **Best-month grid:** add it to the dashboard from the `month-N` rows (approved Dec 5;
-  needs about 3 weeks of daily one-month data). Scheduled for Jan 22.
+  needs about 3 weeks of daily one-month data, which twice-daily mode provides by about Dec 29).
+  Scheduled for Jan 22.
 
 ## 2026-12-08
 
@@ -98,6 +111,16 @@ item to that day's entry once it's done.
   Why: the Starter plan gives 1,000 searches until Jan 8 (about 31 days). Every search on both
   runs is 7 credits a run, about 420, plus up to 30 for deal checks. The dashboard's schedule
   shows "Twice a day until Jan 8" and its credits note uses about 14 a day.
+- **Deal-check budget 100 until Jan 8:** `DEAL_CHECK_BUDGET` stays 30; a new
+  `DEAL_CHECK_BUDGET_TWICE_DAILY` of 100 applies while twice-daily mode is on. Why: about 500 of
+  the 1,000 credits are spare, and checking more alerts shows how often the Explore price holds up
+  on Google Flights, which decides how small the budget can be on 250.
+
+### Fixed
+- **Region searches waited for Dec 27 in twice-daily mode:** the first twice-daily run (Dec 8)
+  showed Mexico, Caribbean and Alaska as "Not started", because they still waited for
+  `AREA_SCANS_FROM` (Dec 27). Twice-daily mode now starts them at once. Found from that run's
+  `status.json`; the tests had set the start date to the past.
 
 ## 2026-12-07
 
