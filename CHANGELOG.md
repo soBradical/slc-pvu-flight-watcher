@@ -39,6 +39,11 @@ item to that day's entry once it's done.
     there is a week of data).
   - Firm up ceilings and the usual price: Price research for about 30 key airports (about 30
     credits) and a test of Aviasales as a free source.
+- [ ] **Search areas:** Central America and the South Pacific are watched (`CARIBBEAN_CENTRAL_AMERICA`,
+  `SOUTH_PACIFIC`) but no search returns them: none are in the price history. Run Area test
+  with `central-america /m/059g4 /m/05nrg` (North America and Oceania, 3 credits), then decide
+  whether one wider search can replace Mexico, Caribbean and Alaska, and whether to add Central
+  America and the South Pacific. Canada: check which Canadian fares alerted at $340.
 - [ ] **Region searches, one-month search and Deals on the free plan:** pick their days from the
   twice-daily results above (now `AREA_SCANS` Mon/Wed/Fri, Tue and Thu; `MONTH_SCAN_DAILY_FROM`
   evenings every day; `DEALS_SCAN_DAYS` Mon/Wed/Fri). If the evidence is thin, keep these, which
@@ -100,6 +105,11 @@ item to that day's entry once it's done.
   `deal_checks` (`insights`), shown on the alert ("Google: low price; typical $385-$690, last 61
   days $296-$655") and in the dashboard's Trip details. It costs no extra credits. Shown only
   when Google returns it for that search.
+- **Canada watched:** a new `ALSO_WATCHED_ABROAD` setting ({"Canada"}) lets Canadian cities alert
+  under the $340 near-international ceiling (`NEAR_INTL_MAX`); an empty set goes back to beaches
+  only. No new search: the everywhere search already returns Canada (Montreal, Victoria, Ottawa,
+  Toronto, Québec City in the 27 runs since Nov 28; Montreal's cheapest was $326, Victoria $469).
+  Until now they were logged under "Not watched".
 
 ### Changed
 - **Twice-daily searches until Jan 8:** the Mexico, Caribbean, Alaska, one-month and Deals
