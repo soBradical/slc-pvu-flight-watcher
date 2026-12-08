@@ -77,6 +77,7 @@ It prefers flights with no layover over 4 hours (`DEAL_CHECK_MAX_LAYOVER_MIN`) a
 - whether it leaves from SLC or PVU
 - times, layovers and total travel time in each direction
 - the fares on offer and their bag rules, for example "Basic Fare $130 (bags not listed); Economy Bundle $210 (1 free carry-on)"
+- Google's own view of the route, when the search returns it: its price level and typical range, and the lowest and highest price of the last days ("Google: low price; typical $385-$690, last 61 days $296-$655"). It comes free with the first lookup and is saved with the deal check, so the dashboard's Trip details show it too.
 
 Deal checks are capped at 30 credits per billing period (`DEAL_CHECK_BUDGET`, about 10 to 15 deals). They never run if they would leave fewer than 20 credits (`CREDIT_RESERVE`). The best fares are checked first. If a check can't run or fails, the alert still goes out without it.
 
@@ -173,6 +174,7 @@ Go to **Actions > Check SLC and PVU Flight Deals > Run workflow** and pick an op
 | Bags test | Compares Explore prices with and without a carry-on and shows which airline becomes cheapest. If the scan is using estimated bag fees and carry-on pricing works again, it also ends that fallback. | 2 |
 | Deal check | Box: `AIRPORT START END`, for example `DFW 2027-01-30 2027-02-08`. Prints that trip in full: flights, times, layovers, Google's typical price range and booking options with bag prices. No alerts. | up to 3 |
 | Price research | Box: `AIRPORTS START END [FROM]`, for example `LAS,MCO,OGG 2027-02-09 2027-02-16`. Add `SLC,PVU` at the end to search from both (default: SLC). For each airport, it prints the cheapest round trip (up to 1 stop, no bags), Google's typical price range and recent price history, and adds a line to `data/history/price-research.csv`. Used to set ceilings. No alerts. | 1 per airport (15 max) |
+| Search test | Tries other Explore options (a $300 price cap, the beaches interest, the United States as an area) and the calendar search (prices for each departure date from SLC to St. Thomas, 9-day trips). It compares each with the cities already in the price history and saves the results to `data/history/search-tests.json`. No alerts. | 4 |
 | Area test | Box: up to 3 of `caribbean`, `mexico`, `alaska`, `central-america`, a Google `/m/` area ID or `everywhere`, optionally with `month=1`–`12`. Empty means `caribbean`. Example: `everywhere month=4`. Shows what Explore returns, with prices, airlines, ceilings and how many are watched. No alerts. | 1 per search |
 
 ## Dashboard
@@ -203,6 +205,7 @@ python deal_watcher.py --bags-test              # 2 credits
 python deal_watcher.py --deal-check DFW 2027-01-30 2027-02-08           # up to 3 credits
 python deal_watcher.py --price-research LAS,MCO 2027-02-09 2027-02-16   # 1 credit per airport
 python deal_watcher.py --area-test mexico month=4                       # 1 credit per search
+python deal_watcher.py --search-test                                    # 4 credits
 ```
 
 ## Tests
@@ -231,6 +234,7 @@ The **Tests** workflow runs on every change to `deal_watcher.py`, the tests or a
 | `data/deals.db` | SQLite memory of past alerts, deal checks and destination coordinates |
 | `data/history/prices-YYYY-MM.csv` | Every fare seen, one file per month, with the ceiling that applied. Opens in Excel or Google Sheets. |
 | `data/history/price-research.csv` | Results of Price research runs |
+| `data/history/search-tests.json` | Results of Search test runs |
 | `data/status.json` | The last run's results, for the dashboard |
 | `dashboard/index.html` | The dashboard |
 | `dashboard/map-geo.json` | The map's outlines (Natural Earth, public domain), already projected. Rarely changes. |
