@@ -38,6 +38,7 @@ Every search is for one-week trips (6 to 8 days) with up to one stop, priced wit
 | Caribbean | San Juan, St. Thomas and the islands | Tue | `AREA_SCANS` |
 | Alaska | Anchorage and the rest of Alaska | Thu | `AREA_SCANS` |
 | Google Flights Deals | From SLC to anywhere, including the Caribbean and farther, with Google's usual price for each fare | Mon, Wed, Fri | `DEALS_SCAN_DAYS` |
+| Provo only | Explore from PVU alone, next to the everywhere search's price for each city. Data only, no alerts: it shows what Provo costs when Salt Lake is cheaper (`data/history/pvu-search.csv`). | Only during twice-daily mode, every run | `PVU_SEARCH` |
 
 The region and Deals searches run on the first run of their day.
 
@@ -159,7 +160,7 @@ When the token expires, cron-job.org emails you and the dashboard's "Last run" t
 | **Scheduled searches per month** | **about 184** |
 | Deal checks (2–3 per alert) | up to 30 a month |
 
-That totals about 214 of the 250 free searches a month. Until Jan 8, 2027 (the paid plan's 1,000 searches), every search runs on both runs each day: 7 credits a run, about 420 a month, plus up to 100 for deal checks. On the free plan the scheduled searches use about 184 a month plus up to 30 for deal checks.
+That totals about 214 of the 250 free searches a month. Until Jan 8, 2027 (the paid plan's 1,000 searches), every search runs on both runs each day, plus the Provo-only search: 8 credits a run, about 480 a month, plus up to 100 for deal checks. On the free plan the scheduled searches use about 184 a month plus up to 30 for deal checks.
 
 Checking your credit balance is free. The watcher reads your plan's reset date from SerpAPI, so the deal-check budget and the low-credit warning reset when your credits do, or on the 1st of the month if SerpAPI gives no date.
 
@@ -175,6 +176,7 @@ Go to **Actions > Check SLC and PVU Flight Deals > Run workflow** and pick an op
 | Deal check | Box: `AIRPORT START END`, for example `DFW 2027-01-30 2027-02-08`. Prints that trip in full: flights, times, layovers, Google's typical price range and booking options with bag prices. No alerts. | up to 3 |
 | Price research | Box: `AIRPORTS START END [FROM]`, for example `LAS,MCO,OGG 2027-02-09 2027-02-16`. Add `SLC,PVU` at the end to search from both (default: SLC). For each airport, it prints the cheapest round trip (up to 1 stop, no bags), Google's typical price range and recent price history, and adds a line to `data/history/price-research.csv`. Used to set ceilings. No alerts. | 1 per airport (15 max) |
 | Search test | Tries other Explore options (a $300 price cap, the beaches interest, the United States as an area) and the calendar search (prices for each departure date from SLC to St. Thomas, 9-day trips). It compares each with the cities already in the price history and saves the results to `data/history/search-tests.json`. No alerts. | 4 |
+| Calendar sweep | Prices every departure date for the next 6 months, 7-day trips from SLC (up to 1 stop, carry-on included if the search honors it), to each of 33 destinations in `CALENDAR_SWEEP` (Hawaii, Mexico, the Caribbean, Florida and others). Saves one row per date to `data/history/calendar-sweep.csv`. Builds each destination's price curve by month and its usual price. No alerts. | 33 |
 | Area test | Box: up to 3 of `caribbean`, `mexico`, `alaska`, `central-america`, a Google `/m/` area ID or `everywhere`, optionally with `month=1`–`12`. Empty means `caribbean`. Example: `everywhere month=4`. Shows what Explore returns, with prices, airlines, ceilings and how many are watched. No alerts. | 1 per search |
 
 ## Dashboard
@@ -235,6 +237,8 @@ The **Tests** workflow runs on every change to `deal_watcher.py`, the tests or a
 | `data/history/prices-YYYY-MM.csv` | Every fare seen, one file per month, with the ceiling that applied. Opens in Excel or Google Sheets. |
 | `data/history/price-research.csv` | Results of Price research runs |
 | `data/history/search-tests.json` | Results of Search test runs |
+| `data/history/pvu-search.csv` | The Provo-only search next to the everywhere search's price for each city (twice-daily mode only) |
+| `data/history/calendar-sweep.csv` | Results of Calendar sweep runs: a price for each departure date and destination |
 | `data/status.json` | The last run's results, for the dashboard |
 | `dashboard/index.html` | The dashboard |
 | `dashboard/map-geo.json` | The map's outlines (Natural Earth, public domain), already projected. Rarely changes. |
