@@ -79,6 +79,7 @@ def load(stub_network=True):
     m.AREA_SCANS_FROM = "2000-01-01"
     m.MONTH_SCAN_DAYS = ""  # month-search tests turn this on explicitly
     m.MONTH_SCAN_DAILY_FROM = "2999-01-01"
+    m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2000-01-01", ""  # twice-daily tests turn this on explicitly
     m.EXCEPTIONAL_DISCOUNT_PCT = 65
     m.ALERT_MIN_DROP_PCT = 10
     m.USUAL_DAYS, m.USUAL_MIN_DAYS = 30, 7
@@ -226,6 +227,7 @@ class TestCeilingsAndFees(unittest.TestCase):
             "Alaska": {"area": "/m/0hjy", "days": "Thu", "max_hours": 11}})
         self.assertEqual(shipped.AREA_SCANS_FROM, "2026-12-27")
         self.assertEqual((shipped.MONTH_SCAN_DAYS, shipped.MONTH_SCAN_DAILY_FROM), ("Tue,Wed,Thu", "2026-12-27"))
+        self.assertEqual((shipped.TWICE_DAILY_FROM, shipped.TWICE_DAILY_UNTIL), ("2026-12-08", "2027-01-08"))
         self.assertFalse(hasattr(shipped, "HUB_SCAN_DAYS"), "hub scan removed Dec 5")
         self.assertEqual((shipped.DEALS_MIN_NIGHTS, shipped.DEALS_MAX_NIGHTS, shipped.RE_ALERT_AFTER_DAYS), (5, 10, 14))
 
@@ -1877,6 +1879,51 @@ class TestMonthSearch(InTempDir):
         self.assertTrue(sched["Deals"]["trial"])
         m.DEALS_SCAN_DAYS = ""
         self.assertNotIn("Deals", m.search_schedule(), "a search that's turned off isn't listed")
+
+    def test_twice_daily_runs_every_search_on_both_runs(self):
+        m = self.env(hour=9)
+        m.MONTH_SCAN_DAYS, m.MONTH_SCAN_DAILY_FROM = "Wed", "2099-01-01"  # off-day today, Tuesday
+        m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2026-12-08", "2027-01-08"
+        self.quiet(m.run)
+        morning = [c[1] for c in self.calls if c[1]]
+        self.assertEqual(len(morning), 1, "the one-month search runs on the morning run too")
+        self.quiet(m.run)
+        self.assertEqual(len([c for c in self.calls if c[1]]), 1, "but only once per run")
+        m = self.env(hour=19)
+        m.MONTH_SCAN_DAYS, m.MONTH_SCAN_DAILY_FROM = "Wed", "2099-01-01"
+        m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2026-12-08", "2027-01-08"
+        self.quiet(m.run)
+        evening = [c[1] for c in self.calls if c[1]]
+        self.assertEqual(len(evening), 1)
+        self.assertNotEqual(evening[0], morning[0], "the evening run takes another month")
+
+    def test_twice_daily_ends_on_the_renewal_date(self):
+        m = self.env(hour=19)
+        m.MONTH_SCAN_DAYS, m.MONTH_SCAN_DAILY_FROM = "Wed", "2099-01-01"
+        m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2026-12-01", "2026-12-08"  # ends today
+        self.assertFalse(m.twice_daily_on())
+        self.quiet(m.run)
+        self.assertEqual([c for c in self.calls if c[1]], [], "back to the normal days (Wed only)")
+
+    def test_twice_daily_credits_and_schedule(self):
+        m = load()
+        m.TRIP_DURATIONS, m.DEALS_SCAN_DAYS, m.MONTH_SCAN_DAYS = [2], "Mon,Wed,Fri", "Tue,Wed,Thu"
+        m.AREA_SCANS = {"Mexico": {"area": "/m/0b90_r", "days": "Mon,Wed,Fri", "max_hours": 11},
+                        "Caribbean": {"area": "/m/0261m", "days": "Tue", "max_hours": 14},
+                        "Alaska": {"area": "/m/0hjy", "days": "Thu", "max_hours": 11}}
+        m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2026-12-08", "2027-01-08"
+
+        class FakeNow(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2026, 12, 8, 12, 0, tzinfo=tz or timezone.utc)
+        m.datetime = FakeNow
+        self.assertEqual(m.monthly_scan_credits(), 7 * 2 * 30)
+        sched = m.search_schedule()
+        for name in ("Month", "Deals", "Mexico", "Caribbean", "Alaska"):
+            self.assertEqual(sched[name]["days"], m.WEEKDAYS)
+            self.assertEqual(sched[name]["twice_until"], "2027-01-08")
+        self.assertNotIn("once", sched["Mexico"])
 
     def test_not_a_month_search_day(self):
         m = self.env(hour=19)
