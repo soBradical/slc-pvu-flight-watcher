@@ -229,6 +229,7 @@ class TestCeilingsAndFees(unittest.TestCase):
         self.assertEqual((shipped.MONTH_SCAN_DAYS, shipped.MONTH_SCAN_DAILY_FROM), ("Tue,Wed,Thu", "2026-12-27"))
         self.assertEqual((shipped.TWICE_DAILY_FROM, shipped.TWICE_DAILY_UNTIL), ("2026-12-08", "2027-01-08"))
         self.assertEqual((shipped.DEAL_CHECK_BUDGET, shipped.DEAL_CHECK_BUDGET_TWICE_DAILY), (30, 100))
+        self.assertEqual(shipped.ALSO_WATCHED_ABROAD, {"Canada"})
         self.assertFalse(hasattr(shipped, "HUB_SCAN_DAYS"), "hub scan removed Dec 5")
         self.assertEqual((shipped.DEALS_MIN_NIGHTS, shipped.DEALS_MAX_NIGHTS, shipped.RE_ALERT_AFTER_DAYS), (5, 10, 14))
 
@@ -824,12 +825,20 @@ class TestWarmBeachesOnly(InTempDir):
         cases = [("Dallas", "United States", True), ("Saint Croix", "U.S. Virgin Islands", True),
                  ("San Juan", "Puerto Rico", True), ("Cancún", "Mexico", True), ("Chihuahua", "Mexico", False),
                  ("Nassau", "Bahamas", True), ("Montego Bay", "Jamaica", True), ("Nadi", "Fiji", True),
-                 ("Montreal", "Canada", False), ("Poznan", "Poland", False), ("Tokyo", "Japan", False)]
+                 ("Montreal", "Canada", True), ("Poznan", "Poland", False), ("Tokyo", "Japan", False)]
         for city, country, want in cases:
             with self.subTest(city=city):
                 self.assertEqual(m.is_watched(city, country), want)
         m.WARM_BEACHES_ONLY_ABROAD = False
         self.assertTrue(m.is_watched("Poznan", "Poland"))
+
+    def test_canada_is_watched_with_the_near_international_ceiling(self):
+        m = load()
+        m.WARM_BEACHES_ONLY_ABROAD = True
+        self.assertTrue(m.is_watched("Toronto", "Canada"))
+        self.assertEqual(m.get_threshold("Montreal", "Canada"), m.NEAR_INTL_MAX)
+        m.ALSO_WATCHED_ABROAD = set()
+        self.assertFalse(m.is_watched("Toronto", "Canada"))
 
     def test_caribbean_gets_its_own_ceiling(self):
         m = load()
@@ -1370,6 +1379,7 @@ class TestManualCommands(InTempDir):
 
         m.fetch_explore_deals = fake
         m.WARM_BEACHES_ONLY_ABROAD = True
+        m.ALSO_WATCHED_ABROAD = set()  # so Toronto shows as not watched
         sys.argv = ["deal_watcher.py", "--area-test"]
         rc, out = self.quiet(m.main)
         self.assertEqual((rc, calls), (0, [("/m/0261m", m.SEARCH_BAGS)]), "Caribbean by default")
