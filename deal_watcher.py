@@ -60,6 +60,17 @@ EASTERN_US_MAX = 270          # East of the Mississippi, except Florida & Gulf (
 FLORIDA_GULF_MAX = 290        # Florida & Gulf Coast beach airports
 ALASKA_TERRITORY_MAX = 430    # Alaska, Puerto Rico, USVI
 HAWAII_MAX = 400              # Direct SLC/PVU -> Hawaii ceiling
+# Ceilings for single cities, which replace their group's ceiling (US cities only). Set Dec 8, 2026
+# from Google's typical low price for each airport plus the carry-on fee (Price research, Mar 2-9,
+# 2027; New Orleans, Fort Lauderdale and Pensacola set lower than that on purpose). The group
+# ceilings above fit most of their cities, but these differ: Dallas's typical low plus carry-on
+# is $190, Houston's $255. The list can grow as more cities are researched. {} turns it off.
+CITY_CEILINGS = {
+    "Seattle": 195, "San Diego": 215, "San Francisco": 215, "Portland": 235,   # West: $135
+    "Austin": 255, "Houston": 255, "Minneapolis": 235,                         # Central US: $195
+    "New Orleans": 300,                                                        # Central US: $195
+    "Fort Lauderdale": 300, "Pensacola": 300,                                  # Florida & Gulf: $290
+}
 SEARCH_BAGS = 1               # Carry-on bags priced into every search (SerpAPI `bags`). Prices then already
                               # include the carry-on fee and CARRY_ON_FEES_RT is not added. 0 = base fares +
                               # the estimated fees below.
@@ -410,6 +421,8 @@ def region_ceilings() -> dict[str, int]:
 
 
 def get_threshold(city: str, country: str) -> int:
+    if country_name(country) == "United States" and city in CITY_CEILINGS:
+        return CITY_CEILINGS[city]
     return region_ceilings()[get_region(city, country)]
 
 
@@ -1892,10 +1905,12 @@ CALENDAR_SWEEP_COLUMNS = ["observed_at", "departure", "airport", "city", "outbou
 
 
 def fetch_calendar_prices(airport: str, start: date, end: date, departure: str = "SLC") -> list[dict]:
-    """One Google Flights Calendar lookup (1 credit): a price per departure date. Raises on errors."""
+    """One Google Flights Calendar lookup (1 credit): a price per departure date. Raises on errors.
+    These are base fares: the Calendar ignores the carry-on option, so budget airlines' prices
+    exclude the bag (Las Vegas: Frontier $38 basic vs $102 with a carry-on, Dec 8, 2026)."""
     query = urlencode({"engine": "google_flights_calendar", "departure_id": departure, "arrival_id": airport,
                        "date_range_start": str(start), "date_range_end": str(end),
-                       "round_trip_days": CALENDAR_SWEEP_TRIP_DAYS, "stops": MAX_STOPS, "bags": SEARCH_BAGS,
+                       "round_trip_days": CALENDAR_SWEEP_TRIP_DAYS, "stops": MAX_STOPS,
                        "currency": "USD", "gl": "us", "hl": "en", "api_key": SERPAPI_KEY})
     with urlopen(Request(f"https://serpapi.com/search?{query}"), timeout=30) as resp:
         data = json.loads(resp.read().decode("utf-8"))
@@ -1907,6 +1922,7 @@ def fetch_calendar_prices(airport: str, start: date, end: date, departure: str =
 def run_calendar_sweep():
     """Manual run, 1 SerpAPI credit per destination in CALENDAR_SWEEP: every departure date in the
     next 6 months for 7-day trips from SLC, up to 1 stop, saved to data/history/calendar-sweep.csv.
+    Base fares (no carry-on on budget airlines), so use them for the shape of each route's prices.
     No alerts."""
     start = datetime.now(UTAH_TIME).date() + timedelta(days=7)
     end = start + timedelta(days=180)
