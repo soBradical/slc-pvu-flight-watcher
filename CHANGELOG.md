@@ -24,14 +24,8 @@ Decisions for the free plan (250 searches a month), made with about 3 weeks of t
 (Dec 8 to Jan 8) and applied on Jan 8, when twice-daily mode and the paid plan end. Move each
 item to that day's entry once it's done.
 
-- [ ] **Calendar sweep:** use `data/history/calendar-sweep.csv` for each destination's cheapest
-  months and price curve, for the best-month grid and the ceilings (price research for 46
-  airports is done). The sweep's prices are base fares (no carry-on on budget
-  airlines), so use it for the shape of each route, not exact amounts. Retry Saint Croix, San
-  Diego and Los Angeles.
-- [ ] **Provo-only search:** from `data/history/pvu-search.csv`, count how often Provo is as cheap
-  as, or within $30 of, the everywhere search's price, by city and airline (Breeze, Allegiant,
-  American), and decide whether Provo fares deserve their own alert.
+**Plan and schedule**
+
 - [ ] **Twice-daily month (Dec 8 to Jan 8):** use the extra data to decide what the free plan
   keeps (about 184 scheduled plus 30 for deal checks). `TWICE_DAILY_UNTIL` ends it on Jan 8; then
   remove the README note and cancel the paid plan if it isn't wanted. Measure, from
@@ -40,57 +34,72 @@ item to that day's entry once it's done.
     everywhere search can run once a day (saves about 60 credits a month).
   - How long drops last (17 of 21 lasted 2 or more runs through Dec 8): if most last a day or
     more, once a day is enough.
-  - Which weekdays Mexico, Caribbean, Alaska and Deals find new cities or drops.
-  - Which months (2 to 6 ahead) of the one-month search produce deals.
-  - Which searches mostly repeat the others (cities found by no other search).
+  - Credits used a day against the plan (about 14 a day plus deal checks; 916 left on Dec 8 at
+    the 12:40 PM run).
   - Alerts and new cities per credit for each search, as one ranked table (build the report once
-    there is a week of data).
-  - Firm up ceilings and the usual price: Price research for about 30 key airports (about 30
-    credits) and a test of Aviasales as a free source.
-- [ ] **Canada ceiling:** check which Canadian fares alerted or came close at $340
-  (`CANADA_MAX`; Montreal was $341 on Dec 8) and decide whether $340 is too low. Canadian fares
-  from SLC run $340 to $630.
-- [ ] **Region searches, one-month search and Deals on the free plan:** pick their days from the
-  twice-daily results above (now `AREA_SCANS` Mon/Wed/Fri, Tue and Thu; `MONTH_SCAN_DAILY_FROM`
-  evenings every day; `DEALS_SCAN_DAYS` Mon/Wed/Fri). If the evidence is thin, keep these, which
-  already fit in 250.
-- [ ] **Price ceilings:** recheck all of them, including `CITY_CEILINGS` (Dec 8), against
-  `data/history/prices-*.csv`, and Philadelphia and Pittsburgh: their $249 fares sit under Google's
-  typical range ($275 and $285 and up) but were held back as everyday prices (Dec 8). Also check `ALERT_MIN_DROP_PCT` (10%, since Dec 7):
-  which fares it held back (`not_a_drop` in each run's `status.json`, in the watcher's commits) and
-  whether any were real deals.
-- [ ] **One-month baselines:** build per-city, per-month baselines from the `month-N` rows
-  (since Dec 5; twice a day from Dec 8).
+    there is a week of data), including which searches mostly repeat the others.
+- [ ] **Region, one-month and Deals searches on the free plan:** pick their days from the results
+  above (now `AREA_SCANS` Mon/Wed/Fri, Tue and Thu; `MONTH_SCAN_DAILY_FROM` evenings every day;
+  `DEALS_SCAN_DAYS` Mon/Wed/Fri). Check which weekdays find new cities or drops, and which
+  months (2 to 6 ahead) of the one-month search produce deals. If the evidence is thin, keep these,
+  which already fit in 250. Hawaii (5 cities, 60 credits a month): run it on the morning only
+  (saves about 30) if the evening adds little; from Nov 28 to Dec 8 only about 1 in 10 drops
+  appeared and ended within one evening.
 - [ ] **Deals trial:** keep it only if it still adds fares the Explore searches missed (since
   Dec 4). It found the $288 Saint Thomas and $207 Akron alerts on Dec 7, which Explore didn't
-  return. It runs every run until Jan 8, so the "new" count per run shows which days and which
-  run (morning or evening) find fares the one before didn't; set `DEALS_SCAN_DAYS` from that.
-- [ ] **Suggested dates on alerts (tabled Dec 8):** one Calendar lookup (1 credit) returns 181
-  consecutive days for one trip length (Saint Thomas: cheapest $288, 30 low-price days, leaving
-  Sunday to Tuesday from Jan 11 to Mar 21, then Apr 13 and Apr 25, none May to July). A mockup
-  ("Sample dates": same price as the deal, three at most, in Trip details and the alert) was made
-  and shelved because it isn't clear what it adds. Revisit only if alerts need it; about 1
-  credit per checked alert, from the deal-check budget.
-- [ ] **Hawaii search frequency:** run it on the morning run only (saves about 30 credits a
-  month), if the morning vs. evening comparison above shows the evening run adds little. Hawaii is
-  5 cities for 60 credits a month; in Nov 28 to Dec 8 only about 1 in 10 drops appeared and ended
-  within one evening.
-- [ ] **Per-city alert line:** replace "10% under the median" with a line per city, for example
-  the cheapest fifth of that city's last 60 days, under the regional ceiling. Cities that swing
-  (Kauai $351 to $605) and cities that don't (Philadelphia flat at $249) need different lines.
-  Test it on the data available by Jan 1 before switching. `CITY_CEILINGS` (Dec 8) is the first
-  step: ceilings per city, set by hand.
+  return. The "new" count per run shows which days and which run find fares the one before didn't;
+  set `DEALS_SCAN_DAYS` from that.
 - [ ] **Deal-check budget:** set the free plan's `DEAL_CHECK_BUDGET` (30) from the 100-credit
   month: how many alerts got checked, how often the checked price matched the Explore price, and
   whether any alert was missed for lack of budget. Use a round number. The scheduled searches
-  use about 184 a month on the free plan, which leaves about 36 spare, or about 49 without Deals.
+  use about 184 a month, which leaves about 36 spare, or about 49 without Deals.
+- [ ] **Provo-only search:** from `data/history/pvu-search.csv`, count how often Provo is as cheap
+  as, or within $30 of, the everywhere search's price, by city and airline (Breeze, Allegiant,
+  American), and decide whether Provo fares deserve their own alert (49 priced cities, 12 as
+  cheap and 17 within $30 on the Dec 8 midday run).
+
+**Ceilings and alerts**
+
+- [ ] **Price ceilings:** recheck every ceiling, including `CITY_CEILINGS` (Dec 8), against
+  `data/history/prices-*.csv`. Philadelphia and Pittsburgh: their $249 fares sit under Google's
+  typical range ($275 and $285 and up) but were held back as everyday prices.
+- [ ] **Drop rule:** check `ALERT_MIN_DROP_PCT` (10%, since Dec 7): which fares it held back
+  (`not_a_drop` in each run's `status.json`, in the watcher's commits) and whether any were real
+  deals.
+- [ ] **Per-city alert line:** replace "10% under the median" with a line per city, for example
+  the cheapest fifth of that city's last 60 days, under the regional ceiling. Cities that swing
+  (Kauai $351 to $605) and cities that don't (Philadelphia flat at $249) need different lines.
+  Test it on the data available by Jan 1 before switching; `CITY_CEILINGS` (Dec 8) is the first
+  step, set by hand.
+- [ ] **Canada ceiling:** check which Canadian fares alerted or came close at $340
+  (`CANADA_MAX`; Montreal was $341 on Dec 8, Toronto $602) and decide whether $340 is too low.
+  Canadian fares from SLC run $340 to $630.
 - [ ] **United carry-on estimate:** review `UNITED_NA_CARRY_ON_RT` ($45). One fare to Ottawa
   showed +$120 (Nov 29).
-- [ ] **Region charts:** decide whether "Cheapest fare per day, by region" stays, is replaced
-  (best-month grid, deals per day, region vs. usual) or is removed (questioned Dec 5).
-- [ ] **Best-month grid:** add it to the dashboard from the `month-N` rows (approved Dec 5;
-  needs about 3 weeks of daily one-month data, which twice-daily mode provides by about Dec 29).
-  Scheduled for Jan 22.
+
+**Data and charts**
+
+- [ ] **Region groups and charts (check about Dec 15):** the Caribbean, Alaska and Puerto Rico &
+  USVI panels start once their cities have 7 days of data (about Dec 14). Check that Mexico (3
+  cities with history on Dec 8) fills in, that the 30-day window and 7-day minimum feel right, and
+  whether panels stay noisy because Explore returns different dates each day (Canada).
+- [ ] **Calendar sweep:** use `data/history/calendar-sweep.csv` (base fares, so the shape of each
+  route, not exact budget-airline amounts) as a fallback usual price for cities with under 7
+  days of history, and to check the ceilings (price research for 46 airports is done). Retry
+  Saint Croix, San Diego and Los Angeles (3 credits).
+- [ ] **One-month baselines:** build per-city, per-month baselines from the `month-N` rows
+  (since Dec 5; twice a day from Dec 8). Firm up ceilings and the usual price with Price research
+  for about 30 more airports (about 30 credits) and a test of Aviasales as a free source.
+
+**Parked**
+
+- **Suggested dates on alerts (tabled Dec 8):** one Calendar lookup (1 credit) returns 181
+  consecutive days for one trip length (Saint Thomas: cheapest $288, 30 low-price days, leaving
+  Sunday to Tuesday from Jan 11 to Mar 21, then Apr 13 and Apr 25, none May to July). A mockup
+  ("Sample dates": same price as the deal, three at most, in Trip details and the alert) was shelved
+  because it isn't clear what it adds. Revisit only if alerts need it (about 1 credit per checked
+  alert, from the deal-check budget).
+- **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
 
 ## 2026-12-08
 
@@ -118,7 +127,7 @@ item to that day's entry once it's done.
   departure date for about 6 months, 7-day trips from SLC, up to 1 stop. It saves one row per
   date and destination to `data/history/calendar-sweep.csv`. Why: the Search test showed one lookup
   returns 181 days for 1 credit; 33 lookups give each main destination its own price curve and
-  usual price by month, which feeds the best-month grid, the ceilings and the usual price.
+  usual price by month, which can feed the ceilings and a fallback usual price.
   Result (Dec 8, 33 credits): 30 destinations returned 181 days each (5,430 prices); Saint Croix,
   San Diego and Los Angeles returned no results. The prices are base fares, not carry-on prices:
   Las Vegas shows $38 where a Deal check (3 credits) found Frontier's $38 basic fare and its
@@ -136,7 +145,7 @@ item to that day's entry once it's done.
   the dashboard's schedule.
 - **Per-city ceilings:** a new `CITY_CEILINGS` list replaces the group ceiling for 10 cities
   (US cities only): Seattle $195, San Diego $215, San Francisco $215, Portland $235 (group West
-  $135); Austin $255, Houston $255, Minneapolis $235, New Orleans $300 (Central US $195); Fort
+  Coast $135); Austin $255, Houston $255, Minneapolis $235, New Orleans $300 (Central US $195); Fort
   Lauderdale $300, Pensacola $300 (Florida & Gulf $290). Why: Price research for 30 more airports
   (Dec 8, Mar 2-9, 2027) showed the cities in a group differ more than the group ceilings allow.
   Typical low price plus the carry-on fee (about the cheapest 20%, the Nov 29 rule): Dallas $190
@@ -148,11 +157,11 @@ item to that day's entry once it's done.
   Florida, Hawaii, territories and Canada. Caribbean stays $500, so Nassau (typical low $570),
   Punta Cana ($620), Montego Bay ($780) and Aruba ($790) alert only on fares far under typical.
 - **Canada watched:** a new `ALSO_WATCHED_ABROAD` setting ({"Canada"}) lets Canadian cities alert
-  under the $340 near-international ceiling (`NEAR_INTL_MAX`); an empty set goes back to beaches
-  only. No new search: the everywhere search already returns Canada (Montreal, Victoria, Ottawa,
+  under the $340 Canada ceiling (now `CANADA_MAX`, which was `NEAR_INTL_MAX` when this was added);
+  an empty set goes back to beaches only. No new search: the everywhere search already returns Canada (Montreal, Victoria, Ottawa,
   Toronto, Québec City in the 27 runs since Nov 28; Montreal's cheapest was $326, Victoria $469).
   Until now they were logged under "Not watched".
-  Area test (Dec 8, 3 credits) on wider areas, to see whether fewer searches could cover more:
+- **Area test:** Dec 8, 3 credits, on wider areas, to see whether fewer searches could cover more:
   - Central America: 22 places, only 4 with a price ($629 Liberia, $648 Guatemala City, $670
     Belize City, $750 San José), all above the $500 ceiling.
   - North America (`/m/059g4`): 65 places, 43 of them in the United States, 12 in Canada
@@ -177,16 +186,6 @@ item to that day's entry once it's done.
   `DEAL_CHECK_BUDGET_TWICE_DAILY` of 100 applies while twice-daily mode is on. Why: about 500 of
   the 1,000 credits are spare, and checking more alerts shows how often the Explore price holds up
   on Google Flights, which decides how small the budget can be on 250.
-- **Region charts show price level, not the cheapest fare:** each region's panel now draws the
-  typical city (the median of each city's daily cheapest fare as a percent of its own usual, the
-  median over the last 30 days with 7 days needed) with a band down to the cheapest city that day
-  and a green zone 10% or more under usual (`status.alert_min_drop_pct`). Regions where no city has
-  7 days of data say "Needs 7 days of data per city". The heading is "Price level by region" (was
-  "Cheapest fare per day, by region") and "Show as a table" now lists the typical and cheapest
-  percents. Chart lines (these and the destination chart) are drawn as smooth curves that never
-  overshoot the real prices. Why: the old chart drew the single cheapest fare in each region, so
-  one always-cheap city (Las Vegas, about $107) set the line for the whole region; each city is now
-  compared with itself, so only real dips show. "One destination over time" stays in dollars.
 - **Regions regrouped:** the dashboard's region groups now match geography. "Alaska & territories"
   became **Alaska** (Anchorage, Juneau and the other Alaska airports) and **Puerto Rico & USVI**
   (San Juan, Saint Thomas, Saint Croix). "West" became **West Coast** (California, Oregon and
@@ -201,6 +200,22 @@ item to that day's entry once it's done.
   changes. Why: Alaska is nowhere near the territories, and West mixed Seattle with Las Vegas, so
   one always-cheap city (Las Vegas, usually about $107) set the whole group's line on the region
   charts. The history files don't store regions, so past data is unaffected.
+- **Region charts show price level, not the cheapest fare:** each region's panel now draws the
+  typical city (the median of each city's daily cheapest fare as a percent of its own usual, the
+  median over the last 30 days with 7 days needed) with a band down to the cheapest city that day
+  and a green zone 10% or more under usual (`status.alert_min_drop_pct`). Regions where no city has
+  7 days of data say "Needs 7 days of data per city". The heading is "Price level by region" (was
+  "Cheapest fare per day, by region") and "Show as a table" now lists the typical and cheapest
+  percents. Chart lines (these and the destination chart) are drawn as smooth curves that never
+  overshoot the real prices. Why: the old chart drew the single cheapest fare in each region, so
+  one always-cheap city (Las Vegas, about $107) set the line for the whole region; each city is now
+  compared with itself, so only real dips show. "One destination over time" stays in dollars.
+- **Best-month grid dropped:** the planned grid of each city's cheapest months (approved Dec 5,
+  due Jan 22) isn't being built. Mockups from the calendar sweep (a grid, price curves, a month
+  picker) were reviewed on Dec 8 and rejected: the fare table and Recent alerts already show the
+  actual deals with real dates, and months further out have fewer deals, so a month ranking would
+  restate them with base fares that leave out the carry-on. The sweep data is kept for ceilings
+  and a fallback usual price (see the Jan 1 recheck).
 
 ### Fixed
 - **Region searches waited for Dec 27 in twice-daily mode:** the first twice-daily run (Dec 8)
