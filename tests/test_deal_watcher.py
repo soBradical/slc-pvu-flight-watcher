@@ -61,16 +61,18 @@ def load(stub_network=True):
     m.CALENDAR_SWEEP_PATH = os.path.join("history", "calendar-sweep.csv")
 
     # Pin everything you might tune, so tests check behavior, not today's numbers.
-    m.SHORT_HAUL_WEST_MAX = 110
+    m.WEST_COAST_MAX = 110
+    m.MOUNTAIN_DESERT_MAX = 110
     m.CENTRAL_US_MAX = 195
     m.EASTERN_US_MAX = 270
     m.CITY_CEILINGS = {}  # the city-ceiling tests set this explicitly
     m.MEXICO_BEACH_MAX = 400
     m.CARIBBEAN_MAX = 500
     m.FLORIDA_GULF_MAX = 230
-    m.ALASKA_TERRITORY_MAX = 340
+    m.ALASKA_MAX = 340
+    m.PR_USVI_MAX = 340
     m.HAWAII_MAX = 360
-    m.NEAR_INTL_MAX = 340
+    m.CANADA_MAX = 340
     m.EUROPE_SA_MAX = 580
     m.LONG_HAUL_PACIFIC_MAX = 750
     m.RE_ALERT_DROP = 25
@@ -189,7 +191,7 @@ class TestCeilingsAndFees(unittest.TestCase):
             ("Dallas", "United States", 195), ("Jackson", "United States", 110),
             ("Santa Rosa", "United States", 110), ("Twin Falls", "United States", 110),
             ("Atlanta", "United States", 270), ("Chicago", "United States", 270),
-            ("Washington, D.C.", "United States", 270), ("Monterrey", "Mexico", 340),
+            ("Washington, D.C.", "United States", 270), ("Monterrey", "Mexico", 400),
             ("Toronto", "Canada", 340), ("Nassau", "Bahamas", 500),
             ("Hana", "United States", 360), ("Ho'olehua", "United States", 360), ("Lanai", "United States", 360),
         ]
@@ -199,7 +201,7 @@ class TestCeilingsAndFees(unittest.TestCase):
 
     def test_alaska_towns(self):
         for city in ("Anchorage", "Kodiak", "Nome", "Juneau"):
-            self.assertEqual(self.m.get_region(city, "United States"), "Alaska & territories", city)
+            self.assertEqual(self.m.get_region(city, "United States"), "Alaska", city)
 
     def test_utah_is_not_watched(self):
         for city in ("St. George", "Cedar City", "Moab", "Lanai", "Ho'olehua", "Hana", "Elko", "Twin Falls",
@@ -211,13 +213,20 @@ class TestCeilingsAndFees(unittest.TestCase):
         region = self.m.get_region
         self.assertEqual(region("Dallas", "United States"), "Central US")
         self.assertEqual(region("New York", "United States"), "Eastern US")
-        self.assertEqual(region("Cancún", "Mexico"), "Mexico beaches")
-        self.assertEqual(region("Monterrey", "Mexico"), "Near international")
+        self.assertEqual(region("Cancún", "Mexico"), "Mexico")
+        self.assertEqual(region("Monterrey", "Mexico"), "Mexico")
+        self.assertEqual(region("Montreal", "Canada"), "Canada")
+        self.assertEqual(region("Guatemala City", "Guatemala"), "Caribbean & Central America")
+        self.assertEqual(region("Seattle", "United States"), "West Coast")
+        self.assertEqual(region("Spokane", "United States"), "West Coast")
+        self.assertEqual(region("Las Vegas", "United States"), "Mountain & desert")
+        self.assertEqual(region("Boise", "United States"), "Mountain & desert")
+        self.assertEqual(region("Anchorage", "United States"), "Alaska")
         self.assertEqual(region("Montego Bay", "Jamaica"), "Caribbean & Central America")
-        self.assertEqual(region("San Juan", "Puerto Rico"), "Alaska & territories")
+        self.assertEqual(region("San Juan", "Puerto Rico"), "Puerto Rico & USVI")
         self.assertEqual(set(self.m.region_ceilings()), {
-            "Hawaii", "Alaska & territories", "Florida & Gulf", "West", "Central US",
-            "Eastern US", "Mexico beaches", "Caribbean & Central America", "Near international",
+            "Hawaii", "Alaska", "Puerto Rico & USVI", "Florida & Gulf", "West Coast", "Mountain & desert",
+            "Central US", "Eastern US", "Mexico", "Caribbean & Central America", "Canada",
             "Europe & South America", "Long haul"})
 
     def test_shipped_settings(self):
@@ -248,9 +257,9 @@ class TestCeilingsAndFees(unittest.TestCase):
         shipped = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(shipped)
         self.assertEqual(shipped.region_ceilings(), {
-            "Hawaii": 400, "Alaska & territories": 430, "Florida & Gulf": 290,
-            "West": 135, "Central US": 195, "Eastern US": 270, "Mexico beaches": 400,
-            "Caribbean & Central America": 500, "Near international": 340,
+            "Hawaii": 400, "Alaska": 430, "Puerto Rico & USVI": 430, "Florida & Gulf": 290,
+            "West Coast": 135, "Mountain & desert": 135, "Central US": 195, "Eastern US": 270,
+            "Mexico": 400, "Caribbean & Central America": 500, "Canada": 340,
             "Europe & South America": 580, "Long haul": 750})
 
     def test_carry_on_fees(self):
@@ -847,7 +856,7 @@ class TestWarmBeachesOnly(InTempDir):
         self.assertEqual(m.get_threshold("Houston", "United States"), 255)
         self.assertEqual(m.get_threshold("Dallas", "United States"), m.CENTRAL_US_MAX)
         self.assertEqual(m.get_threshold("Seattle", "United States"), 195)
-        self.assertEqual(m.get_threshold("Seattle", "Canada"), m.NEAR_INTL_MAX, "US cities only")
+        self.assertEqual(m.get_threshold("Seattle", "Canada"), m.CANADA_MAX, "US cities only")
         m.CITY_CEILINGS = {}
         self.assertEqual(m.get_threshold("Houston", "United States"), m.CENTRAL_US_MAX)
 
@@ -855,7 +864,7 @@ class TestWarmBeachesOnly(InTempDir):
         m = load()
         m.WARM_BEACHES_ONLY_ABROAD = True
         self.assertTrue(m.is_watched("Toronto", "Canada"))
-        self.assertEqual(m.get_threshold("Montreal", "Canada"), m.NEAR_INTL_MAX)
+        self.assertEqual(m.get_threshold("Montreal", "Canada"), m.CANADA_MAX)
         m.ALSO_WATCHED_ABROAD = set()
         self.assertFalse(m.is_watched("Toronto", "Canada"))
 
@@ -869,7 +878,7 @@ class TestWarmBeachesOnly(InTempDir):
         self.assertFalse(m.is_watched("Havana", "Cuba"))
         for country in ("Barbados", "Saint Lucia", "Curaçao", "Bermuda", "Honduras"):
             self.assertEqual(m.get_threshold("X", country), 500, country)
-        self.assertEqual(m.get_region("Saint Croix", "U.S. Virgin Islands"), "Alaska & territories")
+        self.assertEqual(m.get_region("Saint Croix", "U.S. Virgin Islands"), "Puerto Rico & USVI")
 
     def test_only_beaches_alert_abroad_but_everything_is_logged(self):
         pushes = []
@@ -1463,13 +1472,13 @@ class TestStatusFile(InTempDir):
         self.assertEqual(st["searches"]["general"], {"status": "ok", "results": 2})
         self.assertNotIn("Hub-Hawaii", st["searches"])
         self.assertEqual(st["errors"], [])
-        self.assertEqual(st["ceilings"]["West"], 110)
+        self.assertEqual(st["ceilings"]["Mountain & desert"], 110)
         self.assertEqual(st["family_size"], 4)
         self.assertEqual(st["plan"], {"searches_per_month": None, "renews": None})
         self.assertEqual(len(st["history_files"]), 1)
         self.assertTrue(st["history_files"][0].startswith("history/prices-"))
         self.assertEqual(st["regions"]["direct|Boston|United States"], "Eastern US")
-        self.assertEqual(st["regions"]["direct|Las Vegas|United States"], "West")
+        self.assertEqual(st["regions"]["direct|Las Vegas|United States"], "Mountain & desert")
         self.assertEqual(st["regions"]["direct|Honolulu|United States"], "Hawaii")
         self.assertNotIn("hub|Honolulu|United States", st["regions"])
         datetime.fromisoformat(st["last_run"])
