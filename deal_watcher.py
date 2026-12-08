@@ -54,11 +54,13 @@ MAX_DOMESTIC_HOURS = MAX_FLIGHT_HOURS  # Backstop: never alert on a longer US fl
 # === 2. REGIONAL ROUND-TRIP PRICE CEILINGS (USD, CARRY-ON INCLUDED) ===
 # Set Nov 29, 2026 from Google's typical price range (Price research, Mar 2-9, 2027) plus the
 # carry-on fee: about the cheapest 20% of fares. See CHANGELOG.md for the evidence.
-SHORT_HAUL_WEST_MAX = 135     # Vegas, Phoenix, Denver, California, Seattle, etc.
+WEST_COAST_MAX = 135          # California, Oregon and Washington (Seattle, Portland, San Francisco, Los Angeles...)
+MOUNTAIN_DESERT_MAX = 135     # Las Vegas, Phoenix, Denver, Albuquerque, Boise, Montana, Wyoming...
 CENTRAL_US_MAX = 195          # Rest of the mainland west of the Mississippi (Texas, Midwest, Plains)
 EASTERN_US_MAX = 270          # East of the Mississippi, except Florida & Gulf (Atlanta, Chicago, New York...)
 FLORIDA_GULF_MAX = 290        # Florida & Gulf Coast beach airports
-ALASKA_TERRITORY_MAX = 430    # Alaska, Puerto Rico, USVI
+ALASKA_MAX = 430              # Anchorage, Juneau and the other Alaska airports
+PR_USVI_MAX = 430             # Puerto Rico and the US Virgin Islands
 HAWAII_MAX = 400              # Direct SLC/PVU -> Hawaii ceiling
 # Ceilings for single cities, which replace their group's ceiling (US cities only). Set Dec 8, 2026
 # from Google's typical low price for each airport plus the carry-on fee (Price research, Mar 2-9,
@@ -66,7 +68,7 @@ HAWAII_MAX = 400              # Direct SLC/PVU -> Hawaii ceiling
 # ceilings above fit most of their cities, but these differ: Dallas's typical low plus carry-on
 # is $190, Houston's $255. The list can grow as more cities are researched. {} turns it off.
 CITY_CEILINGS = {
-    "Seattle": 195, "San Diego": 215, "San Francisco": 215, "Portland": 235,   # West: $135
+    "Seattle": 195, "San Diego": 215, "San Francisco": 215, "Portland": 235,   # West Coast: $135
     "Austin": 255, "Houston": 255, "Minneapolis": 235,                         # Central US: $195
     "New Orleans": 300,                                                        # Central US: $195
     "Fort Lauderdale": 300, "Pensacola": 300,                                  # Florida & Gulf: $290
@@ -75,9 +77,9 @@ SEARCH_BAGS = 1               # Carry-on bags priced into every search (SerpAPI 
                               # include the carry-on fee and CARRY_ON_FEES_RT is not added. 0 = base fares +
                               # the estimated fees below.
 CREDIT_RESERVE = 20           # Deal checks are skipped if they would leave fewer than this many credits
-MEXICO_BEACH_MAX = 400        # Mexico's beach towns (Cancún, Los Cabos, Puerto Vallarta...)
+MEXICO_BEACH_MAX = 400        # Mexico (only the beach towns alert: Cancún, Los Cabos, Puerto Vallarta...)
 CARIBBEAN_MAX = 500           # Caribbean islands and Central America
-NEAR_INTL_MAX = 340           # Canada and the rest of Mexico (not watched with WARM_BEACHES_ONLY_ABROAD)
+CANADA_MAX = 340              # Canada (watched through ALSO_WATCHED_ABROAD)
 EUROPE_SA_MAX = 580           # Europe & South America
 LONG_HAUL_PACIFIC_MAX = 750   # Asia, Australia, New Zealand, Middle East, Africa
 RE_ALERT_DROP = 25            # Re-alert only if an already-seen fare drops $25+
@@ -153,6 +155,7 @@ FLORIDA_GULF_CITIES = {
     "Melbourne", "Punta Gorda", "Vero Beach", "Gulfport", "Biloxi", "Mobile"
 }
 
+# All the western cities. WEST_COAST_CITIES (below) are split out of it; the rest are Mountain & desert.
 SHORT_HAUL_WEST_CITIES = {
     "Las Vegas", "Phoenix", "Denver", "Los Angeles", "San Diego",
     "Burbank", "Santa Ana", "Ontario", "Long Beach", "San Francisco",
@@ -181,15 +184,28 @@ UTAH_CITIES = {
     "Moab", "Vernal", "Canyonlands", "Kanab", "Bryce Canyon",
 }
 
-ALASKA_TERRITORY_CITIES = {
+ALASKA_CITIES = {
     "Anchorage", "Fairbanks", "Juneau", "Ketchikan", "Sitka",
     # Smaller Alaska airports the Alaska search may return (Explore only says "United States")
     "Kodiak", "Homer", "Kenai", "Valdez", "Cordova", "Seward", "Talkeetna", "Denali", "Skagway",
     "Haines", "Gustavus", "Petersburg", "Wrangell", "Yakutat", "King Salmon", "Dillingham",
     "Bethel", "Nome", "Kotzebue", "Utqiagvik", "Barrow", "Deadhorse", "Prudhoe Bay",
     "Unalaska", "Dutch Harbor", "Aniak", "Galena", "McGrath",
+}
+
+PR_USVI_CITIES = {
     "San Juan", "Aguadilla", "Ponce", "Charlotte Amalie", "Christiansted",
     "Saint Croix", "St. Croix", "Saint Thomas", "St. Thomas", "Saint John", "St. John"
+}
+
+# California, Oregon and Washington. Cities in SHORT_HAUL_WEST_CITIES that aren't here are
+# Mountain & desert (Las Vegas, Phoenix, Denver, Boise, Reno, Montana, Wyoming, Colorado...).
+WEST_COAST_CITIES = {
+    "Los Angeles", "San Diego", "Burbank", "Santa Ana", "Ontario", "Long Beach", "San Francisco",
+    "Oakland", "San Jose", "Sacramento", "Seattle", "Portland", "Spokane", "Santa Rosa", "Monterey",
+    "Fresno", "Bakersfield", "Santa Barbara", "San Luis Obispo", "Redding", "Arcata", "Mammoth Lakes",
+    "Eugene", "Medford", "Redmond", "Bend", "Bellingham", "Pasco", "Wenatchee", "Yakima",
+    "Walla Walla", "Pullman",
 }
 
 # East of the Mississippi (Florida & Gulf cities have their own list). Ambiguous names
@@ -216,7 +232,7 @@ HAWAII_CITIES = {
 # WARM_BEACHES_ONLY_ABROAD, these and the Mexican beach towns below are the only
 # international destinations that alert; everything abroad is still logged.
 WARM_BEACHES_ONLY_ABROAD = True
-ALSO_WATCHED_ABROAD = {"Canada"}  # Not beaches, but watched anyway (ceiling NEAR_INTL_MAX). Empty set = beaches only.
+ALSO_WATCHED_ABROAD = {"Canada"}  # Not beaches, but watched anyway (ceiling CANADA_MAX). Empty set = beaches only.
 CARIBBEAN_CENTRAL_AMERICA = {
     "Bahamas", "The Bahamas", "Jamaica", "Dominican Republic", "Puerto Rico", "U.S. Virgin Islands",
     "British Virgin Islands", "Cayman Islands", "Turks and Caicos", "Turks and Caicos Islands",
@@ -235,8 +251,6 @@ MEXICO_BEACH_CITIES = {
     "Ixtapa", "Zihuatanejo", "Acapulco", "Loreto", "La Paz", "Manzanillo", "Tulum",
     "Puerto Escondido", "Playa del Carmen",
 }
-
-NEAR_INTL_COUNTRIES = {"Mexico", "Canada", "Guatemala"} | CARIBBEAN_CENTRAL_AMERICA
 
 EUROPE_SA_COUNTRIES = {
     "United Kingdom", "France", "Germany", "Italy", "Spain", "Netherlands",
@@ -368,22 +382,26 @@ def get_region(city: str, country: str) -> str:
     in_us = country == "United States"
     if in_us and city in HAWAII_CITIES:
         return "Hawaii"
-    if (in_us or country in US_TERRITORIES) and city in ALASKA_TERRITORY_CITIES:
-        return "Alaska & territories"
+    if in_us and city in ALASKA_CITIES:
+        return "Alaska"
+    if (in_us or country in US_TERRITORIES) and city in PR_USVI_CITIES:
+        return "Puerto Rico & USVI"
     if in_us and city in FLORIDA_GULF_CITIES:
         return "Florida & Gulf"
+    if in_us and city in WEST_COAST_CITIES:
+        return "West Coast"
     if in_us and city in SHORT_HAUL_WEST_CITIES:
-        return "West"
+        return "Mountain & desert"
     if in_us and city in EASTERN_US_CITIES:
         return "Eastern US"
     if in_us:
         return "Central US"
-    if country == "Mexico" and city in MEXICO_BEACH_CITIES:
-        return "Mexico beaches"
-    if country in CARIBBEAN_CENTRAL_AMERICA:
+    if country == "Mexico":
+        return "Mexico"    # every Mexican city; only MEXICO_BEACH_CITIES are watched (is_watched)
+    if country in CARIBBEAN_CENTRAL_AMERICA or country == "Guatemala":
         return "Caribbean & Central America"
-    if country in NEAR_INTL_COUNTRIES:
-        return "Near international"
+    if country == "Canada":
+        return "Canada"
     if country in EUROPE_SA_COUNTRIES:
         return "Europe & South America"
     return "Long haul"
@@ -407,14 +425,16 @@ def region_ceilings() -> dict[str, int]:
     # Built on each call so edited (or test-pinned) settings are always used.
     return {
         "Hawaii": HAWAII_MAX,
-        "Alaska & territories": ALASKA_TERRITORY_MAX,
+        "Alaska": ALASKA_MAX,
+        "Puerto Rico & USVI": PR_USVI_MAX,
         "Florida & Gulf": FLORIDA_GULF_MAX,
-        "West": SHORT_HAUL_WEST_MAX,
+        "West Coast": WEST_COAST_MAX,
+        "Mountain & desert": MOUNTAIN_DESERT_MAX,
         "Central US": CENTRAL_US_MAX,
         "Eastern US": EASTERN_US_MAX,
-        "Mexico beaches": MEXICO_BEACH_MAX,
+        "Mexico": MEXICO_BEACH_MAX,
         "Caribbean & Central America": CARIBBEAN_MAX,
-        "Near international": NEAR_INTL_MAX,
+        "Canada": CANADA_MAX,
         "Europe & South America": EUROPE_SA_MAX,
         "Long haul": LONG_HAUL_PACIFIC_MAX,
     }
