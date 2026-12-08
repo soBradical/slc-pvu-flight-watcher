@@ -623,7 +623,7 @@ function runsText(cfg) {
                  cfg.from && cfg.from > utahDay(new Date().toISOString()) ? `from ${fmtDay(cfg.from)}` : null].filter(Boolean);
   return extra.length ? `${list} (${extra.join(", ")})` : list;
 }
-const SEARCH_NAMES = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Month": "One month", "Mexico": "Mexico", "Deals": "Deals (trial)", "Caribbean": "Caribbean", "Alaska": "Alaska" };
+const SEARCH_NAMES = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Month": "One month", "Mexico": "Mexico", "Deals": "Deals (trial)", "Caribbean": "Caribbean", "Alaska": "Alaska", "PVU": "Provo only" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function searchBadge(v) {
   if (v.status === "ok") return badge(v.carry_on === "estimated" ? "warning" : "good",
