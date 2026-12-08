@@ -177,6 +177,16 @@ item to that day's entry once it's done.
   `DEAL_CHECK_BUDGET_TWICE_DAILY` of 100 applies while twice-daily mode is on. Why: about 500 of
   the 1,000 credits are spare, and checking more alerts shows how often the Explore price holds up
   on Google Flights, which decides how small the budget can be on 250.
+- **Region charts show price level, not the cheapest fare:** each region's panel now draws the
+  typical city (the median of each city's daily cheapest fare as a percent of its own usual, the
+  median over the last 30 days with 7 days needed) with a band down to the cheapest city that day
+  and a green zone 10% or more under usual (`status.alert_min_drop_pct`). Regions where no city has
+  7 days of data say "Needs 7 days of data per city". The heading is "Price level by region" (was
+  "Cheapest fare per day, by region") and "Show as a table" now lists the typical and cheapest
+  percents. Chart lines (these and the destination chart) are drawn as smooth curves that never
+  overshoot the real prices. Why: the old chart drew the single cheapest fare in each region, so
+  one always-cheap city (Las Vegas, about $107) set the line for the whole region; each city is now
+  compared with itself, so only real dips show. "One destination over time" stays in dollars.
 - **Regions regrouped:** the dashboard's region groups now match geography. "Alaska & territories"
   became **Alaska** (Anchorage, Juneau and the other Alaska airports) and **Puerto Rico & USVI**
   (San Juan, Saint Thomas, Saint Croix). "West" became **West Coast** (California, Oregon and
