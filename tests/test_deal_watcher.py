@@ -1973,10 +1973,38 @@ class TestMonthSearch(InTempDir):
         m.DEALS_SCAN_DAYS = ""
         self.assertNotIn("Deals", m.search_schedule(), "a search that's turned off isn't listed")
 
+    def test_extra_runs_search_more_months_until_all_five_are_covered(self):
+        m = self.env(hour=9)
+        m.MONTH_SCAN_DAYS, m.MONTH_SCAN_DAILY_FROM = "Wed", "2099-01-01"
+        m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2026-12-08", "2027-01-08"
+        for _ in range(7):
+            self.quiet(m.run)
+        months = [c[1] for c in self.calls if c[1]]
+        self.assertEqual(len(months), 5, "at most MONTH_SCAN_PER_DAY a day")
+        self.assertEqual(len(set(months)), 5, "a different month each time")
+        # the month numbers are 2 to 6 months after December: Feb to Jun
+        self.assertEqual(set(months), {2, 3, 4, 5, 6})
+
+    def test_extra_month_searches_stop_when_credits_run_low(self):
+        m = self.env(hour=9)
+        m.MONTH_SCAN_DAYS, m.MONTH_SCAN_DAILY_FROM = "Wed", "2099-01-01"
+        m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2026-12-08", "2027-01-08"
+        self.quiet(m.run)
+        m.CREDITS_LEFT = m.MONTH_EXTRA_MIN_CREDITS - 1
+        self.quiet(m.run)
+        self.assertEqual(len([c for c in self.calls if c[1]]), 1)
+
+    def test_month_index_covers_every_month_in_a_day(self):
+        m = load()
+        m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2000-01-01", "2999-01-01"
+        for day in (date(2026, 12, 9), date(2026, 12, 10)):
+            self.assertEqual({m.month_to_scan(day, index=i) for i in range(5)}, {2, 3, 4, 5, 6})
+
     def test_twice_daily_runs_every_search_on_both_runs(self):
         m = self.env(hour=9)
         m.MONTH_SCAN_DAYS, m.MONTH_SCAN_DAILY_FROM = "Wed", "2099-01-01"  # off-day today, Tuesday
         m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2026-12-08", "2027-01-08"
+        m.MONTH_SCAN_EXTRA = False
         self.quiet(m.run)
         morning = [c[1] for c in self.calls if c[1]]
         self.assertEqual(len(morning), 1, "the one-month search runs on the morning run too")
@@ -1985,6 +2013,7 @@ class TestMonthSearch(InTempDir):
         m = self.env(hour=19)
         m.MONTH_SCAN_DAYS, m.MONTH_SCAN_DAILY_FROM = "Wed", "2099-01-01"
         m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2026-12-08", "2027-01-08"
+        m.MONTH_SCAN_EXTRA = False
         self.quiet(m.run)
         evening = [c[1] for c in self.calls if c[1]]
         self.assertEqual(len(evening), 1)
