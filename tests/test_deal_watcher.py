@@ -1055,11 +1055,28 @@ class TestErrorsAndCredits(InTempDir):
 
     def test_without_a_renewal_date_the_calendar_month_is_used(self):
         dw = load(stub_network=False)
+        dw.PLAN_RENEWS_FALLBACK = ""
         body = {"total_searches_left": 100, "plan_renewal_date": None}
         dw.urlopen = lambda req, timeout=0: FakeResp(json.dumps(body).encode())
         self.quiet(dw.check_quota, dw.init_db())
         self.assertIsNone(dw.PLAN["renews"])
         self.assertEqual(dw.billing_cycle(), f"{datetime.now(timezone.utc):%Y-%m}")
+
+    def test_cancelled_plan_uses_the_fallback_renewal_date_until_that_day(self):
+        body = {"total_searches_left": 100, "plan_renewal_date": None}
+        for fallback, expected in (("2999-01-08", "2999-01-08"), ("2000-01-08", None)):
+            dw = load(stub_network=False)
+            dw.PLAN_RENEWS_FALLBACK = fallback
+            dw.urlopen = lambda req, timeout=0: FakeResp(json.dumps(body).encode())
+            self.quiet(dw.check_quota, dw.init_db())
+            self.assertEqual(dw.PLAN["renews"], expected)
+        # a date from SerpAPI always wins
+        body["plan_renewal_date"] = "2026-12-14"
+        dw = load(stub_network=False)
+        dw.PLAN_RENEWS_FALLBACK = "2999-01-08"
+        dw.urlopen = lambda req, timeout=0: FakeResp(json.dumps(body).encode())
+        self.quiet(dw.check_quota, dw.init_db())
+        self.assertEqual(dw.PLAN["renews"], "2026-12-14")
 
     def test_out_of_credits_skips_searches_and_pushes_once(self):
         pushes, calls = [], []
