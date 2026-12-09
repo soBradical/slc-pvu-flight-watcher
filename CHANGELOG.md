@@ -29,13 +29,15 @@ item to that day's entry once it's done.
 - [ ] **Twice-daily month (Dec 8 to Jan 8):** use the extra data to decide what the free plan
   keeps (about 184 scheduled plus 30 for deal checks). `TWICE_DAILY_UNTIL` ends it on Jan 8; then
   remove the README note (the paid plan is already cancelled, ending Jan 8). Three extra scans a
-  day (11:47 AM, 2:47 PM and 6:47 PM, set in cron-job.org, Dec 10 to Jan 7; 3 credits each, as the
-  region, one-month and Deals searches have already run in that slot) give 5 snapshots a day. Use
-  them to pick the free plan's run times. Measure, from `data/history/prices-*.csv` (`scan`,
+  day (7:47 AM, 11:47 AM and 2:47 PM, a second cron-job.org job, Dec 10 to Jan 7) give 5
+  snapshots a day with the 9:17 AM and 7:17 PM runs. Each costs 3 credits, because the first run
+  of each half-day (before and after 3 PM) takes the region, one-month and Deals searches: the
+  7:47 AM run now takes the morning set (before the 8 AM fare batch) and the 9:17 AM run costs 3.
+  Use the snapshots to pick the free plan's run times. Measure, from `data/history/prices-*.csv` (`scan`,
   `source`, `observed_at`):
   - Time of day: for each of the 5 run times, how many new lows, drops and alerts it found that
     the earlier runs of the same day had missed (airlines publish fares at about 8 AM, 11 AM, 2 PM
-    and 6 PM Mountain). Pick the one or two times worth keeping.
+    and 6 PM Mountain; 7:47 AM is before the 8 AM batch, the others about 1 to 1.5 hours after one). Pick the one or two times worth keeping.
   - Morning vs. evening: do evening runs add alerts or drops the morning missed? If not, the
     everywhere search can run once a day (saves about 60 credits a month).
   - How long drops last (17 of 21 lasted 2 or more runs through Dec 8): if most last a day or
