@@ -114,7 +114,8 @@ item to that day's entry once it's done.
   see that. The watcher works the line out (new `alert_line()`: the alert price, or 10% under the
   city's usual price once it has 7 days of history, whichever is lower) and writes it to
   `status.json` as `alert_lines`; the dashboard only displays it, and shows the alert price until
-  a run has written the lines. The Jan 1 per-city alert line only needs to change `alert_line()`.
+  a run has written the lines. The green "Deal · $X under" badge now counts from that line too (Dallas: $184 against
+  "alerts at $186" is $2 under; it used to say $11 under, counted from the $195 alert price). The Jan 1 per-city alert line only needs to change `alert_line()`.
 
 ### Changed
 
