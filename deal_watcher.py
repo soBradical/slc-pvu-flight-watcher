@@ -118,6 +118,10 @@ PLAN_RENEWS_FALLBACK = "2027-01-08"   # The paid plan is cancelled, so SerpAPI n
                                       # watcher uses it for the billing period. "" turns it off.
 MONTH_SCAN_DAYS = "Tue,Wed,Thu"   # Evening runs: one extra everywhere search for a single month (1 credit).
 MONTH_SCAN_DAILY_FROM = "2026-12-27"  # ...every evening from when credits renew.
+MONTH_SCAN_EXTRA = True           # Twice-daily mode: every extra run of the day (cron-job.org) also searches one more month ahead
+                                  # (1 credit), up to MONTH_SCAN_PER_DAY a day, so all five months (2 to 6 ahead) get searched daily.
+MONTH_SCAN_PER_DAY = 5
+MONTH_EXTRA_MIN_CREDITS = 200     # ...and only while at least this many credits are left.
 # The normal search picks each destination's cheapest dates in the next 6 months, which in the
 # first week was January or February for 55 of 60 places; this one rotates through the months
 # after that (2-6 months ahead), so later trips and shoulder seasons get prices too.
@@ -774,7 +778,17 @@ def month_scan_due(conn: sqlite3.Connection) -> bool:
     days = days_for(days)
     if (now.hour < 15 and not twice_daily_on()) or not scan_day_today(days):
         return False
-    return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (month_scan_key(),)).fetchone() is None
+    if conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (month_scan_key(),)).fetchone() is None:
+        return True
+    # This run's slot already had its month search: an extra run of the day adds another month.
+    return (MONTH_SCAN_EXTRA and twice_daily_on() and month_scans_today(conn) < MONTH_SCAN_PER_DAY
+            and (CREDITS_LEFT is None or CREDITS_LEFT >= MONTH_EXTRA_MIN_CREDITS))
+
+
+def month_scans_today(conn: sqlite3.Connection) -> int:
+    """How many one-month searches have run today (Utah time)."""
+    day = f"{datetime.now(UTAH_TIME):%Y-%m-%d}"
+    return conn.execute("SELECT COUNT(*) FROM seen_deals WHERE deal_key LIKE ?", (f"month-run|{day}|%",)).fetchone()[0]
 
 
 def month_scan_state(conn: sqlite3.Connection) -> str:
@@ -787,10 +801,13 @@ def month_scan_state(conn: sqlite3.Connection) -> str:
     return "evenings" if now.hour < 15 and not twice_daily_on() else "skipped"
 
 
-def month_to_scan(today: date | None = None) -> int:
+def month_to_scan(today: date | None = None, index: int | None = None) -> int:
     """The month (1-12) for today's month search: 2 to 6 months ahead, taking turns by date
     (Explore only lets you pick a month within the next 6)."""
     today = today or datetime.now(UTAH_TIME).date()
+    if index is not None and twice_daily_on():
+        # The day's Nth month search takes the Nth month, so up to five a day cover all five months.
+        return (today.month - 1 + 2 + (today.toordinal() * 2 + index) % 5) % 12 + 1
     # Twice a day, the evening run takes the next month along so the two runs differ.
     ahead = 2 + (today.toordinal() * (2 if twice_daily_on() else 1) + (run_slot() == "pm" if twice_daily_on() else 0)) % 5
     return (today.month - 1 + ahead) % 12 + 1
@@ -2501,7 +2518,8 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
                 d["_departure"] = "SLC"  # this search only leaves from SLC
             month_batch = []
             if month_scan_due(conn):
-                month = month_to_scan()
+                month_index = month_scans_today(conn)
+                month = month_to_scan(index=month_index)
                 month_batch = safe_fetch("Month", dur, bags=SEARCH_BAGS, month=month, conn=conn)
                 for d in month_batch:
                     d["_source"] = f"month-{month}"
@@ -2509,6 +2527,7 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
                     STATUS["searches"]["Month"]["month"] = month
                     if not DRY_RUN:
                         remember_price(conn, month_scan_key(), 0)
+                        remember_price(conn, f"month-run|{datetime.now(UTAH_TIME):%Y-%m-%d}|{month_index}", 0)
             elif MONTH_SCAN_DAYS:
                 STATUS["searches"]["Month"] = {"status": month_scan_state(conn)}
             area_batches = run_area_scans(conn, dur)
