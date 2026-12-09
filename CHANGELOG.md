@@ -171,6 +171,18 @@ item to that day's entry once it's done.
   - Oceania (`/m/05nrg`): 82 places, only 2 with a price (Kailua-Kona and Hilo, which we already
     watch). No South Pacific fares came back from SLC.
   Decision: keep the three region searches, and add no Central America or South Pacific search.
+- **Google Flights link sets stops, flight length and layover:** the dashboard's "Google Flights ↗"
+  link (fare table and map) now opens a search with the exact dates, airports and travelers and
+  these filters on: up to 1 stop (`MAX_STOPS` 2), no flight longer than the search allows
+  (`MAX_FLIGHT_HOURS` 11, or 14 for the Caribbean and Puerto Rico & USVI) and no layover over 4
+  hours (`DEAL_CHECK_MAX_LAYOVER_MIN` 240). The watcher writes them to `status.json` as
+  `link_filters` (new `link_filters()`), so changing a setting changes the link. A city with no
+  airport code keeps the old plain-language link, which can't set filters. Why: opening other dates
+  from the link showed itineraries with 2 stops and very long layovers that the searches had
+  excluded. The link's encoding was checked byte for byte against the fast-flights library, but
+  not opened on Google from the build environment. The layover cap can hide a fare the search
+  priced with a long layover, so the price on Google may be higher than the table's. Alert links
+  are unchanged: they come from Google's Explore search, which carries no stop or duration filter.
 
 ### Changed
 - **Twice-daily searches until Jan 8:** the Mexico, Caribbean, Alaska, one-month and Deals
