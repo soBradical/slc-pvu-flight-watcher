@@ -219,13 +219,13 @@ class TestCeilingsAndFees(unittest.TestCase):
         self.assertEqual(region("Guatemala City", "Guatemala"), "Caribbean & Central America")
         self.assertEqual(region("Seattle", "United States"), "West Coast")
         self.assertEqual(region("Spokane", "United States"), "West Coast")
-        self.assertEqual(region("Las Vegas", "United States"), "Mountain & desert")
-        self.assertEqual(region("Boise", "United States"), "Mountain & desert")
+        self.assertEqual(region("Las Vegas", "United States"), "Mountain & Desert")
+        self.assertEqual(region("Boise", "United States"), "Mountain & Desert")
         self.assertEqual(region("Anchorage", "United States"), "Alaska")
         self.assertEqual(region("Montego Bay", "Jamaica"), "Caribbean & Central America")
         self.assertEqual(region("San Juan", "Puerto Rico"), "Puerto Rico & USVI")
         self.assertEqual(set(self.m.region_ceilings()), {
-            "Hawaii", "Alaska", "Puerto Rico & USVI", "Florida & Gulf", "West Coast", "Mountain & desert",
+            "Hawaii", "Alaska", "Puerto Rico & USVI", "Florida & Gulf", "West Coast", "Mountain & Desert",
             "Central US", "Eastern US", "Mexico", "Caribbean & Central America", "Canada",
             "Europe & South America", "Long haul"})
 
@@ -258,7 +258,7 @@ class TestCeilingsAndFees(unittest.TestCase):
         spec.loader.exec_module(shipped)
         self.assertEqual(shipped.region_ceilings(), {
             "Hawaii": 400, "Alaska": 430, "Puerto Rico & USVI": 430, "Florida & Gulf": 290,
-            "West Coast": 135, "Mountain & desert": 135, "Central US": 195, "Eastern US": 270,
+            "West Coast": 135, "Mountain & Desert": 135, "Central US": 195, "Eastern US": 270,
             "Mexico": 400, "Caribbean & Central America": 500, "Canada": 340,
             "Europe & South America": 580, "Long haul": 750})
 
@@ -577,7 +577,7 @@ class TestDealsSearch(InTempDir):
         titles = [t for t, _ in self.pushes]
         self.assertEqual(len(titles), 1, titles)
         self.assertIn("[72% OFF] $649 RT/person: SLC -> Poznan (POZ)", titles[0])
-        self.assertIn("Over your $580 ceiling, but an exceptional bargain", self.pushes[0][1])
+        self.assertIn("Over your $580 alert price, but an exceptional bargain", self.pushes[0][1])
 
     def test_fee_estimate_added_for_budget_airlines(self):
         m = self.env([deal("Las Vegas", 38, avg=91, pct=58, airline="Frontier", code="LAS", stops=0, minutes=99)])
@@ -694,7 +694,7 @@ class TestDealCheckOnAlerts(InTempDir):
         title, body = self.pushes[0]
         # The cheapest outbound ($210, 8 hours in Denver) leads; the sensible trip is $262.
         self.assertIn("$210 RT/person: PVU -> Dallas (DFW) (up from $150)", title)
-        self.assertIn("Checked: $210 with a carry-on (over your $195 ceiling); search showed $150 w/ carry-on", body)
+        self.assertIn("Checked: $210 with a carry-on (over your $195 alert price); search showed $150 w/ carry-on", body)
         self.assertIn("Cheapest: $210, flight out SLC 12:05 PM -> DFW 12:34 AM, 1 stop (8h 00m in DEN), 11h 29m "
                       "(Frontier). Without layovers over 4 hours: $262:", body)
         self.assertTrue(m.sensible({"layovers": [{"duration": 238}, {"duration": 235}]}), "Kauai's 3h 58m and 3h 55m")
@@ -720,7 +720,7 @@ class TestDealCheckOnAlerts(InTempDir):
             m = self.env(price=150)
             _, out = self.quiet(m.run)
             self.assertEqual(self.pushes, [], "$262 is more than $25 over the $195 ceiling")
-            self.assertIn("Alert skipped: Dallas checked at $262, over the $195 ceiling (search showed $150).", out)
+            self.assertIn("Alert skipped: Dallas checked at $262, over the $195 alert price (search showed $150).", out)
             calls = len(self.calls)
             self.quiet(m.run)
             self.assertEqual((len(self.calls), self.pushes), (calls, []), "not checked again at the same price")
@@ -788,7 +788,7 @@ class TestDealCheckOnAlerts(InTempDir):
         title, body = self.pushes[0]
         self.assertIn("$180 RT/person: PVU -> Dallas (DFW)", title)
         self.assertNotIn("up from", title)
-        self.assertIn("Checked: $180 with a carry-on (under your $195 ceiling)", body)
+        self.assertIn("Checked: $180 with a carry-on (under your $195 alert price)", body)
         self.assertIn("Fares: Main Cabin $262 (1 free carry-on)", body)
 
     def test_best_deals_get_the_limited_checks_first(self):
@@ -1414,7 +1414,7 @@ class TestManualCommands(InTempDir):
         self.assertIn("caribbean (/m/0261m): 3 destinations, 2 with a price (1 watched); Jamaica 1, Canada 1, Bahamas 1", out)
         self.assertIn("  Toronto, Canada: $300 Air Canada", out)
         self.assertIn("[not watched]", out.split("Toronto")[1].split("\n")[0])
-        self.assertIn("ceiling $500", out.split("Montego Bay")[1].split("\n")[0])
+        self.assertIn("alert price $500", out.split("Montego Bay")[1].split("\n")[0])
         sys.argv = ["deal_watcher.py", "--area-test", "mexico", "/m/01tzh"]
         calls.clear()
         self.quiet(m.main)
@@ -1472,7 +1472,8 @@ class TestStatusFile(InTempDir):
         self.assertEqual(st["searches"]["general"], {"status": "ok", "results": 2})
         self.assertNotIn("Hub-Hawaii", st["searches"])
         self.assertEqual(st["errors"], [])
-        self.assertEqual(st["ceilings"]["Mountain & desert"], 110)
+        self.assertEqual(st["ceilings"]["Mountain & Desert"], 110)
+        self.assertEqual(st["alert_lines"]["direct|Las Vegas|United States"], 110)  # no usual price yet
         self.assertEqual(st["family_size"], 4)
         # The dashboard's Google Flights link sets what the searches use: up to 1 stop, the flight
         # limit and the deal check's layover limit.
@@ -1482,7 +1483,7 @@ class TestStatusFile(InTempDir):
         self.assertEqual(len(st["history_files"]), 1)
         self.assertTrue(st["history_files"][0].startswith("history/prices-"))
         self.assertEqual(st["regions"]["direct|Boston|United States"], "Eastern US")
-        self.assertEqual(st["regions"]["direct|Las Vegas|United States"], "Mountain & desert")
+        self.assertEqual(st["regions"]["direct|Las Vegas|United States"], "Mountain & Desert")
         self.assertEqual(st["regions"]["direct|Honolulu|United States"], "Hawaii")
         self.assertNotIn("hub|Honolulu|United States", st["regions"])
         datetime.fromisoformat(st["last_run"])
@@ -1592,6 +1593,20 @@ class TestLinkFilters(unittest.TestCase):
         self.assertIn("tfs=GiMSCjIwMjctMDEtMTEoAWDIBmoFEgNTTENyBRIDU1RUkAHwARojEgoyMDI3LTAxLTIwKAFgyAZqBRIDU1RUcgUSA1NMQ5AB8AFCBAEBAQFIAZgBAQ", link)
 
 
+class TestAlertLine(unittest.TestCase):
+    def test_line_is_the_lower_of_alert_price_and_drop(self):
+        m = load()
+        m.ALERT_MIN_DROP_PCT = 10
+        m.OWN_USUAL.clear()
+        m.OWN_USUAL.update({("", ""): None, ("Las Vegas", "United States"): 105,
+                            ("Boise", "United States"): 300})
+        self.assertEqual(m.alert_line("Las Vegas", "United States"), 94)   # 10% under $105, below $135
+        self.assertEqual(m.alert_line("Boise", "United States"), m.get_threshold("Boise", "United States"))
+        self.assertEqual(m.alert_line("Phoenix", "United States"), m.get_threshold("Phoenix", "United States"))
+        m.ALERT_MIN_DROP_PCT = 0
+        self.assertEqual(m.alert_line("Las Vegas", "United States"), m.get_threshold("Las Vegas", "United States"))
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -1699,7 +1714,7 @@ class TestAlertNeedsADrop(InTempDir):
         self.history(m, "Las Vegas", [107] * 8)
         out = self.run_with(m, dest("Las Vegas", 105, code="LAS"))
         self.assertEqual(pushes, [])
-        self.assertIn("Not a drop: Las Vegas $105 is under the $110 ceiling but not 10% under its usual $107", out)
+        self.assertIn("Not a drop: Las Vegas $105 is under the $110 alert price but not 10% under its usual $107", out)
         with open("status.json") as fh:
             self.assertEqual(json.load(fh)["not_a_drop"], [{"city": "Las Vegas", "price": 105, "usual": 107}])
 
