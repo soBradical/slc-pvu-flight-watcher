@@ -42,7 +42,7 @@ Every search is for one-week trips (6 to 8 days) with up to one stop, priced wit
 
 The region and Deals searches run on the first run of their day.
 
-> **Until Jan 8, 2027** (`TWICE_DAILY_FROM` to `TWICE_DAILY_UNTIL`, the paid plan's renewal date), the Mexico, Caribbean, Alaska, one-month and Deals searches all run every day on both runs, morning and evening. The days in the table above apply again on Jan 8. Delete this note after that date.
+> **Until Jan 8, 2027** (`TWICE_DAILY_FROM` to `TWICE_DAILY_UNTIL`, the paid plan's last day; `PLAN_RENEWS_FALLBACK` stands in for the renewal date, which SerpAPI stops giving once a plan is cancelled), the Mexico, Caribbean, Alaska, one-month and Deals searches all run every day on both runs, morning and evening. The days in the table above apply again on Jan 8. Delete this note after that date.
 
 Why the extra searches exist:
 
