@@ -28,8 +28,14 @@ item to that day's entry once it's done.
 
 - [ ] **Twice-daily month (Dec 8 to Jan 8):** use the extra data to decide what the free plan
   keeps (about 184 scheduled plus 30 for deal checks). `TWICE_DAILY_UNTIL` ends it on Jan 8; then
-  remove the README note and cancel the paid plan if it isn't wanted. Measure, from
-  `data/history/prices-*.csv` (`scan`, `source`, `observed_at`):
+  remove the README note (the paid plan is already cancelled, ending Jan 8). Three extra scans a
+  day (11:47 AM, 2:47 PM and 6:47 PM, set in cron-job.org, Dec 10 to Jan 7; 3 credits each, as the
+  region, one-month and Deals searches have already run in that slot) give 5 snapshots a day. Use
+  them to pick the free plan's run times. Measure, from `data/history/prices-*.csv` (`scan`,
+  `source`, `observed_at`):
+  - Time of day: for each of the 5 run times, how many new lows, drops and alerts it found that
+    the earlier runs of the same day had missed (airlines publish fares at about 8 AM, 11 AM, 2 PM
+    and 6 PM Mountain). Pick the one or two times worth keeping.
   - Morning vs. evening: do evening runs add alerts or drops the morning missed? If not, the
     everywhere search can run once a day (saves about 60 credits a month).
   - How long drops last (17 of 21 lasted 2 or more runs through Dec 8): if most last a day or
@@ -116,6 +122,12 @@ item to that day's entry once it's done.
 
 ### Added
 
+- **Fallback renewal date** (`PLAN_RENEWS_FALLBACK` "2027-01-08"): the paid plan was cancelled on
+  Dec 8, ending Jan 8, and since the Dec 8 evening run SerpAPI's account response no longer gives a
+  renewal date (`plan.renews` in `status.json` went to null). The watcher then fell back to the
+  calendar month for the deal-check budget, which restarted the count at 0 and would have restarted
+  it again on Jan 1. Until Jan 8 it now uses that date when SerpAPI gives none; a date from SerpAPI
+  always wins. "" turns it off.
 - **"Alerts at" line on each fare:** under each fare's status the dashboard now shows the most it can
   cost and still alert, for example "alerts at $94" for Las Vegas, instead of the group's alert
   price ($135). Why: on Dec 9 Las Vegas ($102), Phoenix ($120), San Francisco ($194), San Diego
