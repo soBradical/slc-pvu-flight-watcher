@@ -60,7 +60,7 @@ item to that day's entry once it's done.
 
 **Alert prices and alerts**
 
-- [ ] **Price alert prices:** recheck every alert price, including `CITY_CEILINGS` (Dec 8), against
+- [ ] **Alert prices:** recheck every alert price, including `CITY_CEILINGS` (Dec 8), against
   `data/history/prices-*.csv`. Philadelphia and Pittsburgh: their $249 fares sit under Google's
   typical range ($275 and $285 and up) but were held back as everyday prices.
 - [ ] **Drop rule:** check `ALERT_MIN_DROP_PCT` (10%, since Dec 7): which fares it held back
@@ -84,6 +84,16 @@ item to that day's entry once it's done.
   USVI panels start once their cities have 7 days of data (about Dec 14). Check that Mexico (3
   cities with history on Dec 8) fills in, that the 30-day window and 7-day minimum feel right, and
   whether panels stay noisy because Explore returns different dates each day (Canada).
+- [ ] **Usual prices of the Caribbean cities (check about Dec 15):** Saint Thomas, San Juan and
+  Saint Croix get their own usual price once they have 7 days of history (the Caribbean search
+  started Dec 8). Compare each with the fares seen, and for Saint Thomas with Google's $569 from
+  the Deals search (Dec 7 to 8; Explore carries no usual price, so San Juan and Saint Croix have
+  none). Look for a deal that covered most of the first week and set the usual too low (Saint
+  Thomas's $288 fare was there Dec 7 to 8; the cheapest fare on Dec 9 was $366). Also check
+  whether a fare from the Deals search on some days and Explore on others makes the cheapest fare
+  per day jump between two levels. If the usual looks wrong, decide on a fix: a longer minimum
+  than `USUAL_MIN_DAYS`, or keeping the last Google usual (up to 14 days old) when the latest fare
+  has none. The same check applies to any other city that has only recently got a usual.
 - [ ] **Calendar sweep:** use `data/history/calendar-sweep.csv` (base fares, so the shape of each
   route, not exact budget-airline amounts) as a fallback usual price for cities with under 7
   days of history, and to check the alert prices (price research for 46 airports is done). Retry
