@@ -3,6 +3,7 @@ import csv
 import collections
 import glob
 import hashlib
+import base64
 import json
 import os
 import re
@@ -120,6 +121,7 @@ MONTH_SCAN_DAILY_FROM = "2026-12-27"  # ...every evening from when credits renew
 SLOW_EXTRA_MIN = 240              # A flight out this much slower than the fastest seen for that city is noted
                                   # as a likely long layover (Explore doesn't say how long layovers are)
 DEALS_SCAN_DAYS = "Mon,Wed,Fri"  # Google Flights Deals search
+LINK_SLACK_MIN = 180          # extra flight-length room for the flight back in Google Flights links
 DEALS_DEPARTURE = "SLC"       # Deals finds nothing when given two airports, so it searches from SLC only
 DEAL_CHECK_BUDGET = 30        # SerpAPI credits per billing period for checking alerted fares (3 per deal)
 DEAL_CHECK_BUDGET_TWICE_DAILY = 100  # ...while twice-daily mode is on (the paid plan's 1,000 searches)
@@ -1706,6 +1708,12 @@ def process_destinations(
             f"Tap to view flights"
         )
 
+        if (route_label in ("SLC", "PVU") and re.fullmatch(r"[A-Z]{3}", airport_code or "")):
+            # A search with the stop, length and layover limits, not the Explore page.
+            flights_url = flights_search_link(
+                route_label, airport_code, start_date, end_date, FAMILY_SIZE,
+                duration_mins if isinstance(duration_mins, (int, float)) else None)
+
         try:
             send_push(title, body, flights_url)
         except Exception as exc:
@@ -2298,19 +2306,67 @@ def prune_bookkeeping(conn: sqlite3.Connection) -> int:
 
 def link_filters() -> dict:
     """What the dashboard's Google Flights link sets, so it shows the flights the searches saw
-    (up to MAX_STOPS - 1 stops, no flight longer than the search's limit) and leaves out the long
-    layovers a deal check avoids. max_hours_by_region lists the regions whose search allows more
-    than MAX_FLIGHT_HOURS."""
-    longer = {}
-    caribbean = AREA_SCANS.get("Caribbean", {}).get("max_hours", 0)
-    if caribbean > MAX_FLIGHT_HOURS:
-        longer = {"Caribbean & Central America": caribbean, "Puerto Rico & USVI": caribbean}
+    (up to MAX_STOPS - 1 stops, a flight out no longer than the search allowed) and leaves out the
+    long layovers a deal check avoids. The dashboard lengthens the flight limit for a fare that
+    was found by a search with a longer limit (the Caribbean's 14 hours) so that fare still shows."""
     return {
         "max_stops": MAX_STOPS - 1 if MAX_STOPS > 0 else None,
         "max_hours": MAX_FLIGHT_HOURS,
-        "max_hours_by_region": longer,
         "max_layover_min": DEAL_CHECK_MAX_LAYOVER_MIN,
     }
+
+def _pb_varint(n: int) -> bytes:
+    out = bytearray()
+    while n > 127:
+        out.append((n & 127) | 128)
+        n >>= 7
+    out.append(n)
+    return bytes(out)
+
+
+def _pb_bytes(field: int, data: bytes) -> bytes:
+    return _pb_varint(field * 8 + 2) + _pb_varint(len(data)) + data
+
+
+def _pb_num(field: int, n: int) -> bytes:
+    return _pb_varint(field * 8) + _pb_varint(n)
+
+
+def _pb_text(field: int, text: str) -> bytes:
+    return _pb_bytes(field, text.encode())
+
+
+def _tfs_leg(day: str, origin: str, dest: str, stops, minutes: int, layover: int) -> bytes:
+    b = _pb_text(2, day)
+    if stops is not None:
+        b += _pb_num(5, stops)
+    if minutes:
+        b += _pb_num(12, minutes)
+    b += _pb_bytes(13, _pb_text(2, origin)) + _pb_bytes(14, _pb_text(2, dest))
+    if layover:
+        b += _pb_num(18, layover)
+    return b
+
+
+def flights_search_link(origin: str, dest: str, start: str, end: str, travelers: int,
+                        out_min=None) -> str:
+    """A Google Flights round-trip search with the same filters as the dashboard's link
+    (link_filters(): stops, flight length, layover). The length limit is the larger of
+    MAX_FLIGHT_HOURS and this fare's own flight out, rounded up to the hour, plus
+    LINK_SLACK_MIN for the flight back (Google applies one limit to the whole trip)."""
+    f = link_filters()
+    minutes = 0
+    if f["max_hours"]:
+        own = -(-int(out_min) // 60) * 60 if isinstance(out_min, (int, float)) and out_min > 0 else 0
+        minutes = max(f["max_hours"] * 60, own) + LINK_SLACK_MIN
+    layover = f["max_layover_min"] or 0
+    data = (_pb_bytes(3, _tfs_leg(start, origin, dest, f["max_stops"], minutes, layover))
+            + _pb_bytes(3, _tfs_leg(end, dest, origin, f["max_stops"], minutes, layover))
+            + _pb_bytes(8, bytes([1]) * max(1, min(9, travelers)))
+            + _pb_num(9, 1) + _pb_num(19, 1))
+    tfs = base64.urlsafe_b64encode(data).decode().rstrip("=")
+    return f"https://www.google.com/travel/flights/search?tfs={tfs}&hl=en&gl=us&curr=USD"
+
 
 
 def search_schedule() -> dict:
