@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-09T02:18:17+00:00",
- "credits_left": 908,
+ "last_run": "2026-12-09T16:18:36+00:00",
+ "credits_left": 900,
  "plan": {
   "searches_per_month": 1000,
   "renews": null
@@ -14,8 +14,8 @@
    "results": 87
   },
   "PVU": {
-   "status": "ok",
-   "results": 86
+   "status": "empty",
+   "runs_in_a_row": 1
   },
   "SLC-Hawaii": {
    "status": "ok",
@@ -24,7 +24,7 @@
   "Month": {
    "status": "ok",
    "results": 87,
-   "month": 4
+   "month": 5
   },
   "Mexico": {
    "status": "ok",
@@ -36,14 +36,14 @@
   },
   "Alaska": {
    "status": "ok",
-   "results": 48
+   "results": 30
   },
   "Deals": {
    "status": "ok",
    "results": 30,
-   "kept": 14,
-   "new": 8,
-   "with_usual": 14
+   "kept": 18,
+   "new": 10,
+   "with_usual": 18
   }
  },
  "feeds": {
@@ -276,7 +276,7 @@
   {
    "city": "Las Vegas",
    "price": 102,
-   "usual": 107
+   "usual": 105
   },
   {
    "city": "Phoenix",
@@ -286,7 +286,7 @@
   {
    "city": "San Francisco",
    "price": 194,
-   "usual": 200
+   "usual": 199
   },
   {
    "city": "San Diego",
@@ -963,9 +963,47 @@
   "direct|Hydaburg|United States": "Central US",
   "direct|Birch Creek|United States": "Central US",
   "direct|Stevens Village|United States": "Central US",
-  "direct|Williston|United States": "Central US"
+  "direct|Williston|United States": "Central US",
+  "direct|Camaguey|Cuba": "Not watched",
+  "direct|Holguin|Cuba": "Not watched"
  },
  "places": {
+  "Kenai|United States": [
+   60.555,
+   -151.26
+  ],
+  "Craig|United States": [
+   55.477,
+   -133.136
+  ],
+  "Metlakatla|United States": [
+   55.129,
+   -131.574
+  ],
+  "Thorne Bay|United States": [
+   55.687,
+   -132.523
+  ],
+  "Coffman Cove|United States": [
+   56.012,
+   -132.822
+  ],
+  "Angoon|United States": [
+   57.5,
+   -134.582
+  ],
+  "Hydaburg|United States": [
+   55.207,
+   -132.828
+  ],
+  "Birch Creek|United States": [
+   66.275,
+   -145.873
+  ],
+  "Stevens Village|United States": [
+   66.004,
+   -149.09
+  ],
   "Honolulu|United States": [
    21.31,
    -157.858
@@ -1418,6 +1456,14 @@
    19.479,
    -70.693
   ],
+  "Camaguey|Cuba": [
+   21.393,
+   -77.905
+  ],
+  "Holguin|Cuba": [
+   20.887,
+   -76.26
+  ],
   "Marsh Harbour|Bahamas": [
    26.538,
    -77.067
@@ -1445,42 +1491,6 @@
   "Sitka|United States": [
    57.053,
    -135.335
-  ],
-  "Kenai|United States": [
-   60.555,
-   -151.26
-  ],
-  "Craig|United States": [
-   55.477,
-   -133.136
-  ],
-  "Metlakatla|United States": [
-   55.129,
-   -131.574
-  ],
-  "Thorne Bay|United States": [
-   55.687,
-   -132.523
-  ],
-  "Coffman Cove|United States": [
-   56.012,
-   -132.822
-  ],
-  "Angoon|United States": [
-   57.5,
-   -134.582
-  ],
-  "Hydaburg|United States": [
-   55.207,
-   -132.828
-  ],
-  "Birch Creek|United States": [
-   66.275,
-   -145.873
-  ],
-  "Stevens Village|United States": [
-   66.004,
-   -149.09
   ]
  }
 }
