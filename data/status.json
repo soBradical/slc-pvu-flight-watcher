@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-09T16:18:36+00:00",
- "credits_left": 900,
+ "last_run": "2026-12-09T16:43:48+00:00",
+ "credits_left": 897,
  "plan": {
   "searches_per_month": 1000,
   "renews": null
@@ -15,35 +15,26 @@
   },
   "PVU": {
    "status": "empty",
-   "runs_in_a_row": 1
+   "runs_in_a_row": 2
   },
   "SLC-Hawaii": {
    "status": "ok",
    "results": 11
   },
   "Month": {
-   "status": "ok",
-   "results": 87,
-   "month": 5
+   "status": "skipped"
   },
   "Mexico": {
-   "status": "ok",
-   "results": 47
+   "status": "skipped"
   },
   "Caribbean": {
-   "status": "ok",
-   "results": 56
+   "status": "skipped"
   },
   "Alaska": {
-   "status": "ok",
-   "results": 30
+   "status": "skipped"
   },
   "Deals": {
-   "status": "ok",
-   "results": 30,
-   "kept": 18,
-   "new": 10,
-   "with_usual": 18
+   "status": "skipped"
   }
  },
  "feeds": {
@@ -302,11 +293,6 @@
    "city": "Pittsburgh",
    "price": 249,
    "usual": 249
-  },
-  {
-   "city": "San Diego",
-   "price": 197,
-   "usual": 197
   }
  ],
  "deal_checks": {
@@ -797,7 +783,7 @@
   "Puerto Rico & USVI": 430,
   "Florida & Gulf": 290,
   "West Coast": 135,
-  "Mountain & desert": 135,
+  "Mountain & Desert": 135,
   "Central US": 195,
   "Eastern US": 270,
   "Mexico": 400,
@@ -806,15 +792,141 @@
   "Europe & South America": 580,
   "Long haul": 750
  },
+ "alert_lines": {
+  "direct|Las Vegas|United States": 94,
+  "direct|Los Angeles|United States": 135,
+  "direct|Seattle|United States": 195,
+  "direct|Denver|United States": 135,
+  "direct|San Diego|United States": 177,
+  "direct|San Francisco|United States": 179,
+  "direct|Boston|United States": 270,
+  "direct|New York|United States": 270,
+  "direct|Portland|United States": 195,
+  "direct|New Orleans|United States": 300,
+  "direct|Chicago|United States": 270,
+  "direct|Atlanta|United States": 231,
+  "direct|Washington, D.C.|United States": 259,
+  "direct|Miami|United States": 290,
+  "direct|Orlando|United States": 290,
+  "direct|Philadelphia|United States": 224,
+  "direct|Toronto|Canada": 340,
+  "direct|Austin|United States": 226,
+  "direct|Nashville|United States": 270,
+  "direct|Montreal|Canada": 306,
+  "direct|Houston|United States": 251,
+  "direct|Charleston|United States": 270,
+  "direct|Dallas|United States": 186,
+  "direct|San Antonio|United States": 195,
+  "direct|Phoenix|United States": 106,
+  "direct|Québec City|Canada": 340,
+  "direct|Tampa|United States": 290,
+  "direct|Savannah|United States": 270,
+  "direct|Fort Lauderdale|United States": 300,
+  "direct|Asheville|United States": 270,
+  "direct|St. Louis|United States": 195,
+  "direct|Ottawa|Canada": 340,
+  "direct|Key West|United States": 290,
+  "direct|Santa Barbara|United States": 135,
+  "direct|Baltimore|United States": 259,
+  "direct|Pittsburgh|United States": 224,
+  "direct|Detroit|United States": 231,
+  "direct|Minneapolis|United States": 235,
+  "direct|Santa Fe|United States": 135,
+  "direct|Charlotte|United States": 270,
+  "direct|Victoria|Canada": 340,
+  "direct|Albuquerque|United States": 135,
+  "direct|Destin|United States": 290,
+  "direct|El Paso|United States": 195,
+  "direct|Des Moines|United States": 195,
+  "direct|Bozeman|United States": 135,
+  "direct|Mazatlán|Mexico": 400,
+  "direct|San José del Cabo|Mexico": 400,
+  "direct|Loreto|Mexico": 400,
+  "direct|Bismarck|United States": 195,
+  "direct|Honolulu|United States": 400,
+  "direct|Kauai|United States": 400,
+  "direct|Kailua-Kona|United States": 400,
+  "direct|Hilo|United States": 400,
+  "direct|Kahului|United States": 400,
+  "direct|Kapalua|United States": 400,
+  "direct|Palm Springs|United States": 135,
+  "direct|Jackson|United States": 135,
+  "direct|Rapid City|United States": 195,
+  "direct|San Jose|United States": 135,
+  "direct|Santa Rosa|United States": 135,
+  "direct|Monterey|United States": 135,
+  "direct|Oklahoma City|United States": 195,
+  "direct|Long Beach|United States": 135,
+  "direct|Milwaukee|United States": 270,
+  "direct|Oakland|United States": 135,
+  "direct|Santa Ana|United States": 135,
+  "direct|Cincinnati|United States": 270,
+  "direct|Fresno|United States": 135,
+  "direct|Akron|United States": 270,
+  "direct|Stillwater|United States": 195,
+  "direct|Yuma|United States": 135,
+  "direct|Saint Thomas|U.S. Virgin Islands": 430,
+  "direct|Baton Rouge|United States": 195,
+  "direct|Gulfport|United States": 290,
+  "direct|Dothan|United States": 195,
+  "direct|Grand Rapids|United States": 270,
+  "direct|Lawton|United States": 195,
+  "direct|Cancún|Mexico": 400,
+  "direct|Puerto Vallarta|Mexico": 400,
+  "direct|Cozumel|Mexico": 400,
+  "direct|Tulum|Mexico": 400,
+  "direct|Puerto Escondido|Mexico": 400,
+  "direct|Acapulco|Mexico": 400,
+  "direct|La Paz|Mexico": 400,
+  "direct|Ixtapa|Mexico": 400,
+  "direct|Manzanillo|Mexico": 400,
+  "direct|Aruba|Aruba": 500,
+  "direct|Curaçao|Curaçao": 500,
+  "direct|San Juan|Puerto Rico": 430,
+  "direct|Punta Cana|Dominican Republic": 500,
+  "direct|Nassau|Bahamas": 500,
+  "direct|Sint Maarten|Sint Maarten": 500,
+  "direct|Montego Bay|Jamaica": 500,
+  "direct|Bonaire|Caribbean Netherlands": 500,
+  "direct|Santo Domingo|Dominican Republic": 500,
+  "direct|Grand Cayman|Cayman Islands": 500,
+  "direct|Saint Croix|U.S. Virgin Islands": 430,
+  "direct|Ocho Rios|Jamaica": 500,
+  "direct|Saint Kitts|St. Kitts & Nevis": 500,
+  "direct|Puerto Plata|Dominican Republic": 500,
+  "direct|Tortola|British Virgin Islands": 500,
+  "direct|Kingston|Jamaica": 500,
+  "direct|Providenciales|Turks & Caicos Islands": 500,
+  "direct|Port of Spain|Trinidad & Tobago": 500,
+  "direct|Freeport|Bahamas": 500,
+  "direct|Santiago de los Caballeros|Dominican Republic": 500,
+  "direct|Anchorage|United States": 430,
+  "direct|Juneau|United States": 430,
+  "direct|Fairbanks|United States": 430,
+  "direct|Ketchikan|United States": 430,
+  "direct|Sitka|United States": 430,
+  "direct|Marsh Harbour|Bahamas": 500,
+  "direct|George Town|Bahamas": 500,
+  "direct|Kenai|United States": 430,
+  "direct|Craig|United States": 195,
+  "direct|Metlakatla|United States": 195,
+  "direct|Thorne Bay|United States": 195,
+  "direct|Coffman Cove|United States": 195,
+  "direct|Angoon|United States": 195,
+  "direct|Hydaburg|United States": 195,
+  "direct|Birch Creek|United States": 195,
+  "direct|Stevens Village|United States": 195,
+  "direct|Williston|United States": 195
+ },
  "history_files": [
   "data/history/prices-2026-11.csv",
   "data/history/prices-2026-12.csv"
  ],
  "regions": {
-  "direct|Las Vegas|United States": "Mountain & desert",
+  "direct|Las Vegas|United States": "Mountain & Desert",
   "direct|Los Angeles|United States": "West Coast",
   "direct|Seattle|United States": "West Coast",
-  "direct|Denver|United States": "Mountain & desert",
+  "direct|Denver|United States": "Mountain & Desert",
   "direct|San Diego|United States": "West Coast",
   "direct|San Francisco|United States": "West Coast",
   "direct|Boston|United States": "Eastern US",
@@ -835,7 +947,7 @@
   "direct|Charleston|United States": "Eastern US",
   "direct|Dallas|United States": "Central US",
   "direct|San Antonio|United States": "Central US",
-  "direct|Phoenix|United States": "Mountain & desert",
+  "direct|Phoenix|United States": "Mountain & Desert",
   "direct|Québec City|Canada": "Canada",
   "direct|Tampa|United States": "Florida & Gulf",
   "direct|Savannah|United States": "Eastern US",
@@ -849,14 +961,14 @@
   "direct|Pittsburgh|United States": "Eastern US",
   "direct|Detroit|United States": "Eastern US",
   "direct|Minneapolis|United States": "Central US",
-  "direct|Santa Fe|United States": "Mountain & desert",
+  "direct|Santa Fe|United States": "Mountain & Desert",
   "direct|Charlotte|United States": "Eastern US",
   "direct|Victoria|Canada": "Canada",
-  "direct|Albuquerque|United States": "Mountain & desert",
+  "direct|Albuquerque|United States": "Mountain & Desert",
   "direct|Destin|United States": "Florida & Gulf",
   "direct|El Paso|United States": "Central US",
   "direct|Des Moines|United States": "Central US",
-  "direct|Bozeman|United States": "Mountain & desert",
+  "direct|Bozeman|United States": "Mountain & Desert",
   "direct|Mazatlán|Mexico": "Mexico",
   "direct|Monterrey|Mexico": "Not watched",
   "direct|San José del Cabo|Mexico": "Mexico",
@@ -870,8 +982,8 @@
   "direct|Kahului|United States": "Hawaii",
   "direct|Kapalua|United States": "Hawaii",
   "direct|Ho'olehua|United States": "Not watched",
-  "direct|Palm Springs|United States": "Mountain & desert",
-  "direct|Jackson|United States": "Mountain & desert",
+  "direct|Palm Springs|United States": "Mountain & Desert",
+  "direct|Jackson|United States": "Mountain & Desert",
   "direct|Rapid City|United States": "Central US",
   "direct|San Jose|United States": "West Coast",
   "direct|Santa Rosa|United States": "West Coast",
@@ -894,7 +1006,7 @@
   "direct|Santiago de Querétaro|Mexico": "Not watched",
   "direct|Akron|United States": "Eastern US",
   "direct|Stillwater|United States": "Central US",
-  "direct|Yuma|United States": "Mountain & desert",
+  "direct|Yuma|United States": "Mountain & Desert",
   "direct|Saint Thomas|U.S. Virgin Islands": "Puerto Rico & USVI",
   "direct|Baton Rouge|United States": "Central US",
   "direct|Gulfport|United States": "Florida & Gulf",
@@ -1004,37 +1116,229 @@
    66.004,
    -149.09
   ],
-  "Honolulu|United States": [
-   21.31,
-   -157.858
+  "Mexico City|Mexico": [
+   19.433,
+   -99.133
   ],
-  "Kauai|United States": [
-   22.096,
-   -159.526
+  "Cancún|Mexico": [
+   21.162,
+   -86.852
   ],
-  "Kailua-Kona|United States": [
-   19.642,
-   -155.996
+  "Puerto Vallarta|Mexico": [
+   20.657,
+   -105.211
   ],
-  "Hilo|United States": [
-   19.722,
-   -155.085
+  "Oaxaca|Mexico": [
+   17.073,
+   -96.727
   ],
-  "Lanai|United States": [
-   20.817,
-   -156.927
+  "Cozumel|Mexico": [
+   20.423,
+   -86.922
   ],
-  "Kahului|United States": [
-   20.889,
-   -156.473
+  "Tulum|Mexico": [
+   20.211,
+   -87.465
   ],
-  "Kapalua|United States": [
-   20.999,
-   -156.664
+  "Merida|Mexico": [
+   20.967,
+   -89.593
   ],
-  "Ho'olehua|United States": [
-   21.168,
-   -157.069
+  "Guadalajara|Mexico": [
+   20.675,
+   -103.347
+  ],
+  "Puerto Escondido|Mexico": [
+   15.868,
+   -97.08
+  ],
+  "Santiago de Querétaro|Mexico": [
+   20.589,
+   -100.39
+  ],
+  "Acapulco|Mexico": [
+   16.864,
+   -99.882
+  ],
+  "La Paz|Mexico": [
+   24.143,
+   -110.313
+  ],
+  "Heroica Veracruz|Mexico": [
+   19.174,
+   -96.134
+  ],
+  "San Luis Potosi|Mexico": [
+   22.152,
+   -100.973
+  ],
+  "Morelia|Mexico": [
+   19.706,
+   -101.195
+  ],
+  "Ixtapa|Mexico": [
+   17.663,
+   -101.593
+  ],
+  "Aguascalientes|Mexico": [
+   21.885,
+   -102.292
+  ],
+  "Ciudad Juárez|Mexico": [
+   31.69,
+   -106.425
+  ],
+  "Manzanillo|Mexico": [
+   19.054,
+   -104.317
+  ],
+  "Chihuahua|Mexico": [
+   28.643,
+   -106.059
+  ],
+  "Hermosillo|Mexico": [
+   29.073,
+   -110.956
+  ],
+  "Tuxtla Gutiérrez|Mexico": [
+   16.752,
+   -93.103
+  ],
+  "Leon|Mexico": [
+   21.125,
+   -101.686
+  ],
+  "Durango|Mexico": [
+   24.025,
+   -104.661
+  ],
+  "Culiacán|Mexico": [
+   24.809,
+   -107.394
+  ],
+  "Aruba|Aruba": [
+   12.521,
+   -69.968
+  ],
+  "Curaçao|Curaçao": [
+   12.17,
+   -68.99
+  ],
+  "San Juan|Puerto Rico": [
+   18.415,
+   -66.059
+  ],
+  "Punta Cana|Dominican Republic": [
+   18.56,
+   -68.373
+  ],
+  "Havana|Cuba": [
+   23.134,
+   -82.359
+  ],
+  "Nassau|Bahamas": [
+   25.044,
+   -77.35
+  ],
+  "Sint Maarten|Sint Maarten": [
+   18.042,
+   -63.055
+  ],
+  "Montego Bay|Jamaica": [
+   18.471,
+   -77.923
+  ],
+  "Bonaire|Caribbean Netherlands": [
+   12.202,
+   -68.262
+  ],
+  "Santo Domingo|Dominican Republic": [
+   18.463,
+   -69.936
+  ],
+  "Grand Cayman|Cayman Islands": [
+   19.322,
+   -81.241
+  ],
+  "Saint Thomas|U.S. Virgin Islands": [
+   18.338,
+   -64.894
+  ],
+  "Saint Croix|U.S. Virgin Islands": [
+   17.725,
+   -64.835
+  ],
+  "Ocho Rios|Jamaica": [
+   18.407,
+   -77.103
+  ],
+  "Saint Kitts|St. Kitts & Nevis": [
+   17.343,
+   -62.756
+  ],
+  "Puerto Plata|Dominican Republic": [
+   19.786,
+   -70.688
+  ],
+  "Tortola|British Virgin Islands": [
+   18.433,
+   -64.633
+  ],
+  "Kingston|Jamaica": [
+   18.018,
+   -76.81
+  ],
+  "Providenciales|Turks & Caicos Islands": [
+   21.774,
+   -72.272
+  ],
+  "Port of Spain|Trinidad & Tobago": [
+   10.654,
+   -61.51
+  ],
+  "Freeport|Bahamas": [
+   26.533,
+   -78.643
+  ],
+  "Santiago de los Caballeros|Dominican Republic": [
+   19.479,
+   -70.693
+  ],
+  "Camaguey|Cuba": [
+   21.393,
+   -77.905
+  ],
+  "Holguin|Cuba": [
+   20.887,
+   -76.26
+  ],
+  "Marsh Harbour|Bahamas": [
+   26.538,
+   -77.067
+  ],
+  "George Town|Bahamas": [
+   23.502,
+   -75.77
+  ],
+  "Anchorage|United States": [
+   61.218,
+   -149.9
+  ],
+  "Juneau|United States": [
+   58.3,
+   -134.42
+  ],
+  "Fairbanks|United States": [
+   64.84,
+   -147.72
+  ],
+  "Ketchikan|United States": [
+   55.342,
+   -131.646
+  ],
+  "Sitka|United States": [
+   57.053,
+   -135.335
   ],
   "Las Vegas|United States": [
    36.172,
@@ -1268,229 +1572,37 @@
    46.804,
    -100.788
   ],
-  "Mexico City|Mexico": [
-   19.433,
-   -99.133
+  "Honolulu|United States": [
+   21.31,
+   -157.858
   ],
-  "Cancún|Mexico": [
-   21.162,
-   -86.852
+  "Kauai|United States": [
+   22.096,
+   -159.526
   ],
-  "Puerto Vallarta|Mexico": [
-   20.657,
-   -105.211
+  "Kailua-Kona|United States": [
+   19.642,
+   -155.996
   ],
-  "Oaxaca|Mexico": [
-   17.073,
-   -96.727
+  "Hilo|United States": [
+   19.722,
+   -155.085
   ],
-  "Cozumel|Mexico": [
-   20.423,
-   -86.922
+  "Lanai|United States": [
+   20.817,
+   -156.927
   ],
-  "Tulum|Mexico": [
-   20.211,
-   -87.465
+  "Kahului|United States": [
+   20.889,
+   -156.473
   ],
-  "Merida|Mexico": [
-   20.967,
-   -89.593
+  "Kapalua|United States": [
+   20.999,
+   -156.664
   ],
-  "Guadalajara|Mexico": [
-   20.675,
-   -103.347
-  ],
-  "Puerto Escondido|Mexico": [
-   15.868,
-   -97.08
-  ],
-  "Santiago de Querétaro|Mexico": [
-   20.589,
-   -100.39
-  ],
-  "Acapulco|Mexico": [
-   16.864,
-   -99.882
-  ],
-  "La Paz|Mexico": [
-   24.143,
-   -110.313
-  ],
-  "Heroica Veracruz|Mexico": [
-   19.174,
-   -96.134
-  ],
-  "San Luis Potosi|Mexico": [
-   22.152,
-   -100.973
-  ],
-  "Morelia|Mexico": [
-   19.706,
-   -101.195
-  ],
-  "Ixtapa|Mexico": [
-   17.663,
-   -101.593
-  ],
-  "Aguascalientes|Mexico": [
-   21.885,
-   -102.292
-  ],
-  "Ciudad Juárez|Mexico": [
-   31.69,
-   -106.425
-  ],
-  "Manzanillo|Mexico": [
-   19.054,
-   -104.317
-  ],
-  "Chihuahua|Mexico": [
-   28.643,
-   -106.059
-  ],
-  "Hermosillo|Mexico": [
-   29.073,
-   -110.956
-  ],
-  "Tuxtla Gutiérrez|Mexico": [
-   16.752,
-   -93.103
-  ],
-  "Leon|Mexico": [
-   21.125,
-   -101.686
-  ],
-  "Durango|Mexico": [
-   24.025,
-   -104.661
-  ],
-  "Culiacán|Mexico": [
-   24.809,
-   -107.394
-  ],
-  "Aruba|Aruba": [
-   12.521,
-   -69.968
-  ],
-  "Curaçao|Curaçao": [
-   12.17,
-   -68.99
-  ],
-  "San Juan|Puerto Rico": [
-   18.415,
-   -66.059
-  ],
-  "Punta Cana|Dominican Republic": [
-   18.56,
-   -68.373
-  ],
-  "Havana|Cuba": [
-   23.134,
-   -82.359
-  ],
-  "Nassau|Bahamas": [
-   25.044,
-   -77.35
-  ],
-  "Sint Maarten|Sint Maarten": [
-   18.042,
-   -63.055
-  ],
-  "Montego Bay|Jamaica": [
-   18.471,
-   -77.923
-  ],
-  "Bonaire|Caribbean Netherlands": [
-   12.202,
-   -68.262
-  ],
-  "Santo Domingo|Dominican Republic": [
-   18.463,
-   -69.936
-  ],
-  "Grand Cayman|Cayman Islands": [
-   19.322,
-   -81.241
-  ],
-  "Saint Thomas|U.S. Virgin Islands": [
-   18.338,
-   -64.894
-  ],
-  "Saint Croix|U.S. Virgin Islands": [
-   17.725,
-   -64.835
-  ],
-  "Ocho Rios|Jamaica": [
-   18.407,
-   -77.103
-  ],
-  "Saint Kitts|St. Kitts & Nevis": [
-   17.343,
-   -62.756
-  ],
-  "Puerto Plata|Dominican Republic": [
-   19.786,
-   -70.688
-  ],
-  "Tortola|British Virgin Islands": [
-   18.433,
-   -64.633
-  ],
-  "Kingston|Jamaica": [
-   18.018,
-   -76.81
-  ],
-  "Providenciales|Turks & Caicos Islands": [
-   21.774,
-   -72.272
-  ],
-  "Port of Spain|Trinidad & Tobago": [
-   10.654,
-   -61.51
-  ],
-  "Freeport|Bahamas": [
-   26.533,
-   -78.643
-  ],
-  "Santiago de los Caballeros|Dominican Republic": [
-   19.479,
-   -70.693
-  ],
-  "Camaguey|Cuba": [
-   21.393,
-   -77.905
-  ],
-  "Holguin|Cuba": [
-   20.887,
-   -76.26
-  ],
-  "Marsh Harbour|Bahamas": [
-   26.538,
-   -77.067
-  ],
-  "George Town|Bahamas": [
-   23.502,
-   -75.77
-  ],
-  "Anchorage|United States": [
-   61.218,
-   -149.9
-  ],
-  "Juneau|United States": [
-   58.3,
-   -134.42
-  ],
-  "Fairbanks|United States": [
-   64.84,
-   -147.72
-  ],
-  "Ketchikan|United States": [
-   55.342,
-   -131.646
-  ],
-  "Sitka|United States": [
-   57.053,
-   -135.335
+  "Ho'olehua|United States": [
+   21.168,
+   -157.069
   ]
  }
 }
