@@ -362,9 +362,9 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
     <h2 id="h-direct" style="margin-top:8px">Fares from SLC &amp; PVU</h2>
     <p class="sub">The latest round-trip fare to each destination, per person with a carry-on.</p>
     <details class="how"><summary>How to read these fares</summary><ul class="small">
-      <li><b>Deal:</b> under the ceiling for that kind of trip and, once a place has a week of prices, 10% or more below its usual. These alert.</li>
-      <li><b>Usual price:</b> under the ceiling, but about what it always costs, so no alert.</li>
-      <li><b>Close:</b> over the ceiling by 15% or less.</li>
+      <li><b>Deal:</b> under the alert price for that kind of trip and, once a place has a week of prices, 10% or more below its usual. These alert.</li>
+      <li><b>Usual price:</b> under the alert price, but about what it always costs, so no alert.</li>
+      <li><b>Close:</b> over the alert price by 15% or less.</li>
       <li><b>vs. usual:</b> the fare compared with its median over the 30 days before.</li>
       <li><b>↓ Price drop:</b> 10% or more below usual.</li>
       <li><b>★ Lowest seen:</b> the cheapest in the last 90 days.</li>
@@ -407,7 +407,7 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
 
   <section aria-labelledby="h-regions">
     <h2 id="h-regions">Price level by region</h2>
-    <p class="sub">Each line is the typical city in the region as a percent of its own usual price, so one always-cheap city can't take over. The shaded band reaches down to the cheapest city that day. The green zone is 10% or more under usual, where an alert can fire (a fare also has to be under its ceiling). A city needs 7 days of data to have a usual. Click a destination's name in the fare table to see its prices over time below.</p>
+    <p class="sub">Each line is the typical city in the region as a percent of its own usual price, so one always-cheap city can't take over. The shaded band reaches down to the cheapest city that day. The green zone is 10% or more under usual, where an alert can fire (a fare also has to be under its alert price). A city needs 7 days of data to have a usual. Click a destination's name in the fare table to see its prices over time below.</p>
     <div class="multiples" id="multiples"></div>
     <details id="region-table"><summary>Show as a table</summary></details>
   </section>
@@ -439,11 +439,11 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
 
 <script>
 "use strict";
-const CLOSE_PCT = 0.15;          // within 15% of the ceiling counts as "close"
+const CLOSE_PCT = 0.15;          // within 15% of the alert price counts as "close"
 const FRESH_HOURS = 72;          // fares older than this (vs the newest data) drop off the tables
 const DIRECT_ROWS = 25;          // rows shown before "Show all"
 const UTAH = "America/Denver";
-const REGION_ORDER = ["Hawaii", "West Coast", "Mountain & desert", "Central US", "Eastern US", "Florida & Gulf", "Alaska",
+const REGION_ORDER = ["Hawaii", "West Coast", "Mountain & Desert", "Central US", "Eastern US", "Florida & Gulf", "Alaska",
                       "Puerto Rico & USVI", "Mexico", "Caribbean & Central America", "Canada", "Europe & South America", "Long haul", "Not watched"];
 // "Not watched": places abroad that aren't warm beaches. Logged, never alerted, hidden unless picked.
 const NOT_WATCHED = "Not watched";
@@ -604,7 +604,8 @@ async function load() {
   return { status, rows: rows.filter(r => Number.isFinite(r.total) && Number.isFinite(r.ceil)) };
 }
 function regionOf(r, status) {
-  return status?.regions?.[r.key] || "Other";
+  const name = status?.regions?.[r.key] || "Other";
+  return name === "Mountain & desert" ? "Mountain & Desert" : name; // old name, until the next run rewrites status.json
 }
 
 // ---------- health ----------
@@ -655,7 +656,7 @@ function whenText(t) {
 function runsText(cfg) {
   const d = cfg.days || [];
   if (cfg.twice_until) return `Twice a day until ${fmtDay(cfg.twice_until)}`;
-  const list = d.length === 7 ? (cfg.evenings ? "Every evening" : "Every run")
+  const list = d.length === 7 ? (cfg.evenings ? "Every evening" : "Twice a day")
     : d.length === 1 ? { Mon: "Mondays", Tue: "Tuesdays", Wed: "Wednesdays", Thu: "Thursdays", Fri: "Fridays", Sat: "Saturdays", Sun: "Sundays" }[d[0]] : d.join(", ") + (cfg.evenings ? " evenings" : "");
   const extra = [cfg.daily_from && d.length < 7 ? `daily from ${fmtDay(cfg.daily_from)}` : null,
                  cfg.from && cfg.from > utahDay(new Date().toISOString()) ? `from ${fmtDay(cfg.from)}` : null].filter(Boolean);
@@ -775,7 +776,7 @@ function renderHealth(status) {
       el("td", { class: "muted", text: next ? whenText(next.t).replace(/^./, c => c.toUpperCase()) : "—" })));
   }
   for (const f of feeds) {
-    body.append(el("tr", {}, el("td", { text: f.name }), el("td", {}, f.badge), el("td", { class: "muted runs", text: "Every run" }),
+    body.append(el("tr", {}, el("td", { text: f.name }), el("td", {}, f.badge), el("td", { class: "muted runs", text: "Twice a day" }),
       el("td", { class: "muted", text: runs[0] ? whenText(runs[0].t).replace(/^./, c => c.toUpperCase()) : "—" })));
   }
   table.append(body);
@@ -937,7 +938,7 @@ function statusCell(r, status) {
   const bargain = status?.exceptional_discount_pct ?? 65;
   if (gap > 0 && Number(r.discount_pct) >= bargain) return badge("good", `Bargain · ${r.discount_pct}% off`);
   if (gap <= 0 && usualPrice(r)) return el("span", { class: "muted", text: "Usual price" });
-  if (gap === 0) return badge("good", "Deal · at the ceiling");
+  if (gap === 0) return badge("good", "Deal · at the alert price");
   if (gap < 0) return badge("good", `Deal · ${money(-gap)} under`);
   if (gap <= r.ceil * CLOSE_PCT) return badge("warning", `Close · ${money(gap)} over`);
   return el("span", { class: "muted", text: `${money(gap)} over` });
@@ -998,6 +999,8 @@ function computeUsual(rows) {
 let ALERT_DROP = DROP_PCT;
 const usualPrice = r => { const u = USUAL[r.key]; return u && ALERT_DROP && r.total <= r.ceil && r.total > u.median * (1 - ALERT_DROP / 100) ? u : null; };
 const isDeal = r => r.total <= r.ceil && !usualPrice(r);
+// What the watcher says this city alerts at (status.alert_lines); the alert price until it says.
+const alertAt = (r, status) => status?.alert_lines?.[r.key] ?? r.ceil;
 // The fare compared with its usual price. Deals fares use Google's usual price when we have none of our own.
 function vsInfo(r) {
   const u = USUAL[r.key];
@@ -1076,7 +1079,8 @@ function renderTable(boxId, list, family, status, limit, sort) {
         priceBadge(r)),
       vsCell(r),
       family > 1 ? el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family} Travelers`, text: money(r.total * family) }) : null,
-      el("td", { "data-k": "status" }, el("div", {}, statusCell(r, status)), el("div", { class: "small num", text: `ceiling ${money(r.ceil)}` })),
+      el("td", { "data-k": "status" }, el("div", {}, statusCell(r, status)), el("div", { class: "small num", text: `alerts at ${money(alertAt(r, status))}`,
+          title: "The most this fare can cost and still alert: the alert price, or 10% under this city's usual price if that is lower." })),
       el("td", { "data-k": "trip" }, el("div", { text: fmtTrip(r.start_date, r.end_date) }),
         el("div", { class: "small", text: tripDetail(r) }),
         checkedFold(checkFor(r, status), status)),
@@ -1478,7 +1482,7 @@ function lineChart(container, points, ceiling, opts = {}) {
     const diff = Math.round(p.v - ceiling);
     tip.replaceChildren(...[el("strong", { text: money(p.v) + (p.est ? "*" : "") }), fmtDay(p.d) + (p.note ? ` · ${p.note}` : ""),
       p.est ? el("div", { class: "small", text: "* includes an estimate" }) : null,
-      el("div", { class: "small", text: diff === 0 ? "At the ceiling (would alert)" : diff < 0 ? `${money(-diff)} under ceiling` : `${money(diff)} over ceiling` })].filter(Boolean));
+      el("div", { class: "small", text: diff === 0 ? "At the alert price (would alert)" : diff < 0 ? `${money(-diff)} under alert price` : `${money(diff)} over alert price` })].filter(Boolean));
     tip.style.display = "block";
     const box = svg.getBoundingClientRect(), scale = box.width / W;
     const px = x(p.d) * scale, tw = tip.offsetWidth;
@@ -1689,8 +1693,8 @@ function renderAlerts(status, direct = [], rows = [], showAll = false) {
         pct == null ? el("div", { class: "small", text: "usual: too new" }) : el("div", { class: "vs", text: signedPct(pct) }),
         base ? el("div", { class: "small", text: `${google ? "Google usual" : "usual"} ${money(base)}` }) : null),
       el("td", { "data-k": "status" }, under == null ? el("span", { class: "small", text: "—" })
-        : under >= 0 ? badge("good", under === 0 ? "Deal · at the ceiling" : `Deal · ${money(under)} under`) : el("span", { class: "muted", text: `${money(-under)} over` }),
-        seen ? el("div", { class: "small", text: `ceiling ${money(seen.ceil)}` }) : null),
+        : under >= 0 ? badge("good", under === 0 ? "Deal · at the alert price" : `Deal · ${money(under)} under`) : el("span", { class: "muted", text: `${money(-under)} over` }),
+        seen ? el("div", { class: "small", text: `alert price ${money(seen.ceil)}` }) : null),
       el("td", { "data-k": "trip" }, el("div", { text: seen ? fmtTrip(seen.start_date, seen.end_date) : "" }),
         el("div", { class: "small", text: `Sent ${sent}` }))));
   }
@@ -1818,9 +1822,9 @@ function render({ status, rows: allRows }) {
     const ceiling = mine.length ? mine[mine.length - 1].ceil : 0;
     const box = document.getElementById("dest-chart");
     document.getElementById("dest-sub").textContent = mine.length
-      ? `Cheapest fare seen each day · ceiling ${money(ceiling)} · ${regionOf(mine[0], status)}` : "";
+      ? `Cheapest fare seen each day · alert price ${money(ceiling)} · ${regionOf(mine[0], status)}` : "";
     lineChart(box, pts, ceiling, { width: 720, height: 240, label: `${labelOf(k)}: cheapest fare per day` });
-    dataTable(document.getElementById("dest-table"), ["Day", "Cheapest", "Ceiling"], pts.map(p => [p.d, money(p.v) + (p.est ? "*" : ""), money(ceiling)]));
+    dataTable(document.getElementById("dest-table"), ["Day", "Cheapest", "Alert price"], pts.map(p => [p.d, money(p.v) + (p.est ? "*" : ""), money(ceiling)]));
   };
   destSel.onchange = drawDest;
   if (keys.length) drawDest();
