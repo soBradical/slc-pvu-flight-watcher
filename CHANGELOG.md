@@ -58,20 +58,21 @@ item to that day's entry once it's done.
   American), and decide whether Provo fares deserve their own alert (49 priced cities, 12 as
   cheap and 17 within $30 on the Dec 8 midday run).
 
-**Ceilings and alerts**
+**Alert prices and alerts**
 
-- [ ] **Price ceilings:** recheck every ceiling, including `CITY_CEILINGS` (Dec 8), against
+- [ ] **Price alert prices:** recheck every alert price, including `CITY_CEILINGS` (Dec 8), against
   `data/history/prices-*.csv`. Philadelphia and Pittsburgh: their $249 fares sit under Google's
   typical range ($275 and $285 and up) but were held back as everyday prices.
 - [ ] **Drop rule:** check `ALERT_MIN_DROP_PCT` (10%, since Dec 7): which fares it held back
   (`not_a_drop` in each run's `status.json`, in the watcher's commits) and whether any were real
   deals.
 - [ ] **Per-city alert line:** replace "10% under the median" with a line per city, for example
-  the cheapest fifth of that city's last 60 days, under the regional ceiling. Cities that swing
+  the cheapest fifth of that city's last 60 days, under the regional alert price. Cities that swing
   (Kauai $351 to $605) and cities that don't (Philadelphia flat at $249) need different lines.
-  Test it on the data available by Jan 1 before switching; `CITY_CEILINGS` (Dec 8) is the first
+  Test it on the data available by Jan 1 before switching (the dashboard's "alerts at" follows
+  `alert_line()`, so that is the one function to change); `CITY_CEILINGS` (Dec 8) is the first
   step, set by hand.
-- [ ] **Canada ceiling:** check which Canadian fares alerted or came close at $340
+- [ ] **Canada alert price:** check which Canadian fares alerted or came close at $340
   (`CANADA_MAX`; Montreal was $341 on Dec 8, Toronto $602) and decide whether $340 is too low.
   Canadian fares from SLC run $340 to $630.
 - [ ] **United carry-on estimate:** review `UNITED_NA_CARRY_ON_RT` ($45). One fare to Ottawa
@@ -85,10 +86,10 @@ item to that day's entry once it's done.
   whether panels stay noisy because Explore returns different dates each day (Canada).
 - [ ] **Calendar sweep:** use `data/history/calendar-sweep.csv` (base fares, so the shape of each
   route, not exact budget-airline amounts) as a fallback usual price for cities with under 7
-  days of history, and to check the ceilings (price research for 46 airports is done). Retry
+  days of history, and to check the alert prices (price research for 46 airports is done). Retry
   Saint Croix, San Diego and Los Angeles (3 credits).
 - [ ] **One-month baselines:** build per-city, per-month baselines from the `month-N` rows
-  (since Dec 5; twice a day from Dec 8). Firm up ceilings and the usual price with Price research
+  (since Dec 5; twice a day from Dec 8). Firm up alert prices and the usual price with Price research
   for about 30 more airports (about 30 credits) and a test of Aviasales as a free source.
 
 **Parked**
@@ -100,6 +101,35 @@ item to that day's entry once it's done.
   because it isn't clear what it adds. Revisit only if alerts need it (about 1 credit per checked
   alert, from the deal-check budget).
 - **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
+
+## 2026-12-09
+
+### Added
+
+- **"Alerts at" line on each fare:** under each fare's status the dashboard now shows the most it can
+  cost and still alert, for example "alerts at $94" for Las Vegas, instead of the group's alert
+  price ($135). Why: on Dec 9 Las Vegas ($102), Phoenix ($120), San Francisco ($194), San Diego
+  ($197), Philadelphia and Pittsburgh ($249) all sat under their alert prices but said "Usual price",
+  because none was 10% under its own usual price (`ALERT_MIN_DROP_PCT`), and the row gave no way to
+  see that. The watcher works the line out (new `alert_line()`: the alert price, or 10% under the
+  city's usual price once it has 7 days of history, whichever is lower) and writes it to
+  `status.json` as `alert_lines`; the dashboard only displays it, and shows the alert price until
+  a run has written the lines. The Jan 1 per-city alert line only needs to change `alert_line()`.
+
+### Changed
+
+- **"Alert price" replaces "ceiling":** the dashboard, the alerts, the log lines and the README now
+  say "alert price" for the most a fare can cost and still alert (old word: "ceiling"). Why:
+  "ceiling" reads as a hard cap, but an exceptional discount or a deal check can still alert above
+  it, and "alert price" says what it does. Code names are unchanged: `CITY_CEILINGS`, the
+  `*_MAX` settings, the `ceiling` column in `data/history/prices-*.csv` and `ceilings` in
+  `status.json`. Entries below this one keep the word "ceiling" as it was then.
+- **"Mountain & Desert":** the region was "Mountain & desert" (capital D now). It is a name in
+  `status.json` and in the dashboard's region list; the dashboard accepts the old spelling until
+  the next run rewrites `status.json`.
+- **"Twice a day" in the schedule:** the search table in the README and the dashboard's schedule
+  said "Every run" for searches that run on both daily scans. They now say "Twice a day", the same
+  as the rest of the page ("Every evening" stays for evening-only searches).
 
 ## 2026-12-08
 
