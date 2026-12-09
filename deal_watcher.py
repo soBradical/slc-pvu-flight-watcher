@@ -114,6 +114,8 @@ AREA_SCANS_FROM = "2026-12-27"    # They start when SerpAPI credits renew (not e
 # TWICE_DAILY_UNTIL the schedule falls back to the settings around it (the free plan's). "" turns it off.
 TWICE_DAILY_FROM = "2026-12-08"
 TWICE_DAILY_UNTIL = "2027-01-08"
+PLAN_RENEWS_FALLBACK = "2027-01-08"   # The paid plan is cancelled, so SerpAPI no longer gives a renewal date; until this day the
+                                      # watcher uses it for the billing period. "" turns it off.
 MONTH_SCAN_DAYS = "Tue,Wed,Thu"   # Evening runs: one extra everywhere search for a single month (1 credit).
 MONTH_SCAN_DAILY_FROM = "2026-12-27"  # ...every evening from when credits renew.
 # The normal search picks each destination's cheapest dates in the next 6 months, which in the
@@ -647,6 +649,9 @@ def check_quota(conn: sqlite3.Connection):
         "used": account.get("this_month_usage") if isinstance(account.get("this_month_usage"), int) else None,
         "renews": renewal.group(0) if renewal else None,
     })
+    if (PLAN["renews"] is None and PLAN_RENEWS_FALLBACK
+            and f"{datetime.now(UTAH_TIME):%Y-%m-%d}" < PLAN_RENEWS_FALLBACK):
+        PLAN["renews"] = PLAN_RENEWS_FALLBACK
     renew_note = f", resets {PLAN['renews']}" if PLAN["renews"] else ""
     print(f"SerpAPI credits left: {left}{renew_note}")
     CREDITS_LEFT = left
