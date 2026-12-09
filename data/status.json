@@ -1,10 +1,10 @@
 {
  "schema": 1,
- "last_run": "2026-12-09T16:43:48+00:00",
- "credits_left": 897,
+ "last_run": "2026-12-09T21:47:35+00:00",
+ "credits_left": 896,
  "plan": {
   "searches_per_month": 1000,
-  "renews": null
+  "renews": "2027-01-08"
  },
  "scan_credits_per_day": 16,
  "out_of_credits": false,
@@ -14,15 +14,17 @@
    "results": 87
   },
   "PVU": {
-   "status": "empty",
-   "runs_in_a_row": 2
+   "status": "ok",
+   "results": 87
   },
   "SLC-Hawaii": {
    "status": "ok",
    "results": 11
   },
   "Month": {
-   "status": "skipped"
+   "status": "ok",
+   "results": 87,
+   "month": 5
   },
   "Mexico": {
    "status": "skipped"
@@ -44,7 +46,7 @@
  },
  "errors": [],
  "carry_on_estimated_until": null,
- "deal_checks_used": 0,
+ "deal_checks_used": 4,
  "deal_check_budget": 100,
  "deal_check_max_layover_min": 240,
  "link_filters": {
@@ -293,6 +295,16 @@
    "city": "Pittsburgh",
    "price": 249,
    "usual": 249
+  },
+  {
+   "city": "Montreal",
+   "price": 340,
+   "usual": 341
+  },
+  {
+   "city": "San Diego",
+   "price": 197,
+   "usual": 197
   }
  ],
  "deal_checks": {
@@ -1340,6 +1352,38 @@
    57.053,
    -135.335
   ],
+  "Honolulu|United States": [
+   21.31,
+   -157.858
+  ],
+  "Kauai|United States": [
+   22.096,
+   -159.526
+  ],
+  "Kailua-Kona|United States": [
+   19.642,
+   -155.996
+  ],
+  "Hilo|United States": [
+   19.722,
+   -155.085
+  ],
+  "Lanai|United States": [
+   20.817,
+   -156.927
+  ],
+  "Kahului|United States": [
+   20.889,
+   -156.473
+  ],
+  "Kapalua|United States": [
+   20.999,
+   -156.664
+  ],
+  "Ho'olehua|United States": [
+   21.168,
+   -157.069
+  ],
   "Las Vegas|United States": [
    36.172,
    -115.139
@@ -1571,38 +1615,6 @@
   "Bismarck|United States": [
    46.804,
    -100.788
-  ],
-  "Honolulu|United States": [
-   21.31,
-   -157.858
-  ],
-  "Kauai|United States": [
-   22.096,
-   -159.526
-  ],
-  "Kailua-Kona|United States": [
-   19.642,
-   -155.996
-  ],
-  "Hilo|United States": [
-   19.722,
-   -155.085
-  ],
-  "Lanai|United States": [
-   20.817,
-   -156.927
-  ],
-  "Kahului|United States": [
-   20.889,
-   -156.473
-  ],
-  "Kapalua|United States": [
-   20.999,
-   -156.664
-  ],
-  "Ho'olehua|United States": [
-   21.168,
-   -157.069
   ]
  }
 }
