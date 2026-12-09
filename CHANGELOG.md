@@ -35,6 +35,9 @@ item to that day's entry once it's done.
   7:47 AM run now takes the morning set (before the 8 AM fare batch) and the 9:17 AM run costs 3.
   Use the snapshots to pick the free plan's run times. Measure, from `data/history/prices-*.csv` (`scan`,
   `source`, `observed_at`):
+  - Extra month searches (Dec 10 to Jan 7): alerts and new lows per credit for the months searched
+    only by the extra runs, against the first-run month searches. Keep them on the free plan only
+    if they find deals the others miss.
   - Time of day: for each of the 5 run times, how many new lows, drops and alerts it found that
     the earlier runs of the same day had missed (airlines publish fares at about 8 AM, 11 AM, 2 PM
     and 6 PM Mountain; 7:47 AM is before the 8 AM batch, the others about 1 to 1.5 hours after one). Pick the one or two times worth keeping.
@@ -124,6 +127,15 @@ item to that day's entry once it's done.
 
 ### Added
 
+- **Extra one-month searches** (`MONTH_SCAN_EXTRA`, `MONTH_SCAN_PER_DAY` 5, `MONTH_EXTRA_MIN_CREDITS`
+  200): in twice-daily mode, every extra run of the day (the cron-job.org scans at 9:17 AM,
+  11:47 AM and 2:47 PM, besides the first run of each half-day) now also runs a one-month search for
+  the next month in turn (1 credit), so all five months (2 to 6 ahead) are searched every day instead
+  of two. Why: the paid plan's credits end on Jan 8 and unused ones are lost, and months with a deal
+  are only found when they are searched; the Calendar sweep (Dec 9) showed prices vary only about
+  10% by month, so two more sweeps were not worth 66 credits. It stops by itself below 200 credits.
+  Each such run costs 4 credits, about 87 over the month. `month_to_scan()` takes an `index` for the
+  day's Nth month search, and the day's searches are counted in `seen_deals` (`month-run|DATE|N`).
 - **Fallback renewal date** (`PLAN_RENEWS_FALLBACK` "2027-01-08"): the paid plan was cancelled on
   Dec 8, ending Jan 8, and since the Dec 8 evening run SerpAPI's account response no longer gives a
   renewal date (`plan.renews` in `status.json` went to null). The watcher then fell back to the
