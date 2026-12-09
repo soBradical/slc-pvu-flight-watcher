@@ -2296,6 +2296,23 @@ def prune_bookkeeping(conn: sqlite3.Connection) -> int:
     return removed
 
 
+def link_filters() -> dict:
+    """What the dashboard's Google Flights link sets, so it shows the flights the searches saw
+    (up to MAX_STOPS - 1 stops, no flight longer than the search's limit) and leaves out the long
+    layovers a deal check avoids. max_hours_by_region lists the regions whose search allows more
+    than MAX_FLIGHT_HOURS."""
+    longer = {}
+    caribbean = AREA_SCANS.get("Caribbean", {}).get("max_hours", 0)
+    if caribbean > MAX_FLIGHT_HOURS:
+        longer = {"Caribbean & Central America": caribbean, "Puerto Rico & USVI": caribbean}
+    return {
+        "max_stops": MAX_STOPS - 1 if MAX_STOPS > 0 else None,
+        "max_hours": MAX_FLIGHT_HOURS,
+        "max_hours_by_region": longer,
+        "max_layover_min": DEAL_CHECK_MAX_LAYOVER_MIN,
+    }
+
+
 def search_schedule() -> dict:
     """When each search runs, for the dashboard's search schedule (the run times themselves are
     set in cron-job.org). Days are weekday names; "once" searches run on the first run of the day."""
@@ -2348,6 +2365,7 @@ def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
         "deal_checks_used": deal_credits_used(conn),
         "deal_check_budget": deal_check_budget(),
         "deal_check_max_layover_min": DEAL_CHECK_MAX_LAYOVER_MIN,
+        "link_filters": link_filters(),
         "pvu_airlines": PVU_AIRLINES,
         "schedule": search_schedule(),
         "recent_alerts": recent_alerts(conn),
