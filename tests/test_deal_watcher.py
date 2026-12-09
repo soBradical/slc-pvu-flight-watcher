@@ -1475,9 +1475,9 @@ class TestStatusFile(InTempDir):
         self.assertEqual(st["ceilings"]["Mountain & desert"], 110)
         self.assertEqual(st["family_size"], 4)
         # The dashboard's Google Flights link sets what the searches use: up to 1 stop, the flight
-        # limit and the deal check's layover limit (the Caribbean's longer limit: next test).
+        # limit and the deal check's layover limit.
         self.assertEqual(st["link_filters"], {
-            "max_stops": 1, "max_hours": 11, "max_hours_by_region": {}, "max_layover_min": 240})
+            "max_stops": 1, "max_hours": 11, "max_layover_min": 240})
         self.assertEqual(st["plan"], {"searches_per_month": None, "renews": None})
         self.assertEqual(len(st["history_files"]), 1)
         self.assertTrue(st["history_files"][0].startswith("history/prices-"))
@@ -1585,15 +1585,11 @@ class TestLinkFilters(unittest.TestCase):
         m.MAX_STOPS = 0
         self.assertIsNone(m.link_filters()["max_stops"])      # any number of stops
 
-    def test_caribbean_allows_longer_flights(self):
+    def test_search_link_matches_dashboard(self):
         m = load()
-        m.AREA_SCANS = {"Caribbean": {"area": "x", "days": "Tue", "max_hours": 14}}
-        f = m.link_filters()
-        self.assertEqual(f["max_hours"], 11)
-        self.assertEqual(f["max_hours_by_region"],
-                         {"Caribbean & Central America": 14, "Puerto Rico & USVI": 14})
-        m.AREA_SCANS = {}
-        self.assertEqual(m.link_filters()["max_hours_by_region"], {})
+        m.MAX_STOPS, m.MAX_FLIGHT_HOURS, m.DEAL_CHECK_MAX_LAYOVER_MIN = 2, 11, 240
+        link = m.flights_search_link("SLC", "STT", "2027-01-11", "2027-01-20", 4, 507)
+        self.assertIn("tfs=GiMSCjIwMjctMDEtMTEoAWDIBmoFEgNTTENyBRIDU1RUkAHwARojEgoyMDI3LTAxLTIwKAFgyAZqBRIDU1RUcgUSA1NMQ5AB8AFCBAEBAQFIAZgBAQ", link)
 
 
 if __name__ == "__main__":
