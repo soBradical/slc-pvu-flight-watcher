@@ -488,13 +488,13 @@ function badge(kind, text) {
 }
 // The Google Flights link, labeled the same way in the table and on the map.
 function gfLink(r, travelers, from) {
-  return el("a", { href: flightsLink(r, travelers, from, regionOf(r, LAST_STATUS)), target: "_blank", rel: "noopener noreferrer", class: "gf",
+  return el("a", { href: flightsLink(r, travelers, from), target: "_blank", rel: "noopener noreferrer", class: "gf",
     "aria-label": `${r.city}, ${fmtTrip(r.start_date, r.end_date)}, on Google Flights (opens in a new tab)`, text: "Google Flights ↗" });
 }
 // What the link sets besides the trip: stops, flight length and layover (from status.link_filters;
 // the defaults match the watcher's searches).
-let LAST_STATUS = null;
-let LINK_FILTERS = { max_stops: 1, max_hours: 11, max_hours_by_region: {}, max_layover_min: 240 };
+const LINK_SLACK_MIN = 180; // room for the flight back (Google applies one length limit to the whole trip)
+let LINK_FILTERS = { max_stops: 1, max_hours: 11, max_layover_min: 240 };
 // Google Flights keeps a search in its `tfs` parameter, a small binary message in URL-safe base64.
 // Fields (legs = 3: date 2, max stops 5, max minutes 12, from 13, to 14, max layover minutes 18;
 // travelers = 8; seat = 9; trip type = 19). Checked byte for byte against the fast-flights library.
@@ -510,7 +510,7 @@ function tfsLeg(date, from, to, f) {
   if (f.layover) b.push(...pbNum(18, f.layover));
   return b;
 }
-function flightsLink(r, travelers = 1, from = "SLC", region = "") {
+function flightsLink(r, travelers = 1, from = "SLC") {
   const airport = from === "PVU" ? "PVU" : "SLC";
   const code = /^[A-Z]{3}$/.test(r.airport || "") ? r.airport : "";
   if (!code || !r.start_date || !r.end_date) {
@@ -520,11 +520,16 @@ function flightsLink(r, travelers = 1, from = "SLC", region = "") {
     return "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD&q=" + encodeURIComponent(q);
   }
   const L = LINK_FILTERS;
-  const hours = (L.max_hours_by_region || {})[region] || L.max_hours;
-  const f = { stops: L.max_stops, minutes: hours ? hours * 60 : 0, layover: L.max_layover_min || 0 };
+  // Google applies one flight-length limit to the whole trip, flight back included, and we don't
+  // know the flight back's length for most fares (Saint Thomas: 8h 27m out, 11h 1m back). So the
+  // limit is the larger of the setting and this fare's flight out, rounded up to the hour, plus
+  // LINK_SLACK_MIN for the flight back. It still hides 20-hour itineraries.
+  const out = Number(r.flight_duration_min) > 0 ? Math.ceil(Number(r.flight_duration_min) / 60) * 60 : 0;
+  const minutes = L.max_hours ? Math.max(L.max_hours * 60, out) + LINK_SLACK_MIN : 0;
+  const base = { stops: L.max_stops, layover: L.max_layover_min || 0 };
   const bytes = [
-    ...pbBytes(3, tfsLeg(r.start_date, airport, code, f)),
-    ...pbBytes(3, tfsLeg(r.end_date, code, airport, f)),
+    ...pbBytes(3, tfsLeg(r.start_date, airport, code, { ...base, minutes })),
+    ...pbBytes(3, tfsLeg(r.end_date, code, airport, { ...base, minutes })),
     ...pbBytes(8, Array(Math.max(1, Math.min(9, travelers))).fill(1)),
     ...pbNum(9, 1), ...pbNum(19, 1),
   ];
@@ -1702,7 +1707,6 @@ function render({ status, rows: allRows }) {
   // One-month searches (source "month-N") are kept for seasonal baselines, not shown as the latest fare.
   const rows = allRows.filter(r => r.scan !== "hub" && !String(r.source || "").startsWith("month-"));
   USUAL = computeUsual(rows);
-  LAST_STATUS = status;
   if (status?.link_filters) LINK_FILTERS = { ...LINK_FILTERS, ...status.link_filters };
   ALERT_DROP = status?.alert_min_drop_pct ?? DROP_PCT;
   FASTEST_OUT = {};
