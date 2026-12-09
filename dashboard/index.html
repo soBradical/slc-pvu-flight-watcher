@@ -938,8 +938,11 @@ function statusCell(r, status) {
   const bargain = status?.exceptional_discount_pct ?? 65;
   if (gap > 0 && Number(r.discount_pct) >= bargain) return badge("good", `Bargain · ${r.discount_pct}% off`);
   if (gap <= 0 && usualPrice(r)) return el("span", { class: "muted", text: "Usual price" });
-  if (gap === 0) return badge("good", "Deal · at the alert price");
-  if (gap < 0) return badge("good", `Deal · ${money(-gap)} under`);
+  // "Under" is measured from the "alerts at" line shown below it (10% under usual, when that is lower).
+  if (gap <= 0) {
+    const under = Math.max(0, alertAt(r, status) - r.total);
+    return badge("good", under === 0 ? "Deal · at the alert price" : `Deal · ${money(under)} under`);
+  }
   if (gap <= r.ceil * CLOSE_PCT) return badge("warning", `Close · ${money(gap)} over`);
   return el("span", { class: "muted", text: `${money(gap)} over` });
 }
