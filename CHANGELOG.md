@@ -173,16 +173,24 @@ item to that day's entry once it's done.
   Decision: keep the three region searches, and add no Central America or South Pacific search.
 - **Google Flights link sets stops, flight length and layover:** the dashboard's "Google Flights ↗"
   link (fare table and map) now opens a search with the exact dates, airports and travelers and
-  these filters on: up to 1 stop (`MAX_STOPS` 2), no flight longer than the search allows
-  (`MAX_FLIGHT_HOURS` 11, or 14 for the Caribbean and Puerto Rico & USVI) and no layover over 4
-  hours (`DEAL_CHECK_MAX_LAYOVER_MIN` 240). The watcher writes them to `status.json` as
-  `link_filters` (new `link_filters()`), so changing a setting changes the link. A city with no
-  airport code keeps the old plain-language link, which can't set filters. Why: opening other dates
-  from the link showed itineraries with 2 stops and very long layovers that the searches had
-  excluded. The link's encoding was checked byte for byte against the fast-flights library, but
-  not opened on Google from the build environment. The layover cap can hide a fare the search
-  priced with a long layover, so the price on Google may be higher than the table's. Alert links
-  are unchanged: they come from Google's Explore search, which carries no stop or duration filter.
+  these filters on: up to 1 stop (`MAX_STOPS` 2), a flight-length limit of 11 hours
+  (`MAX_FLIGHT_HOURS`) or the fare's own flight out rounded up to the hour, if longer, plus 3 hours
+  of room for the flight back, and no layover over 4 hours (`DEAL_CHECK_MAX_LAYOVER_MIN` 240) in
+  either direction. Google applies one length limit to the whole trip, and the flight back's length
+  is mostly unknown. The watcher writes the settings to
+  `status.json` as `link_filters` (new `link_filters()`), so changing one changes the link. A city
+  with no airport code keeps the old plain-language link, which can't set filters. Why: opening
+  other dates from the link showed itineraries with 2 stops and very long layovers that the
+  searches had excluded. Saint Croix's fare (11 h 14 min, found by the Caribbean search's 14-hour
+  limit) showed nothing under a flat 11-hour limit, hence the per-fare length. Saint Thomas (8 h 27 m
+  out, 11 h 1 m back, layovers of 66 and 84 minutes) showed nothing because its flight back was
+  1 minute over 11 hours, hence the 3 hours of room. The link's encoding
+  was checked byte for byte against the fast-flights library. The layover cap can hide a fare the
+  search priced with a long layover, so the price on Google may be higher than the table's. Alert
+  taps now open the same filtered search (new `flights_search_link()`, `LINK_SLACK_MIN` 180,
+  4 travelers = `FAMILY_SIZE`), where they used to open Google's Explore page, which has no stop or
+  length filter. When the departure airport or the destination's airport code is unknown, the alert
+  keeps the old link. Same encoding as the dashboard's; a test pins the two together.
 
 ### Changed
 - **Twice-daily searches until Jan 8:** the Mexico, Caribbean, Alaska, one-month and Deals
