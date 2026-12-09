@@ -5,6 +5,7 @@ import glob
 import hashlib
 import base64
 import json
+import math
 import os
 import re
 import sqlite3
@@ -157,7 +158,7 @@ FLORIDA_GULF_CITIES = {
     "Melbourne", "Punta Gorda", "Vero Beach", "Gulfport", "Biloxi", "Mobile"
 }
 
-# All the western cities. WEST_COAST_CITIES (below) are split out of it; the rest are Mountain & desert.
+# All the western cities. WEST_COAST_CITIES (below) are split out of it; the rest are Mountain & Desert.
 SHORT_HAUL_WEST_CITIES = {
     "Las Vegas", "Phoenix", "Denver", "Los Angeles", "San Diego",
     "Burbank", "Santa Ana", "Ontario", "Long Beach", "San Francisco",
@@ -201,7 +202,7 @@ PR_USVI_CITIES = {
 }
 
 # California, Oregon and Washington. Cities in SHORT_HAUL_WEST_CITIES that aren't here are
-# Mountain & desert (Las Vegas, Phoenix, Denver, Boise, Reno, Montana, Wyoming, Colorado...).
+# Mountain & Desert (Las Vegas, Phoenix, Denver, Boise, Reno, Montana, Wyoming, Colorado...).
 WEST_COAST_CITIES = {
     "Los Angeles", "San Diego", "Burbank", "Santa Ana", "Ontario", "Long Beach", "San Francisco",
     "Oakland", "San Jose", "Sacramento", "Seattle", "Portland", "Spokane", "Santa Rosa", "Monterey",
@@ -393,7 +394,7 @@ def get_region(city: str, country: str) -> str:
     if in_us and city in WEST_COAST_CITIES:
         return "West Coast"
     if in_us and city in SHORT_HAUL_WEST_CITIES:
-        return "Mountain & desert"
+        return "Mountain & Desert"
     if in_us and city in EASTERN_US_CITIES:
         return "Eastern US"
     if in_us:
@@ -431,7 +432,7 @@ def region_ceilings() -> dict[str, int]:
         "Puerto Rico & USVI": PR_USVI_MAX,
         "Florida & Gulf": FLORIDA_GULF_MAX,
         "West Coast": WEST_COAST_MAX,
-        "Mountain & desert": MOUNTAIN_DESERT_MAX,
+        "Mountain & Desert": MOUNTAIN_DESERT_MAX,
         "Central US": CENTRAL_US_MAX,
         "Eastern US": EASTERN_US_MAX,
         "Mexico": MEXICO_BEACH_MAX,
@@ -839,7 +840,7 @@ def deals_scan_due(conn: sqlite3.Connection) -> bool:
 
 def deals_as_destinations(deals: list[dict]) -> list[dict]:
     """Reshape Google Flights Deals results to look like Travel Explore destinations,
-    so they go through the same ceilings, fee estimates, alerts and price history."""
+    so they go through the same alert prices, fee estimates, alerts and price history."""
     out = []
     for d in deals:
         out.append({
@@ -1511,6 +1512,17 @@ def own_usual(city: str, country: str) -> int | None:
     return OWN_USUAL.get((city, country))
 
 
+def alert_line(city: str, country: str) -> int:
+    """The most a fare to this destination can cost and still alert: its alert price or, once it
+    has a usual price of its own, 10% (ALERT_MIN_DROP_PCT) under that, whichever is lower. The
+    dashboard shows this as "alerts at". (An exceptional Deals discount can still alert above it.)"""
+    line = get_threshold(city, country)
+    usual = own_usual(city, country)
+    if ALERT_MIN_DROP_PCT and usual:
+        line = min(line, math.floor(usual * (100 - ALERT_MIN_DROP_PCT) / 100 + 1e-9))
+    return line
+
+
 def slow_note(city: str, country: str, minutes) -> str:
     """ "about 8h slower than the fastest seen (2h 49m): likely a long layover", or ""."""
     if not isinstance(minutes, (int, float)) or minutes <= 0:
@@ -1605,7 +1617,7 @@ def process_destinations(
         usual_here = own_usual(city, country)
         if (not exceptional and ALERT_MIN_DROP_PCT and usual_here
                 and total_price > usual_here * (1 - ALERT_MIN_DROP_PCT / 100)):
-            print(f"  Not a drop: {city} ${total_price} is under the ${ceiling} ceiling but not "
+            print(f"  Not a drop: {city} ${total_price} is under the ${ceiling} alert price but not "
                   f"{ALERT_MIN_DROP_PCT}% under its usual ${usual_here}.")
             STATUS.setdefault("not_a_drop", []).append({"city": city, "price": total_price, "usual": usual_here})
             continue
@@ -1638,7 +1650,7 @@ def process_destinations(
         if best_checked is not None and best_checked > ceiling + RE_ALERT_DROP and not exceptional:
             # The real trip costs well over the ceiling: no push. Remembered at the search
             # price, so it's checked again only after a $25 drop.
-            print(f"  Alert skipped: {city} checked at ${best_checked}, over the ${ceiling} ceiling "
+            print(f"  Alert skipped: {city} checked at ${best_checked}, over the ${ceiling} alert price "
                   f"(search showed ${effective_price}).")
             remember_price(conn, deal_key, effective_price)
             continue
@@ -1662,7 +1674,7 @@ def process_destinations(
         usual = dest.get("_usual")
         usual_line = f"Google's usual price: ${usual} ({discount}% below)\n" if usual and discount else ""
         if exceptional:
-            usual_line += f"Over your ${ceiling} ceiling, but an exceptional bargain\n"
+            usual_line += f"Over your ${ceiling} alert price, but an exceptional bargain\n"
         if usual_here and not exceptional:
             usual_line += f"Usual here: ${usual_here} ({round((1 - total_price / usual_here) * 100)}% below)\n"
         if bag_fee:
@@ -1680,7 +1692,7 @@ def process_destinations(
             verdict = "under" if checked_price <= ceiling else "over"
             price_label = f"${checked_price}"
             total_line = (
-                f"Checked: ${checked_price} with a carry-on ({verdict} your ${ceiling} ceiling); "
+                f"Checked: ${checked_price} with a carry-on ({verdict} your ${ceiling} alert price); "
                 f"search showed ${effective_price}{bag_label}"
             )
         headline_price = checked_price if checked_price is not None else total_price
@@ -1774,7 +1786,7 @@ def run_area_test(areas: list[str], month: int = 0):
             watched = "" if is_watched(d.get("name") or "", d.get("country") or "") else "  [not watched]"
             print(f"  {d.get('name')}, {d.get('country')}: ${d['flight_price']} {d.get('airline') or '?'}"
                   f", {d.get('number_of_stops')} stop(s), {fmt_gap(d.get('flight_duration') or 0)} out, "
-                  f"{d.get('start_date')} to {d.get('end_date')}; ceiling ${get_threshold(d.get('name') or '', d.get('country') or '')}"
+                  f"{d.get('start_date')} to {d.get('end_date')}; alert price ${get_threshold(d.get('name') or '', d.get('country') or '')}"
                   + watched)
 
 
@@ -2407,6 +2419,11 @@ def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
                                         if is_watched(row["city"], row["country"]) else "Not watched")
         except Exception as exc:
             print(f"Status: could not read {path}: {redact(str(exc))}")
+    alert_lines = {}
+    for key, region_name in regions.items():
+        scan, city, country = (key.split("|") + ["", ""])[:3]
+        if region_name != "Not watched" and scan == "direct":
+            alert_lines[key] = alert_line(city, country)
     status = {
         "schema": 1,
         "last_run": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -2431,6 +2448,7 @@ def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
         "deal_checks": recent_deal_checks(conn),
         "family_size": FAMILY_SIZE,
         "ceilings": region_ceilings(),
+        "alert_lines": alert_lines,
         "history_files": [p.replace(os.sep, "/") for p in files],
         "regions": regions,
         "places": places_for(conn, regions),
