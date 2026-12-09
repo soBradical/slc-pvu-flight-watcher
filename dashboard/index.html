@@ -488,15 +488,48 @@ function badge(kind, text) {
 }
 // The Google Flights link, labeled the same way in the table and on the map.
 function gfLink(r, travelers, from) {
-  return el("a", { href: flightsLink(r, travelers, from), target: "_blank", rel: "noopener noreferrer", class: "gf",
+  return el("a", { href: flightsLink(r, travelers, from, regionOf(r, LAST_STATUS)), target: "_blank", rel: "noopener noreferrer", class: "gf",
     "aria-label": `${r.city}, ${fmtTrip(r.start_date, r.end_date)}, on Google Flights (opens in a new tab)`, text: "Google Flights ↗" });
 }
-function flightsLink(r, travelers = 1, from = "SLC") {
-  // Google Flights reads the number of travelers and the airport from the search text.
+// What the link sets besides the trip: stops, flight length and layover (from status.link_filters;
+// the defaults match the watcher's searches).
+let LAST_STATUS = null;
+let LINK_FILTERS = { max_stops: 1, max_hours: 11, max_hours_by_region: {}, max_layover_min: 240 };
+// Google Flights keeps a search in its `tfs` parameter, a small binary message in URL-safe base64.
+// Fields (legs = 3: date 2, max stops 5, max minutes 12, from 13, to 14, max layover minutes 18;
+// travelers = 8; seat = 9; trip type = 19). Checked byte for byte against the fast-flights library.
+function pbVarint(n) { const o = []; while (n > 127) { o.push((n & 127) | 128); n = Math.floor(n / 128); } o.push(n); return o; }
+function pbBytes(field, bytes) { return [...pbVarint(field * 8 + 2), ...pbVarint(bytes.length), ...bytes]; }
+function pbNum(field, n) { return [...pbVarint(field * 8), ...pbVarint(n)]; }
+function pbText(field, s) { return pbBytes(field, [...new TextEncoder().encode(s)]); }
+function tfsLeg(date, from, to, f) {
+  const b = [...pbText(2, date)];
+  if (f.stops != null) b.push(...pbNum(5, f.stops));
+  if (f.minutes) b.push(...pbNum(12, f.minutes));
+  b.push(...pbBytes(13, pbText(2, from)), ...pbBytes(14, pbText(2, to)));
+  if (f.layover) b.push(...pbNum(18, f.layover));
+  return b;
+}
+function flightsLink(r, travelers = 1, from = "SLC", region = "") {
   const airport = from === "PVU" ? "PVU" : "SLC";
-  const who = `${travelers} adult${travelers === 1 ? "" : "s"}`;
-  const q = `Flights to ${r.airport || r.city} from ${airport} on ${r.start_date} through ${r.end_date} for ${who}`;
-  return "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD&q=" + encodeURIComponent(q);
+  const code = /^[A-Z]{3}$/.test(r.airport || "") ? r.airport : "";
+  if (!code || !r.start_date || !r.end_date) {
+    // No airport code: fall back to a plain-language search (stops and duration can't be set there).
+    const who = `${travelers} adult${travelers === 1 ? "" : "s"}`;
+    const q = `Flights to ${r.airport || r.city} from ${airport} on ${r.start_date} through ${r.end_date} for ${who}`;
+    return "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD&q=" + encodeURIComponent(q);
+  }
+  const L = LINK_FILTERS;
+  const hours = (L.max_hours_by_region || {})[region] || L.max_hours;
+  const f = { stops: L.max_stops, minutes: hours ? hours * 60 : 0, layover: L.max_layover_min || 0 };
+  const bytes = [
+    ...pbBytes(3, tfsLeg(r.start_date, airport, code, f)),
+    ...pbBytes(3, tfsLeg(r.end_date, code, airport, f)),
+    ...pbBytes(8, Array(Math.max(1, Math.min(9, travelers))).fill(1)),
+    ...pbNum(9, 1), ...pbNum(19, 1),
+  ];
+  const tfs = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return "https://www.google.com/travel/flights/search?tfs=" + tfs + "&hl=en&gl=us&curr=USD";
 }
 
 // ---------- CSV ----------
@@ -1669,6 +1702,8 @@ function render({ status, rows: allRows }) {
   // One-month searches (source "month-N") are kept for seasonal baselines, not shown as the latest fare.
   const rows = allRows.filter(r => r.scan !== "hub" && !String(r.source || "").startsWith("month-"));
   USUAL = computeUsual(rows);
+  LAST_STATUS = status;
+  if (status?.link_filters) LINK_FILTERS = { ...LINK_FILTERS, ...status.link_filters };
   ALERT_DROP = status?.alert_min_drop_pct ?? DROP_PCT;
   FASTEST_OUT = {};
   for (const r of rows) {
