@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-09T21:47:35+00:00",
- "credits_left": 896,
+ "last_run": "2026-12-10T02:18:48+00:00",
+ "credits_left": 880,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -11,7 +11,8 @@
  "searches": {
   "general": {
    "status": "ok",
-   "results": 87
+   "results": 87,
+   "carry_on": "estimated"
   },
   "PVU": {
    "status": "ok",
@@ -22,21 +23,26 @@
    "results": 11
   },
   "Month": {
-   "status": "ok",
-   "results": 87,
-   "month": 5
+   "status": "failed"
   },
   "Mexico": {
-   "status": "skipped"
+   "status": "ok",
+   "results": 47
   },
   "Caribbean": {
-   "status": "skipped"
+   "status": "ok",
+   "results": 56
   },
   "Alaska": {
-   "status": "skipped"
+   "status": "ok",
+   "results": 30
   },
   "Deals": {
-   "status": "skipped"
+   "status": "ok",
+   "results": 30,
+   "kept": 16,
+   "new": 10,
+   "with_usual": 16
   }
  },
  "feeds": {
@@ -44,9 +50,11 @@
    "status": "ok"
   }
  },
- "errors": [],
- "carry_on_estimated_until": null,
- "deal_checks_used": 4,
+ "errors": [
+  "SerpAPI 'Month' call failed: HTTP Error 400: Bad Request"
+ ],
+ "carry_on_estimated_until": "2026-12-16",
+ "deal_checks_used": 11,
  "deal_check_budget": 100,
  "deal_check_max_layover_min": 240,
  "link_filters": {
@@ -158,6 +166,27 @@
  },
  "recent_alerts": [
   {
+   "sent_at": "2026-12-10T02:18:46.516093+00:00",
+   "title": "$257 RT/person: SLC -> Gulfport (GPT)",
+   "city": "Gulfport",
+   "price": 257,
+   "url": "https://www.google.com/travel/flights/search?tfs=GiMSCjIwMjYtMTItMTcoAWDIBmoFEgNTTENyBRIDR1BUkAHwARojEgoyMDI2LTEyLTI0KAFgyAZqBRIDR1BUcgUSA1NMQ5AB8AFCBAEBAQFIAZgBAQ&hl=en&gl=us&curr=USD"
+  },
+  {
+   "sent_at": "2026-12-10T02:18:36.635270+00:00",
+   "title": "$197 RT/person: PVU -> Orlando (SFB)",
+   "city": "Orlando",
+   "price": 197,
+   "url": "https://www.google.com/travel/flights/search?tfs=GiMSCjIwMjctMDItMDYoAWDIBmoFEgNQVlVyBRIDU0ZCkAHwARojEgoyMDI3LTAyLTEzKAFgyAZqBRIDU0ZCcgUSA1BWVZAB8AFCBAEBAQFIAZgBAQ&hl=en&gl=us&curr=USD"
+  },
+  {
+   "sent_at": "2026-12-10T02:18:26.679155+00:00",
+   "title": "$120 RT/person: PVU -> Houston (HOU)",
+   "city": "Houston",
+   "price": 120,
+   "url": "https://www.google.com/travel/flights/search?tfs=GiMSCjIwMjctMDEtMjgoAWDIBmoFEgNQVlVyBRIDSE9VkAHwARojEgoyMDI3LTAyLTA0KAFgyAZqBRIDSE9VcgUSA1BWVZAB8AFCBAEBAQFIAZgBAQ&hl=en&gl=us&curr=USD"
+  },
+  {
    "sent_at": "2026-12-08T18:25:59.857896+00:00",
    "title": "$384 RT/person: SLC -> San Juan (SJU)",
    "city": "San Juan",
@@ -268,13 +297,8 @@
  "not_a_drop": [
   {
    "city": "Las Vegas",
-   "price": 102,
+   "price": 118,
    "usual": 105
-  },
-  {
-   "city": "Phoenix",
-   "price": 120,
-   "usual": 118
   },
   {
    "city": "San Francisco",
@@ -282,32 +306,112 @@
    "usual": 199
   },
   {
-   "city": "San Diego",
-   "price": 197,
-   "usual": 197
-  },
-  {
-   "city": "Philadelphia",
-   "price": 249,
-   "usual": 249
-  },
-  {
    "city": "Pittsburgh",
    "price": 249,
    "usual": 249
   },
   {
-   "city": "Montreal",
-   "price": 340,
-   "usual": 341
-  },
-  {
-   "city": "San Diego",
-   "price": 197,
-   "usual": 197
+   "city": "Dallas",
+   "price": 195,
+   "usual": 207
   }
  ],
  "deal_checks": {
+  "SLC/PVU|Orlando|2027-02-06|2027-02-13": {
+   "status": "ok",
+   "checked_at": "2026-12-10T02:18:26+00:00",
+   "out": {
+    "from": "PVU",
+    "to": "SFB",
+    "depart": "2027-02-06 14:02",
+    "arrive": "2027-02-06 20:20",
+    "airline": "Allegiant",
+    "layovers": [],
+    "total_min": 258
+   },
+   "price": 197,
+   "back": {
+    "from": "SFB",
+    "to": "PVU",
+    "depart": "2027-02-13 16:04",
+    "arrive": "2027-02-13 19:11",
+    "airline": "Allegiant",
+    "layovers": [],
+    "total_min": 307
+   },
+   "fares": [
+    {
+     "seller": "Allegiant",
+     "title": "",
+     "price": 197,
+     "bags": []
+    },
+    {
+     "seller": "Bravofly",
+     "title": "",
+     "price": 194,
+     "bags": []
+    },
+    {
+     "seller": "Kiwi.com",
+     "title": "",
+     "price": 216,
+     "bags": []
+    }
+   ]
+  },
+  "SLC/PVU|Houston|2027-01-28|2027-02-04": {
+   "status": "ok",
+   "checked_at": "2026-12-10T02:18:08+00:00",
+   "out": {
+    "from": "PVU",
+    "to": "HOU",
+    "depart": "2027-01-28 08:00",
+    "arrive": "2027-01-28 11:59",
+    "airline": "Allegiant",
+    "layovers": [],
+    "total_min": 179
+   },
+   "price": 120,
+   "back": {
+    "from": "HOU",
+    "to": "PVU",
+    "depart": "2027-02-04 12:50",
+    "arrive": "2027-02-04 15:08",
+    "airline": "Allegiant",
+    "layovers": [],
+    "total_min": 198
+   },
+   "fares": [
+    {
+     "seller": "Allegiant",
+     "title": "",
+     "price": 120,
+     "bags": []
+    },
+    {
+     "seller": "Expedia",
+     "title": "",
+     "price": 120,
+     "bags": [
+      "No carry-on bags",
+      "No checked bags"
+     ]
+    },
+    {
+     "seller": "Bravofly",
+     "title": "",
+     "price": 119,
+     "bags": []
+    },
+    {
+     "seller": "Mytrip",
+     "title": "",
+     "price": 132,
+     "bags": []
+    }
+   ]
+  },
   "SLC/PVU|San Juan|2027-01-28|2027-02-03": {
    "status": "ok",
    "checked_at": "2026-12-08T18:25:31+00:00",
@@ -1128,262 +1232,6 @@
    66.004,
    -149.09
   ],
-  "Mexico City|Mexico": [
-   19.433,
-   -99.133
-  ],
-  "Cancún|Mexico": [
-   21.162,
-   -86.852
-  ],
-  "Puerto Vallarta|Mexico": [
-   20.657,
-   -105.211
-  ],
-  "Oaxaca|Mexico": [
-   17.073,
-   -96.727
-  ],
-  "Cozumel|Mexico": [
-   20.423,
-   -86.922
-  ],
-  "Tulum|Mexico": [
-   20.211,
-   -87.465
-  ],
-  "Merida|Mexico": [
-   20.967,
-   -89.593
-  ],
-  "Guadalajara|Mexico": [
-   20.675,
-   -103.347
-  ],
-  "Puerto Escondido|Mexico": [
-   15.868,
-   -97.08
-  ],
-  "Santiago de Querétaro|Mexico": [
-   20.589,
-   -100.39
-  ],
-  "Acapulco|Mexico": [
-   16.864,
-   -99.882
-  ],
-  "La Paz|Mexico": [
-   24.143,
-   -110.313
-  ],
-  "Heroica Veracruz|Mexico": [
-   19.174,
-   -96.134
-  ],
-  "San Luis Potosi|Mexico": [
-   22.152,
-   -100.973
-  ],
-  "Morelia|Mexico": [
-   19.706,
-   -101.195
-  ],
-  "Ixtapa|Mexico": [
-   17.663,
-   -101.593
-  ],
-  "Aguascalientes|Mexico": [
-   21.885,
-   -102.292
-  ],
-  "Ciudad Juárez|Mexico": [
-   31.69,
-   -106.425
-  ],
-  "Manzanillo|Mexico": [
-   19.054,
-   -104.317
-  ],
-  "Chihuahua|Mexico": [
-   28.643,
-   -106.059
-  ],
-  "Hermosillo|Mexico": [
-   29.073,
-   -110.956
-  ],
-  "Tuxtla Gutiérrez|Mexico": [
-   16.752,
-   -93.103
-  ],
-  "Leon|Mexico": [
-   21.125,
-   -101.686
-  ],
-  "Durango|Mexico": [
-   24.025,
-   -104.661
-  ],
-  "Culiacán|Mexico": [
-   24.809,
-   -107.394
-  ],
-  "Aruba|Aruba": [
-   12.521,
-   -69.968
-  ],
-  "Curaçao|Curaçao": [
-   12.17,
-   -68.99
-  ],
-  "San Juan|Puerto Rico": [
-   18.415,
-   -66.059
-  ],
-  "Punta Cana|Dominican Republic": [
-   18.56,
-   -68.373
-  ],
-  "Havana|Cuba": [
-   23.134,
-   -82.359
-  ],
-  "Nassau|Bahamas": [
-   25.044,
-   -77.35
-  ],
-  "Sint Maarten|Sint Maarten": [
-   18.042,
-   -63.055
-  ],
-  "Montego Bay|Jamaica": [
-   18.471,
-   -77.923
-  ],
-  "Bonaire|Caribbean Netherlands": [
-   12.202,
-   -68.262
-  ],
-  "Santo Domingo|Dominican Republic": [
-   18.463,
-   -69.936
-  ],
-  "Grand Cayman|Cayman Islands": [
-   19.322,
-   -81.241
-  ],
-  "Saint Thomas|U.S. Virgin Islands": [
-   18.338,
-   -64.894
-  ],
-  "Saint Croix|U.S. Virgin Islands": [
-   17.725,
-   -64.835
-  ],
-  "Ocho Rios|Jamaica": [
-   18.407,
-   -77.103
-  ],
-  "Saint Kitts|St. Kitts & Nevis": [
-   17.343,
-   -62.756
-  ],
-  "Puerto Plata|Dominican Republic": [
-   19.786,
-   -70.688
-  ],
-  "Tortola|British Virgin Islands": [
-   18.433,
-   -64.633
-  ],
-  "Kingston|Jamaica": [
-   18.018,
-   -76.81
-  ],
-  "Providenciales|Turks & Caicos Islands": [
-   21.774,
-   -72.272
-  ],
-  "Port of Spain|Trinidad & Tobago": [
-   10.654,
-   -61.51
-  ],
-  "Freeport|Bahamas": [
-   26.533,
-   -78.643
-  ],
-  "Santiago de los Caballeros|Dominican Republic": [
-   19.479,
-   -70.693
-  ],
-  "Camaguey|Cuba": [
-   21.393,
-   -77.905
-  ],
-  "Holguin|Cuba": [
-   20.887,
-   -76.26
-  ],
-  "Marsh Harbour|Bahamas": [
-   26.538,
-   -77.067
-  ],
-  "George Town|Bahamas": [
-   23.502,
-   -75.77
-  ],
-  "Anchorage|United States": [
-   61.218,
-   -149.9
-  ],
-  "Juneau|United States": [
-   58.3,
-   -134.42
-  ],
-  "Fairbanks|United States": [
-   64.84,
-   -147.72
-  ],
-  "Ketchikan|United States": [
-   55.342,
-   -131.646
-  ],
-  "Sitka|United States": [
-   57.053,
-   -135.335
-  ],
-  "Honolulu|United States": [
-   21.31,
-   -157.858
-  ],
-  "Kauai|United States": [
-   22.096,
-   -159.526
-  ],
-  "Kailua-Kona|United States": [
-   19.642,
-   -155.996
-  ],
-  "Hilo|United States": [
-   19.722,
-   -155.085
-  ],
-  "Lanai|United States": [
-   20.817,
-   -156.927
-  ],
-  "Kahului|United States": [
-   20.889,
-   -156.473
-  ],
-  "Kapalua|United States": [
-   20.999,
-   -156.664
-  ],
-  "Ho'olehua|United States": [
-   21.168,
-   -157.069
-  ],
   "Las Vegas|United States": [
    36.172,
    -115.139
@@ -1615,6 +1463,262 @@
   "Bismarck|United States": [
    46.804,
    -100.788
+  ],
+  "Honolulu|United States": [
+   21.31,
+   -157.858
+  ],
+  "Kauai|United States": [
+   22.096,
+   -159.526
+  ],
+  "Kailua-Kona|United States": [
+   19.642,
+   -155.996
+  ],
+  "Hilo|United States": [
+   19.722,
+   -155.085
+  ],
+  "Lanai|United States": [
+   20.817,
+   -156.927
+  ],
+  "Kahului|United States": [
+   20.889,
+   -156.473
+  ],
+  "Kapalua|United States": [
+   20.999,
+   -156.664
+  ],
+  "Ho'olehua|United States": [
+   21.168,
+   -157.069
+  ],
+  "Mexico City|Mexico": [
+   19.433,
+   -99.133
+  ],
+  "Cancún|Mexico": [
+   21.162,
+   -86.852
+  ],
+  "Puerto Vallarta|Mexico": [
+   20.657,
+   -105.211
+  ],
+  "Oaxaca|Mexico": [
+   17.073,
+   -96.727
+  ],
+  "Cozumel|Mexico": [
+   20.423,
+   -86.922
+  ],
+  "Tulum|Mexico": [
+   20.211,
+   -87.465
+  ],
+  "Merida|Mexico": [
+   20.967,
+   -89.593
+  ],
+  "Guadalajara|Mexico": [
+   20.675,
+   -103.347
+  ],
+  "Puerto Escondido|Mexico": [
+   15.868,
+   -97.08
+  ],
+  "Santiago de Querétaro|Mexico": [
+   20.589,
+   -100.39
+  ],
+  "Acapulco|Mexico": [
+   16.864,
+   -99.882
+  ],
+  "La Paz|Mexico": [
+   24.143,
+   -110.313
+  ],
+  "Heroica Veracruz|Mexico": [
+   19.174,
+   -96.134
+  ],
+  "San Luis Potosi|Mexico": [
+   22.152,
+   -100.973
+  ],
+  "Morelia|Mexico": [
+   19.706,
+   -101.195
+  ],
+  "Ixtapa|Mexico": [
+   17.663,
+   -101.593
+  ],
+  "Aguascalientes|Mexico": [
+   21.885,
+   -102.292
+  ],
+  "Ciudad Juárez|Mexico": [
+   31.69,
+   -106.425
+  ],
+  "Manzanillo|Mexico": [
+   19.054,
+   -104.317
+  ],
+  "Chihuahua|Mexico": [
+   28.643,
+   -106.059
+  ],
+  "Hermosillo|Mexico": [
+   29.073,
+   -110.956
+  ],
+  "Tuxtla Gutiérrez|Mexico": [
+   16.752,
+   -93.103
+  ],
+  "Leon|Mexico": [
+   21.125,
+   -101.686
+  ],
+  "Durango|Mexico": [
+   24.025,
+   -104.661
+  ],
+  "Culiacán|Mexico": [
+   24.809,
+   -107.394
+  ],
+  "Aruba|Aruba": [
+   12.521,
+   -69.968
+  ],
+  "Curaçao|Curaçao": [
+   12.17,
+   -68.99
+  ],
+  "San Juan|Puerto Rico": [
+   18.415,
+   -66.059
+  ],
+  "Punta Cana|Dominican Republic": [
+   18.56,
+   -68.373
+  ],
+  "Havana|Cuba": [
+   23.134,
+   -82.359
+  ],
+  "Nassau|Bahamas": [
+   25.044,
+   -77.35
+  ],
+  "Sint Maarten|Sint Maarten": [
+   18.042,
+   -63.055
+  ],
+  "Montego Bay|Jamaica": [
+   18.471,
+   -77.923
+  ],
+  "Bonaire|Caribbean Netherlands": [
+   12.202,
+   -68.262
+  ],
+  "Santo Domingo|Dominican Republic": [
+   18.463,
+   -69.936
+  ],
+  "Grand Cayman|Cayman Islands": [
+   19.322,
+   -81.241
+  ],
+  "Saint Thomas|U.S. Virgin Islands": [
+   18.338,
+   -64.894
+  ],
+  "Saint Croix|U.S. Virgin Islands": [
+   17.725,
+   -64.835
+  ],
+  "Ocho Rios|Jamaica": [
+   18.407,
+   -77.103
+  ],
+  "Saint Kitts|St. Kitts & Nevis": [
+   17.343,
+   -62.756
+  ],
+  "Puerto Plata|Dominican Republic": [
+   19.786,
+   -70.688
+  ],
+  "Tortola|British Virgin Islands": [
+   18.433,
+   -64.633
+  ],
+  "Kingston|Jamaica": [
+   18.018,
+   -76.81
+  ],
+  "Providenciales|Turks & Caicos Islands": [
+   21.774,
+   -72.272
+  ],
+  "Port of Spain|Trinidad & Tobago": [
+   10.654,
+   -61.51
+  ],
+  "Freeport|Bahamas": [
+   26.533,
+   -78.643
+  ],
+  "Santiago de los Caballeros|Dominican Republic": [
+   19.479,
+   -70.693
+  ],
+  "Camaguey|Cuba": [
+   21.393,
+   -77.905
+  ],
+  "Holguin|Cuba": [
+   20.887,
+   -76.26
+  ],
+  "Marsh Harbour|Bahamas": [
+   26.538,
+   -77.067
+  ],
+  "George Town|Bahamas": [
+   23.502,
+   -75.77
+  ],
+  "Anchorage|United States": [
+   61.218,
+   -149.9
+  ],
+  "Juneau|United States": [
+   58.3,
+   -134.42
+  ],
+  "Fairbanks|United States": [
+   64.84,
+   -147.72
+  ],
+  "Ketchikan|United States": [
+   55.342,
+   -131.646
+  ],
+  "Sitka|United States": [
+   57.053,
+   -135.335
   ]
  }
 }
