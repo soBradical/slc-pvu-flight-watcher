@@ -335,6 +335,7 @@ def init_db(dry_run: bool = False):
                 conn.execute("INSERT INTO alerts VALUES (?, ?, ?, ?, NULL)",
                              (sent_at, f"${price}: {parts[1]}", parts[1], price))
     conn.commit()
+    fix_stored_checks(conn)
     return conn
 
 
@@ -1379,6 +1380,44 @@ def price_insights_summary(data: dict) -> dict | None:
     return out
 
 
+def apply_bag_estimate(result: dict) -> None:
+    """Add the estimated carry-on fee to a deal check whose price Google gives without one.
+
+    With a carry-on asked for, Google prices Frontier at the fare that includes one ("1 free
+    carry-on"). Allegiant and Breeze sell the bag separately and Google's price leaves it out
+    (Orlando, Dec 10: Allegiant $197 with no bag listed, and Houston's Expedia fare said "No
+    carry-on bags"). If no fare listed carries a free carry-on, the fee from CARRY_ON_FEES_RT is
+    added to the price. Marked in the check as `bags_priced` so it is only done once."""
+    if "bags_priced" in result or "out" not in result:
+        return
+    result["bags_priced"] = True
+    if any("free carry-on" in str(b).lower() for f in result.get("fares") or [] for b in f.get("bags") or []):
+        return
+    airlines = " / ".join(str((result.get(k) or {}).get("airline", "")) for k in ("out", "back")).lower()
+    fee = next((v for k, v in CARRY_ON_FEES_RT.items() if k in airlines), 0)
+    if not fee or not isinstance(result.get("price"), (int, float)):
+        return
+    result["bag_est"] = fee
+    result["price"] += fee
+    if isinstance((result.get("cheapest") or {}).get("price"), (int, float)):
+        result["cheapest"]["price"] += fee
+    result["bags_note"] = f"Google's price leaves out the carry-on; ${fee} estimated bag fee added"
+
+
+def fix_stored_checks(conn: sqlite3.Connection) -> None:
+    """One-time: apply apply_bag_estimate() to checks saved before it existed."""
+    for key, raw in conn.execute("SELECT deal_key, data FROM deal_checks").fetchall():
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            continue
+        if "bags_priced" in data:
+            continue
+        apply_bag_estimate(data)
+        conn.execute("UPDATE deal_checks SET data = ? WHERE deal_key = ?", (json.dumps(data), key))
+    conn.commit()
+
+
 def check_deal(conn: sqlite3.Connection, deal_key: str, airport_code: str, start_date: str, end_date: str) -> dict | None:
     """Look up the exact trip from SLC/PVU with a carry-on: outbound, return and booking
     options (3 credits). Returns a summary, or None when no check was made."""
@@ -1421,6 +1460,7 @@ def check_deal(conn: sqlite3.Connection, deal_key: str, airport_code: str, start
                 # has one, so the booking options would only repeat it: save the credit.
                 result["fares"] = []
                 result["bags_note"] = "carry-on included on every fare"
+                result["bags_priced"] = True
                 result["status"] = "ok"
                 return result
             spend_deal_credit(conn)
@@ -1433,6 +1473,7 @@ def check_deal(conn: sqlite3.Connection, deal_key: str, airport_code: str, start
                               "price": t.get("price"), "bags": bags[:3]})
             result["fares"] = fares
             result["status"] = "ok"
+            apply_bag_estimate(result)
     except Exception as exc:
         print(f"  Deal check incomplete: {redact(str(exc))}")
         result["error"] = redact(str(exc))[:200]
