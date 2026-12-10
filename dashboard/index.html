@@ -903,7 +903,7 @@ function checkLines(c, status, folded = false) {
     lines.push(el("div", { class: "small", text: `Cheapest ${money(c.cheapest.price)} with a carry-on, flight out ${legText(c.cheapest.out)} (${fmtDay(c.checked_at.slice(0, 10))}).` }));
     lines.push(el("div", { class: "small", text: `Without layovers over ${(status?.deal_check_max_layover_min ?? 240) / 60} hours: ${money(c.price)}:` }));
   } else if (!folded) {
-    lines.push(el("div", { class: "small", text: `Checked ${c.price != null ? money(c.price) : ""} with a carry-on (${fmtDay(c.checked_at.slice(0, 10))}):` }));
+    lines.push(el("div", { class: "small", text: `Checked ${c.price != null ? money(c.price) : ""} with a carry-on${c.bag_est ? " (est. bag fee added)" : ""} (${fmtDay(c.checked_at.slice(0, 10))}):` }));
   }
   const ins = c.insights;
   if (ins && ins.typical_low != null && ins.typical_high != null) {
@@ -922,7 +922,7 @@ function checkLines(c, status, folded = false) {
 function checkedFold(c, status) {
   const lines = checkLines(c, status, true);
   if (!lines.length) return null;
-  const price = `${c.price != null ? money(c.price) : ""} with a carry-on`;
+  const price = `${c.price != null ? money(c.price) : ""} with a carry-on${c.bag_est ? " (est.)" : ""}`;
   return el("details", { class: "checked" }, el("summary", { text: `✓ Checked ${price} (${fmtDay(c.checked_at.slice(0, 10))})` }), el("div", {}, ...lines));
 }
 // The destination's name opens its chart under "One destination over time".
