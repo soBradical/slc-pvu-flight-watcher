@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-10T14:48:06+00:00",
- "credits_left": 873,
+ "last_run": "2026-12-10T16:17:40+00:00",
+ "credits_left": 869,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -16,7 +16,7 @@
   },
   "PVU": {
    "status": "ok",
-   "results": 86
+   "results": 87
   },
   "SLC-Hawaii": {
    "status": "ok",
@@ -24,27 +24,20 @@
   },
   "Month": {
    "status": "ok",
-   "results": 87,
-   "month": 2
+   "results": 86,
+   "month": 3
   },
   "Mexico": {
-   "status": "ok",
-   "results": 47
+   "status": "skipped"
   },
   "Caribbean": {
-   "status": "ok",
-   "results": 56
+   "status": "skipped"
   },
   "Alaska": {
-   "status": "ok",
-   "results": 30
+   "status": "skipped"
   },
   "Deals": {
-   "status": "ok",
-   "results": 30,
-   "kept": 18,
-   "new": 11,
-   "with_usual": 18
+   "status": "skipped"
   }
  },
  "feeds": {
@@ -312,7 +305,7 @@
   },
   {
    "city": "Montreal",
-   "price": 340,
+   "price": 339,
    "usual": 341
   },
   {
@@ -324,26 +317,6 @@
    "city": "San Diego",
    "price": 197,
    "usual": 197
-  },
-  {
-   "city": "Austin",
-   "price": 237,
-   "usual": 252
-  },
-  {
-   "city": "San Francisco",
-   "price": 200,
-   "usual": 198
-  },
-  {
-   "city": "Phoenix",
-   "price": 130,
-   "usual": 118
-  },
-  {
-   "city": "Dallas",
-   "price": 195,
-   "usual": 199
   }
  ],
  "deal_checks": {
@@ -1266,6 +1239,242 @@
    66.004,
    -149.09
   ],
+  "Mexico City|Mexico": [
+   19.433,
+   -99.133
+  ],
+  "Cancún|Mexico": [
+   21.162,
+   -86.852
+  ],
+  "Puerto Vallarta|Mexico": [
+   20.657,
+   -105.211
+  ],
+  "Oaxaca|Mexico": [
+   17.073,
+   -96.727
+  ],
+  "Cozumel|Mexico": [
+   20.423,
+   -86.922
+  ],
+  "Tulum|Mexico": [
+   20.211,
+   -87.465
+  ],
+  "Merida|Mexico": [
+   20.967,
+   -89.593
+  ],
+  "Guadalajara|Mexico": [
+   20.675,
+   -103.347
+  ],
+  "Puerto Escondido|Mexico": [
+   15.868,
+   -97.08
+  ],
+  "Santiago de Querétaro|Mexico": [
+   20.589,
+   -100.39
+  ],
+  "Acapulco|Mexico": [
+   16.864,
+   -99.882
+  ],
+  "La Paz|Mexico": [
+   24.143,
+   -110.313
+  ],
+  "Heroica Veracruz|Mexico": [
+   19.174,
+   -96.134
+  ],
+  "San Luis Potosi|Mexico": [
+   22.152,
+   -100.973
+  ],
+  "Morelia|Mexico": [
+   19.706,
+   -101.195
+  ],
+  "Ixtapa|Mexico": [
+   17.663,
+   -101.593
+  ],
+  "Aguascalientes|Mexico": [
+   21.885,
+   -102.292
+  ],
+  "Ciudad Juárez|Mexico": [
+   31.69,
+   -106.425
+  ],
+  "Manzanillo|Mexico": [
+   19.054,
+   -104.317
+  ],
+  "Chihuahua|Mexico": [
+   28.643,
+   -106.059
+  ],
+  "Hermosillo|Mexico": [
+   29.073,
+   -110.956
+  ],
+  "Tuxtla Gutiérrez|Mexico": [
+   16.752,
+   -93.103
+  ],
+  "Villahermosa|Mexico": [
+   17.989,
+   -92.948
+  ],
+  "Leon|Mexico": [
+   21.125,
+   -101.686
+  ],
+  "Durango|Mexico": [
+   24.025,
+   -104.661
+  ],
+  "Culiacán|Mexico": [
+   24.809,
+   -107.394
+  ],
+  "Los Mochis|Mexico": [
+   25.79,
+   -108.986
+  ],
+  "Aruba|Aruba": [
+   12.521,
+   -69.968
+  ],
+  "Curaçao|Curaçao": [
+   12.17,
+   -68.99
+  ],
+  "San Juan|Puerto Rico": [
+   18.415,
+   -66.059
+  ],
+  "Punta Cana|Dominican Republic": [
+   18.56,
+   -68.373
+  ],
+  "Havana|Cuba": [
+   23.134,
+   -82.359
+  ],
+  "Nassau|Bahamas": [
+   25.044,
+   -77.35
+  ],
+  "Sint Maarten|Sint Maarten": [
+   18.042,
+   -63.055
+  ],
+  "Montego Bay|Jamaica": [
+   18.471,
+   -77.923
+  ],
+  "Bonaire|Caribbean Netherlands": [
+   12.202,
+   -68.262
+  ],
+  "Santo Domingo|Dominican Republic": [
+   18.463,
+   -69.936
+  ],
+  "Grand Cayman|Cayman Islands": [
+   19.322,
+   -81.241
+  ],
+  "Saint Thomas|U.S. Virgin Islands": [
+   18.338,
+   -64.894
+  ],
+  "Saint Croix|U.S. Virgin Islands": [
+   17.725,
+   -64.835
+  ],
+  "Ocho Rios|Jamaica": [
+   18.407,
+   -77.103
+  ],
+  "Saint Kitts|St. Kitts & Nevis": [
+   17.343,
+   -62.756
+  ],
+  "Puerto Plata|Dominican Republic": [
+   19.786,
+   -70.688
+  ],
+  "Bridgetown|Barbados": [
+   13.097,
+   -59.613
+  ],
+  "Tortola|British Virgin Islands": [
+   18.433,
+   -64.633
+  ],
+  "Kingston|Jamaica": [
+   18.018,
+   -76.81
+  ],
+  "Providenciales|Turks & Caicos Islands": [
+   21.774,
+   -72.272
+  ],
+  "Port of Spain|Trinidad & Tobago": [
+   10.654,
+   -61.51
+  ],
+  "Freeport|Bahamas": [
+   26.533,
+   -78.643
+  ],
+  "Santiago de los Caballeros|Dominican Republic": [
+   19.479,
+   -70.693
+  ],
+  "Camaguey|Cuba": [
+   21.393,
+   -77.905
+  ],
+  "Holguin|Cuba": [
+   20.887,
+   -76.26
+  ],
+  "Marsh Harbour|Bahamas": [
+   26.538,
+   -77.067
+  ],
+  "George Town|Bahamas": [
+   23.502,
+   -75.77
+  ],
+  "Anchorage|United States": [
+   61.218,
+   -149.9
+  ],
+  "Juneau|United States": [
+   58.3,
+   -134.42
+  ],
+  "Fairbanks|United States": [
+   64.84,
+   -147.72
+  ],
+  "Ketchikan|United States": [
+   55.342,
+   -131.646
+  ],
+  "Sitka|United States": [
+   57.053,
+   -135.335
+  ],
   "Honolulu|United States": [
    21.31,
    -157.858
@@ -1529,242 +1738,6 @@
   "Bismarck|United States": [
    46.804,
    -100.788
-  ],
-  "Mexico City|Mexico": [
-   19.433,
-   -99.133
-  ],
-  "Cancún|Mexico": [
-   21.162,
-   -86.852
-  ],
-  "Puerto Vallarta|Mexico": [
-   20.657,
-   -105.211
-  ],
-  "Oaxaca|Mexico": [
-   17.073,
-   -96.727
-  ],
-  "Cozumel|Mexico": [
-   20.423,
-   -86.922
-  ],
-  "Tulum|Mexico": [
-   20.211,
-   -87.465
-  ],
-  "Merida|Mexico": [
-   20.967,
-   -89.593
-  ],
-  "Guadalajara|Mexico": [
-   20.675,
-   -103.347
-  ],
-  "Puerto Escondido|Mexico": [
-   15.868,
-   -97.08
-  ],
-  "Santiago de Querétaro|Mexico": [
-   20.589,
-   -100.39
-  ],
-  "Acapulco|Mexico": [
-   16.864,
-   -99.882
-  ],
-  "La Paz|Mexico": [
-   24.143,
-   -110.313
-  ],
-  "Heroica Veracruz|Mexico": [
-   19.174,
-   -96.134
-  ],
-  "San Luis Potosi|Mexico": [
-   22.152,
-   -100.973
-  ],
-  "Morelia|Mexico": [
-   19.706,
-   -101.195
-  ],
-  "Ixtapa|Mexico": [
-   17.663,
-   -101.593
-  ],
-  "Aguascalientes|Mexico": [
-   21.885,
-   -102.292
-  ],
-  "Ciudad Juárez|Mexico": [
-   31.69,
-   -106.425
-  ],
-  "Manzanillo|Mexico": [
-   19.054,
-   -104.317
-  ],
-  "Chihuahua|Mexico": [
-   28.643,
-   -106.059
-  ],
-  "Hermosillo|Mexico": [
-   29.073,
-   -110.956
-  ],
-  "Tuxtla Gutiérrez|Mexico": [
-   16.752,
-   -93.103
-  ],
-  "Villahermosa|Mexico": [
-   17.989,
-   -92.948
-  ],
-  "Leon|Mexico": [
-   21.125,
-   -101.686
-  ],
-  "Durango|Mexico": [
-   24.025,
-   -104.661
-  ],
-  "Culiacán|Mexico": [
-   24.809,
-   -107.394
-  ],
-  "Los Mochis|Mexico": [
-   25.79,
-   -108.986
-  ],
-  "Aruba|Aruba": [
-   12.521,
-   -69.968
-  ],
-  "Curaçao|Curaçao": [
-   12.17,
-   -68.99
-  ],
-  "San Juan|Puerto Rico": [
-   18.415,
-   -66.059
-  ],
-  "Punta Cana|Dominican Republic": [
-   18.56,
-   -68.373
-  ],
-  "Havana|Cuba": [
-   23.134,
-   -82.359
-  ],
-  "Nassau|Bahamas": [
-   25.044,
-   -77.35
-  ],
-  "Sint Maarten|Sint Maarten": [
-   18.042,
-   -63.055
-  ],
-  "Montego Bay|Jamaica": [
-   18.471,
-   -77.923
-  ],
-  "Bonaire|Caribbean Netherlands": [
-   12.202,
-   -68.262
-  ],
-  "Santo Domingo|Dominican Republic": [
-   18.463,
-   -69.936
-  ],
-  "Grand Cayman|Cayman Islands": [
-   19.322,
-   -81.241
-  ],
-  "Saint Thomas|U.S. Virgin Islands": [
-   18.338,
-   -64.894
-  ],
-  "Saint Croix|U.S. Virgin Islands": [
-   17.725,
-   -64.835
-  ],
-  "Ocho Rios|Jamaica": [
-   18.407,
-   -77.103
-  ],
-  "Saint Kitts|St. Kitts & Nevis": [
-   17.343,
-   -62.756
-  ],
-  "Puerto Plata|Dominican Republic": [
-   19.786,
-   -70.688
-  ],
-  "Bridgetown|Barbados": [
-   13.097,
-   -59.613
-  ],
-  "Tortola|British Virgin Islands": [
-   18.433,
-   -64.633
-  ],
-  "Kingston|Jamaica": [
-   18.018,
-   -76.81
-  ],
-  "Providenciales|Turks & Caicos Islands": [
-   21.774,
-   -72.272
-  ],
-  "Port of Spain|Trinidad & Tobago": [
-   10.654,
-   -61.51
-  ],
-  "Freeport|Bahamas": [
-   26.533,
-   -78.643
-  ],
-  "Santiago de los Caballeros|Dominican Republic": [
-   19.479,
-   -70.693
-  ],
-  "Camaguey|Cuba": [
-   21.393,
-   -77.905
-  ],
-  "Holguin|Cuba": [
-   20.887,
-   -76.26
-  ],
-  "Marsh Harbour|Bahamas": [
-   26.538,
-   -77.067
-  ],
-  "George Town|Bahamas": [
-   23.502,
-   -75.77
-  ],
-  "Anchorage|United States": [
-   61.218,
-   -149.9
-  ],
-  "Juneau|United States": [
-   58.3,
-   -134.42
-  ],
-  "Fairbanks|United States": [
-   64.84,
-   -147.72
-  ],
-  "Ketchikan|United States": [
-   55.342,
-   -131.646
-  ],
-  "Sitka|United States": [
-   57.053,
-   -135.335
   ]
  }
 }
