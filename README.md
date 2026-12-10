@@ -33,7 +33,7 @@ Every search is for one-week trips (6 to 8 days) with up to one stop, priced wit
 |---|---|---|---|
 | Everywhere | SLC and PVU to anywhere (in practice, the US, Canada and Mexico) | Twice a day | — |
 | Hawaii | SLC to Hawaii | Twice a day | — |
-| One month | Everywhere, for a single month 2 to 6 months ahead, a different month each time. Until Jan 8, every extra run of the day (cron-job.org) adds one more month, up to 5 a day, so all five months are searched daily. | Evening runs, every day | `MONTH_SCAN_DAYS`, `MONTH_SCAN_DAILY_FROM`, `MONTH_SCAN_EXTRA`, `MONTH_SCAN_PER_DAY`, `MONTH_EXTRA_MIN_CREDITS` |
+| One month | Everywhere, for a single month 2 to 5 months ahead, a different month each time. Until Jan 8, every extra run of the day (cron-job.org) adds one more month, up to 4 a day, so all four months are searched daily. | Evening runs, every day | `MONTH_SCAN_DAYS`, `MONTH_SCAN_DAILY_FROM`, `MONTH_SCAN_EXTRA`, `MONTH_SCAN_PER_DAY`, `MONTH_EXTRA_MIN_CREDITS` |
 | Mexico | Beach towns such as Cancún, Puerto Vallarta, Tulum and Cozumel | Mon, Wed, Fri | `AREA_SCANS` |
 | Caribbean | San Juan, St. Thomas and the islands | Tue | `AREA_SCANS` |
 | Alaska | Anchorage and the rest of Alaska | Thu | `AREA_SCANS` |
