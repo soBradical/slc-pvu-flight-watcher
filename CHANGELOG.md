@@ -170,6 +170,15 @@ item to that day's entry once it's done.
 
 ### Fixed
 
+- **Deal checks left the bag fee out for Allegiant and Breeze:** the Orlando row showed "$287*
+  (incl. est. $90 bag)" and, under it, "Checked $197 with a carry-on". Google's price with a carry-on
+  asked for is the fare that includes one for Frontier ("1 free carry-on": Las Vegas $102, Phoenix
+  $130), but Allegiant sells the bag separately and Google's $197 had no bag in it (no fare listed a
+  carry-on; Houston's Expedia fare said "No carry-on bags"). So the check, the alert and the family
+  estimate were about $90 too low: the Dec 9 alerts for Houston ($120) and Orlando ($197) both
+  went out at the bag-free price. A check now adds the estimated fee (`CARRY_ON_FEES_RT`) when no
+  fare lists a free carry-on, says so under "Bags:", and marks the dashboard's line "(est.)"; checks
+  saved before this are corrected once when the watcher starts. New `apply_bag_estimate()`.
 - **One-month search asked for a month Explore rejects:** the 7:17 PM run on Dec 9 logged
   `SerpAPI 'Month' call failed: HTTP Error 400: Bad Request` (the workflow run ended red, but the
   other searches, alerts and data were saved). The rotation took months 2 to 6 ahead, and the
