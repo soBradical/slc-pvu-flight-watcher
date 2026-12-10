@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-10T02:18:48+00:00",
- "credits_left": 880,
+ "last_run": "2026-12-10T14:48:06+00:00",
+ "credits_left": 873,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -16,14 +16,16 @@
   },
   "PVU": {
    "status": "ok",
-   "results": 87
+   "results": 86
   },
   "SLC-Hawaii": {
    "status": "ok",
    "results": 11
   },
   "Month": {
-   "status": "failed"
+   "status": "ok",
+   "results": 87,
+   "month": 2
   },
   "Mexico": {
    "status": "ok",
@@ -40,9 +42,9 @@
   "Deals": {
    "status": "ok",
    "results": 30,
-   "kept": 16,
-   "new": 10,
-   "with_usual": 16
+   "kept": 18,
+   "new": 11,
+   "with_usual": 18
   }
  },
  "feeds": {
@@ -50,9 +52,7 @@
    "status": "ok"
   }
  },
- "errors": [
-  "SerpAPI 'Month' call failed: HTTP Error 400: Bad Request"
- ],
+ "errors": [],
  "carry_on_estimated_until": "2026-12-16",
  "deal_checks_used": 11,
  "deal_check_budget": 100,
@@ -298,12 +298,12 @@
   {
    "city": "Las Vegas",
    "price": 118,
-   "usual": 105
+   "usual": 102
   },
   {
    "city": "San Francisco",
    "price": 194,
-   "usual": 199
+   "usual": 198
   },
   {
    "city": "Pittsburgh",
@@ -311,9 +311,39 @@
    "usual": 249
   },
   {
+   "city": "Montreal",
+   "price": 340,
+   "usual": 341
+  },
+  {
+   "city": "Las Vegas",
+   "price": 107,
+   "usual": 102
+  },
+  {
+   "city": "San Diego",
+   "price": 197,
+   "usual": 197
+  },
+  {
+   "city": "Austin",
+   "price": 237,
+   "usual": 252
+  },
+  {
+   "city": "San Francisco",
+   "price": 200,
+   "usual": 198
+  },
+  {
+   "city": "Phoenix",
+   "price": 130,
+   "usual": 118
+  },
+  {
    "city": "Dallas",
    "price": 195,
-   "usual": 207
+   "usual": 199
   }
  ],
  "deal_checks": {
@@ -909,12 +939,12 @@
   "Long haul": 750
  },
  "alert_lines": {
-  "direct|Las Vegas|United States": 94,
+  "direct|Las Vegas|United States": 91,
   "direct|Los Angeles|United States": 135,
   "direct|Seattle|United States": 195,
   "direct|Denver|United States": 135,
   "direct|San Diego|United States": 177,
-  "direct|San Francisco|United States": 179,
+  "direct|San Francisco|United States": 178,
   "direct|Boston|United States": 270,
   "direct|New York|United States": 270,
   "direct|Portland|United States": 195,
@@ -929,9 +959,9 @@
   "direct|Austin|United States": 226,
   "direct|Nashville|United States": 270,
   "direct|Montreal|Canada": 306,
-  "direct|Houston|United States": 251,
+  "direct|Houston|United States": 247,
   "direct|Charleston|United States": 270,
-  "direct|Dallas|United States": 186,
+  "direct|Dallas|United States": 179,
   "direct|San Antonio|United States": 195,
   "direct|Phoenix|United States": 106,
   "direct|Québec City|Canada": 340,
@@ -1032,7 +1062,8 @@
   "direct|Hydaburg|United States": 195,
   "direct|Birch Creek|United States": 195,
   "direct|Stevens Village|United States": 195,
-  "direct|Williston|United States": 195
+  "direct|Williston|United States": 195,
+  "direct|Bridgetown|Barbados": 500
  },
  "history_files": [
   "data/history/prices-2026-11.csv",
@@ -1193,7 +1224,10 @@
   "direct|Stevens Village|United States": "Central US",
   "direct|Williston|United States": "Central US",
   "direct|Camaguey|Cuba": "Not watched",
-  "direct|Holguin|Cuba": "Not watched"
+  "direct|Holguin|Cuba": "Not watched",
+  "direct|Villahermosa|Mexico": "Not watched",
+  "direct|Los Mochis|Mexico": "Not watched",
+  "direct|Bridgetown|Barbados": "Caribbean & Central America"
  },
  "places": {
   "Kenai|United States": [
@@ -1231,6 +1265,38 @@
   "Stevens Village|United States": [
    66.004,
    -149.09
+  ],
+  "Honolulu|United States": [
+   21.31,
+   -157.858
+  ],
+  "Kauai|United States": [
+   22.096,
+   -159.526
+  ],
+  "Kailua-Kona|United States": [
+   19.642,
+   -155.996
+  ],
+  "Hilo|United States": [
+   19.722,
+   -155.085
+  ],
+  "Lanai|United States": [
+   20.817,
+   -156.927
+  ],
+  "Kahului|United States": [
+   20.889,
+   -156.473
+  ],
+  "Kapalua|United States": [
+   20.999,
+   -156.664
+  ],
+  "Ho'olehua|United States": [
+   21.168,
+   -157.069
   ],
   "Las Vegas|United States": [
    36.172,
@@ -1464,38 +1530,6 @@
    46.804,
    -100.788
   ],
-  "Honolulu|United States": [
-   21.31,
-   -157.858
-  ],
-  "Kauai|United States": [
-   22.096,
-   -159.526
-  ],
-  "Kailua-Kona|United States": [
-   19.642,
-   -155.996
-  ],
-  "Hilo|United States": [
-   19.722,
-   -155.085
-  ],
-  "Lanai|United States": [
-   20.817,
-   -156.927
-  ],
-  "Kahului|United States": [
-   20.889,
-   -156.473
-  ],
-  "Kapalua|United States": [
-   20.999,
-   -156.664
-  ],
-  "Ho'olehua|United States": [
-   21.168,
-   -157.069
-  ],
   "Mexico City|Mexico": [
    19.433,
    -99.133
@@ -1584,6 +1618,10 @@
    16.752,
    -93.103
   ],
+  "Villahermosa|Mexico": [
+   17.989,
+   -92.948
+  ],
   "Leon|Mexico": [
    21.125,
    -101.686
@@ -1595,6 +1633,10 @@
   "Culiacán|Mexico": [
    24.809,
    -107.394
+  ],
+  "Los Mochis|Mexico": [
+   25.79,
+   -108.986
   ],
   "Aruba|Aruba": [
    12.521,
@@ -1659,6 +1701,10 @@
   "Puerto Plata|Dominican Republic": [
    19.786,
    -70.688
+  ],
+  "Bridgetown|Barbados": [
+   13.097,
+   -59.613
   ],
   "Tortola|British Virgin Islands": [
    18.433,
