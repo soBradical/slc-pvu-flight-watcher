@@ -1624,6 +1624,39 @@ class TestAlertLine(unittest.TestCase):
         self.assertEqual(m.alert_line("Las Vegas", "United States"), m.get_threshold("Las Vegas", "United States"))
 
 
+class TestBagEstimate(unittest.TestCase):
+    def check(self, airline, fares, price=197):
+        return {"out": {"airline": airline}, "back": {"airline": airline}, "price": price,
+                "cheapest": {"price": price - 20}, "fares": fares}
+
+    def test_allegiant_check_gets_the_estimated_bag_fee(self):
+        m = load()
+        c = self.check("Allegiant", [{"seller": "Allegiant", "price": 197, "bags": []},
+                                      {"seller": "Expedia", "price": 197, "bags": ["No carry-on bags"]}])
+        m.apply_bag_estimate(c)
+        self.assertEqual((c["price"], c["cheapest"]["price"], c["bag_est"]), (282, 262, 85))
+        self.assertIn("estimated bag fee", c["bags_note"])
+        m.apply_bag_estimate(c)  # only once
+        self.assertEqual(c["price"], 282)
+
+    def test_frontier_fare_with_a_free_carry_on_is_left_alone(self):
+        m = load()
+        c = self.check("Frontier", [{"seller": "Frontier", "price": 66, "bags": []},
+                                     {"seller": "Frontier", "price": 130, "bags": ["1 free carry-on"]}], 130)
+        m.apply_bag_estimate(c)
+        self.assertEqual(c["price"], 130)
+        self.assertNotIn("bag_est", c)
+
+    def test_stored_checks_are_fixed_once(self):
+        m = load()
+        conn = m.init_db(dry_run=True)
+        chk = self.check("Allegiant", [{"seller": "Allegiant", "price": 120, "bags": []}], 120)
+        conn.execute("INSERT INTO deal_checks (deal_key, checked_at, data) VALUES ('k', 'now', ?)", (json.dumps(chk),))
+        m.fix_stored_checks(conn)
+        m.fix_stored_checks(conn)
+        self.assertEqual(json.loads(conn.execute("SELECT data FROM deal_checks").fetchone()[0])["price"], 205)
+
+
 if __name__ == "__main__":
     unittest.main()
 
