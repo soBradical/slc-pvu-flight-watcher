@@ -119,12 +119,13 @@ PLAN_RENEWS_FALLBACK = "2027-01-08"   # The paid plan is cancelled, so SerpAPI n
 MONTH_SCAN_DAYS = "Tue,Wed,Thu"   # Evening runs: one extra everywhere search for a single month (1 credit).
 MONTH_SCAN_DAILY_FROM = "2026-12-27"  # ...every evening from when credits renew.
 MONTH_SCAN_EXTRA = True           # Twice-daily mode: every extra run of the day (cron-job.org) also searches one more month ahead
-                                  # (1 credit), up to MONTH_SCAN_PER_DAY a day, so all five months (2 to 6 ahead) get searched daily.
-MONTH_SCAN_PER_DAY = 5
+                                  # (1 credit), up to MONTH_SCAN_PER_DAY a day, so all four months (2 to 5 ahead) get searched daily.
+MONTH_SCAN_PER_DAY = 4
+MONTH_AHEAD = (2, 5)              # Months ahead the one-month search takes turns over. Explore rejected 6 ahead (HTTP 400, Dec 9).
 MONTH_EXTRA_MIN_CREDITS = 200     # ...and only while at least this many credits are left.
 # The normal search picks each destination's cheapest dates in the next 6 months, which in the
 # first week was January or February for 55 of 60 places; this one rotates through the months
-# after that (2-6 months ahead), so later trips and shoulder seasons get prices too.
+# after that (2-5 months ahead), so later trips and shoulder seasons get prices too.
 SLOW_EXTRA_MIN = 240              # A flight out this much slower than the fastest seen for that city is noted
                                   # as a likely long layover (Explore doesn't say how long layovers are)
 DEALS_SCAN_DAYS = "Mon,Wed,Fri"  # Google Flights Deals search
@@ -802,14 +803,18 @@ def month_scan_state(conn: sqlite3.Connection) -> str:
 
 
 def month_to_scan(today: date | None = None, index: int | None = None) -> int:
-    """The month (1-12) for today's month search: 2 to 6 months ahead, taking turns by date
-    (Explore only lets you pick a month within the next 6)."""
+    """The month (1-12) for today's month search: MONTH_AHEAD months ahead (2 to 5), taking turns by
+    date. Explore only lets you pick a month within the next 6, and asking for 6 ahead returned
+    HTTP 400 (Dec 9), so the range stops at 5."""
     today = today or datetime.now(UTAH_TIME).date()
+    lo, hi = MONTH_AHEAD
+    n = hi - lo + 1
     if index is not None and twice_daily_on():
-        # The day's Nth month search takes the Nth month, so up to five a day cover all five months.
-        return (today.month - 1 + 2 + (today.toordinal() * 2 + index) % 5) % 12 + 1
-    # Twice a day, the evening run takes the next month along so the two runs differ.
-    ahead = 2 + (today.toordinal() * (2 if twice_daily_on() else 1) + (run_slot() == "pm" if twice_daily_on() else 0)) % 5
+        # The day's Nth month search takes the Nth month, so a day's searches cover every month.
+        ahead = lo + (today.toordinal() * 2 + index) % n
+    else:
+        # Twice a day, the evening run takes the next month along so the two runs differ.
+        ahead = lo + (today.toordinal() * (2 if twice_daily_on() else 1) + (run_slot() == "pm" if twice_daily_on() else 0)) % n
     return (today.month - 1 + ahead) % 12 + 1
 
 
