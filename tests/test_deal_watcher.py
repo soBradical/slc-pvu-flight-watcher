@@ -1936,9 +1936,9 @@ class TestMonthSearch(InTempDir):
 
     def test_months_two_to_six_ahead(self):
         m = load()
-        months = {m.month_to_scan(date(2026, 12, 1) + timedelta(days=i)) for i in range(5)}
-        self.assertEqual(months, {2, 3, 4, 5, 6})
-        self.assertEqual({m.month_to_scan(date(2027, 10, 1) + timedelta(days=i)) for i in range(5)}, {12, 1, 2, 3, 4})
+        months = {m.month_to_scan(date(2026, 12, 1) + timedelta(days=i)) for i in range(4)}
+        self.assertEqual(months, {2, 3, 4, 5})  # never 6 ahead: Explore answered HTTP 400 for June on Dec 9
+        self.assertEqual({m.month_to_scan(date(2027, 10, 1) + timedelta(days=i)) for i in range(4)}, {12, 1, 2, 3})
 
     def test_evening_only_once_a_day_logged_but_not_the_latest_fare(self):
         m = self.env(hour=9)
@@ -1980,10 +1980,10 @@ class TestMonthSearch(InTempDir):
         for _ in range(7):
             self.quiet(m.run)
         months = [c[1] for c in self.calls if c[1]]
-        self.assertEqual(len(months), 5, "at most MONTH_SCAN_PER_DAY a day")
-        self.assertEqual(len(set(months)), 5, "a different month each time")
-        # the month numbers are 2 to 6 months after December: Feb to Jun
-        self.assertEqual(set(months), {2, 3, 4, 5, 6})
+        self.assertEqual(len(months), 4, "at most MONTH_SCAN_PER_DAY a day")
+        self.assertEqual(len(set(months)), 4, "a different month each time")
+        # the month numbers are 2 to 5 months after December: Feb to May
+        self.assertEqual(set(months), {2, 3, 4, 5})
 
     def test_extra_month_searches_stop_when_credits_run_low(self):
         m = self.env(hour=9)
@@ -1998,7 +1998,8 @@ class TestMonthSearch(InTempDir):
         m = load()
         m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2000-01-01", "2999-01-01"
         for day in (date(2026, 12, 9), date(2026, 12, 10)):
-            self.assertEqual({m.month_to_scan(day, index=i) for i in range(5)}, {2, 3, 4, 5, 6})
+            self.assertEqual({m.month_to_scan(day, index=i) for i in range(4)}, {2, 3, 4, 5})
+            self.assertNotIn(6, {m.month_to_scan(day, index=i) for i in range(8)})
 
     def test_twice_daily_runs_every_search_on_both_runs(self):
         m = self.env(hour=9)
