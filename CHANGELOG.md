@@ -52,7 +52,7 @@ item to that day's entry once it's done.
 - [ ] **Region, one-month and Deals searches on the free plan:** pick their days from the results
   above (now `AREA_SCANS` Mon/Wed/Fri, Tue and Thu; `MONTH_SCAN_DAILY_FROM` evenings every day;
   `DEALS_SCAN_DAYS` Mon/Wed/Fri). Check which weekdays find new cities or drops, and which
-  months (2 to 6 ahead) of the one-month search produce deals. If the evidence is thin, keep these,
+  months (2 to 5 ahead) of the one-month search produce deals. If the evidence is thin, keep these,
   which already fit in 250. Hawaii (5 cities, 60 credits a month): run it on the morning only
   (saves about 30) if the evening adds little; from Nov 28 to Dec 8 only about 1 in 10 drops
   appeared and ended within one evening.
@@ -127,10 +127,10 @@ item to that day's entry once it's done.
 
 ### Added
 
-- **Extra one-month searches** (`MONTH_SCAN_EXTRA`, `MONTH_SCAN_PER_DAY` 5, `MONTH_EXTRA_MIN_CREDITS`
+- **Extra one-month searches** (`MONTH_SCAN_EXTRA`, `MONTH_SCAN_PER_DAY` 4, `MONTH_EXTRA_MIN_CREDITS`
   200): in twice-daily mode, every extra run of the day (the cron-job.org scans at 9:17 AM,
   11:47 AM and 2:47 PM, besides the first run of each half-day) now also runs a one-month search for
-  the next month in turn (1 credit), so all five months (2 to 6 ahead) are searched every day instead
+  the next month in turn (1 credit), so all four months (2 to 5 ahead) are searched every day instead
   of two. Why: the paid plan's credits end on Jan 8 and unused ones are lost, and months with a deal
   are only found when they are searched; the Calendar sweep (Dec 9) showed prices vary only about
   10% by month, so two more sweeps were not worth 66 credits. It stops by itself below 200 credits.
@@ -167,6 +167,17 @@ item to that day's entry once it's done.
 - **"Twice a day" in the schedule:** the search table in the README and the dashboard's schedule
   said "Every run" for searches that run on both daily scans. They now say "Twice a day", the same
   as the rest of the page ("Every evening" stays for evening-only searches).
+
+### Fixed
+
+- **One-month search asked for a month Explore rejects:** the 7:17 PM run on Dec 9 logged
+  `SerpAPI 'Month' call failed: HTTP Error 400: Bad Request` (the workflow run ended red, but the
+  other searches, alerts and data were saved). The rotation took months 2 to 6 ahead, and the
+  failed call was for June (6 ahead); every month that worked on Dec 8 and 9 was 3, 4 or 5, and 6
+  had never been searched. It now takes months 2 to 5 ahead (new `MONTH_AHEAD`), so a day's four
+  month searches cover Feb to May, and `MONTH_SCAN_PER_DAY` is 4. Explore's limit is "within the next
+  6 months"; I could not test June again without spending credits, so check on Dec 10 that none of the
+  month searches fails.
 
 ## 2026-12-08
 
