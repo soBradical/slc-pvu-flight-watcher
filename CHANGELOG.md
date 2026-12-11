@@ -131,7 +131,6 @@ item to that day's entry once it's done.
 ## 2026-12-09
 
 ### Added
-
 - **Extra one-month searches** (`MONTH_SCAN_EXTRA`, `MONTH_SCAN_PER_DAY` 4, `MONTH_EXTRA_MIN_CREDITS`
   200): in twice-daily mode, every extra run of the day (the cron-job.org scans at 9:17 AM,
   11:47 AM and 2:47 PM, besides the first run of each half-day) now also runs a one-month search for
@@ -159,7 +158,6 @@ item to that day's entry once it's done.
   "alerts at $186" is $2 under; it used to say $11 under, counted from the $195 alert price). The Jan 1 per-city alert line only needs to change `alert_line()`.
 
 ### Changed
-
 - **"Alert price" replaces "ceiling":** the dashboard, the alerts, the log lines and the README now
   say "alert price" for the most a fare can cost and still alert (old word: "ceiling"). Why:
   "ceiling" reads as a hard cap, but an exceptional discount or a deal check can still alert above
@@ -174,7 +172,6 @@ item to that day's entry once it's done.
   as the rest of the page ("Every evening" stays for evening-only searches).
 
 ### Fixed
-
 - **Deal checks left the bag fee out for Allegiant and Breeze:** the Orlando row showed "$287*
   (incl. est. $90 bag)" and, under it, "Checked $197 with a carry-on". Google's price with a carry-on
   asked for is the fare that includes one for Frontier ("1 free carry-on": Las Vegas $102, Phoenix
@@ -190,8 +187,8 @@ item to that day's entry once it's done.
   failed call was for June (6 ahead); every month that worked on Dec 8 and 9 was 3, 4 or 5, and 6
   had never been searched. It now takes months 2 to 5 ahead (new `MONTH_AHEAD`), so a day's four
   month searches cover Feb to May, and `MONTH_SCAN_PER_DAY` is 4. Explore's limit is "within the next
-  6 months"; I could not test June again without spending credits, so check on Dec 10 that none of the
-  month searches fails.
+  6 months". Confirmed on Dec 10: the 7:17 PM run's one-month search returned 87 destinations with no
+  400.
 
 ## 2026-12-08
 
