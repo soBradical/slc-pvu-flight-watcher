@@ -94,7 +94,7 @@ USUAL_DAYS = 30               # "Usual" = median of the cheapest fare per day ov
 USUAL_MIN_DAYS = 7            # ...with at least this many days of data
 RE_ALERT_AFTER_DAYS = 14      # ...or, after this many days, if it's back at (or under) the last alert's price
 LOW_QUOTA_WARN = 20           # Push a warning (once a month) when SerpAPI credits left drop below this
-CARRY_ON_RETRY_DAYS = 7       # If the everywhere search can't price a carry-on, use fee estimates this many days
+CARRY_ON_RETRY_DAYS = 1       # If the everywhere search can't price a carry-on, use fee estimates this many days
 # Which Utah weekdays the occasional searches run, on that day's first run (1 credit each).
 # Use day names like "Tue" or "Mon,Wed,Fri", "daily" for every day, or "" to turn one off.
 # There's no reliable "best day": airlines often launch sales early in the week, so Tuesday
@@ -998,7 +998,13 @@ def carry_on_paused_until(conn: sqlite3.Connection) -> str | None:
     if row is None:
         return None
     until = datetime.fromordinal(row[0]).date()
-    return until.isoformat() if datetime.now(UTAH_TIME).date() < until else None
+    today = datetime.now(UTAH_TIME).date()
+    if (until - today).days > CARRY_ON_RETRY_DAYS:
+        # A pause saved under a longer setting (7 days before Dec 11): end it now.
+        conn.execute("DELETE FROM seen_deals WHERE deal_key = ?", (CARRY_ON_PAUSE_KEY,))
+        conn.commit()
+        return None
+    return until.isoformat() if today < until else None
 
 
 def fetch_general(conn: sqlite3.Connection, dur: int) -> tuple[list[dict], bool]:
