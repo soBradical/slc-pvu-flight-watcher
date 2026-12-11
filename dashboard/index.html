@@ -801,6 +801,14 @@ function renderHealth(status) {
 }
 
 // ---------- fare tables ----------
+// When the deal check found Google's price left the carry-on out (bag_est), the row shows the
+// checked price, as the alert does, so the fare, x4, badge and "alerts at" agree with the check.
+let CHECKS_STATUS = null;
+function withCheckedBag(r) {
+  const c = r.bag ? null : checkFor(r, CHECKS_STATUS);
+  if (!c || !c.bag_est || !(c.price > r.total) || c.status !== "ok") return r;
+  return { ...r, base: r.total, total: c.price, bag: c.bag_est };
+}
 function latestPerDestination(rows, scan) {
   const mine = rows.filter(r => r.scan === scan);
   if (!mine.length) return [];
@@ -812,7 +820,7 @@ function latestPerDestination(rows, scan) {
     // Latest observation wins; within one run, the cheaper fare.
     if (!cur || r.observed_at > cur.observed_at || (r.observed_at === cur.observed_at && r.total < cur.total)) best.set(r.key, r);
   }
-  return mergeTwins([...best.values()], mine).sort((a, b) => a.total / a.ceil - b.total / b.ceil);
+  return mergeTwins([...best.values()], mine).map(withCheckedBag).sort((a, b) => a.total / a.ceil - b.total / b.ceil);
 }
 // Explore lists every city an airport serves, so one fare can appear twice (Washington, D.C. and
 // Baltimore are both PVU-IAD). Same airport, dates, price and run = one row, named "First / Second"
@@ -1731,6 +1739,7 @@ function render({ status, rows: allRows }) {
 
   renderHealth(status);
 
+  CHECKS_STATUS = status;
   const direct = latestPerDestination(rows, "direct");
   renderAlerts(status, direct, rows);
   const regions = [...new Set(direct.map(r => regionOf(r, status)))].sort((a, b) => REGION_ORDER.indexOf(a) - REGION_ORDER.indexOf(b));
