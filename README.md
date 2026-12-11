@@ -74,7 +74,7 @@ Before an alert goes out, the watcher looks up that exact trip with a carry-on. 
 
 It prefers flights with no layover over 4 hours (`DEAL_CHECK_MAX_LAYOVER_MIN`) and none overnight. When the cheapest trip has a longer layover, the alert shows both prices. The alert then includes:
 
-- the checked price, with the search price for comparison ("up from $X" if it has risen above the alert price)
+- the checked price, with the search price for comparison. If the checked trip costs more than the "alerts at" line, the alert is skipped (unless Google marks it an exceptional deal)
 - whether it leaves from SLC or PVU
 - times, layovers and total travel time in each direction
 - the fares on offer and their bag rules, for example "Basic Fare $130 (bags not listed); Economy Bundle $210 (1 free carry-on)"
