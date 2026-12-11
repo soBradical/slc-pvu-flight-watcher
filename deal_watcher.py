@@ -1715,14 +1715,15 @@ def process_destinations(
         checked_prices = [p for p in ((check or {}).get("price"), ((check or {}).get("cheapest") or {}).get("price"))
                           if isinstance(p, (int, float))]
         best_checked = min(checked_prices) if checked_prices else None
-        if best_checked is not None and best_checked > ceiling + RE_ALERT_DROP and not exceptional:
-            # The real trip costs well over the ceiling: no push. Remembered at the search
-            # price, so it's checked again only after a $25 drop.
-            print(f"  Alert skipped: {city} checked at ${best_checked}, over the ${ceiling} alert price "
+        line = alert_line(city, country)
+        if best_checked is not None and best_checked > line and not exceptional:
+            # The real trip costs more than the "alerts at" line: no push. Remembered at the
+            # search price, so it's checked again only after a $25 drop.
+            print(f"  Alert skipped: {city} checked at ${best_checked}, over the ${line} alert price "
                   f"(search showed ${effective_price}).")
             remember_price(conn, deal_key, effective_price)
             continue
-        rose = best_checked is not None and best_checked > ceiling and not exceptional
+        rose = False  # a checked price over the line is skipped above, so every alert is within it
 
         flights_url = dest.get("link") or (
             "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD"
