@@ -86,6 +86,13 @@ item to that day's entry once it's done.
 - [ ] **Canada alert price:** check which Canadian fares alerted or came close at $340
   (`CANADA_MAX`; Montreal was $341 on Dec 8, Toronto $602) and decide whether $340 is too low.
   Canadian fares from SLC run $340 to $630.
+- [ ] **Bag estimates vs. real prices:** the estimates (`CARRY_ON_FEES_RT`: Frontier $80 to $95,
+  Allegiant, Breeze) were checked against one real price so far (Allegiant to Orlando: $79 round
+  trip against the $90 estimate). Compare more of them with what the airlines charge when a fare
+  is booked or looked up, and adjust. Also count the "Multiple airlines" rows that were under
+  their alert price (only 2 of about 3,050 rows through Dec 10, one of them Minneapolis, whose
+  row had no bag fee until the check added $80). If more than a handful, make the row's bag
+  estimate read the actual airlines instead of the label.
 - [ ] **United carry-on estimate:** review `UNITED_NA_CARRY_ON_RT` ($45). One fare to Ottawa
   showed +$120 (Nov 29).
 
