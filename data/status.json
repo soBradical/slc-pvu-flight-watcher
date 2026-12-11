@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-11T16:17:35+00:00",
- "credits_left": 833,
+ "last_run": "2026-12-11T18:47:35+00:00",
+ "credits_left": 829,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -11,8 +11,7 @@
  "searches": {
   "general": {
    "status": "ok",
-   "results": 87,
-   "carry_on": "estimated"
+   "results": 87
   },
   "PVU": {
    "status": "ok",
@@ -25,7 +24,7 @@
   "Month": {
    "status": "ok",
    "results": 87,
-   "month": 5
+   "month": 2
   },
   "Mexico": {
    "status": "skipped"
@@ -46,7 +45,7 @@
   }
  },
  "errors": [],
- "carry_on_estimated_until": "2026-12-16",
+ "carry_on_estimated_until": null,
  "deal_checks_used": 17,
  "deal_check_budget": 100,
  "deal_check_max_layover_min": 240,
@@ -304,12 +303,22 @@
  "not_a_drop": [
   {
    "city": "Las Vegas",
-   "price": 118,
+   "price": 102,
    "usual": 105
+  },
+  {
+   "city": "Phoenix",
+   "price": 120,
+   "usual": 118
   },
   {
    "city": "San Francisco",
    "price": 194,
+   "usual": 197
+  },
+  {
+   "city": "San Diego",
+   "price": 197,
    "usual": 197
   },
   {
@@ -318,9 +327,39 @@
    "usual": 249
   },
   {
+   "city": "Austin",
+   "price": 249,
+   "usual": 252
+  },
+  {
+   "city": "Las Vegas",
+   "price": 107,
+   "usual": 105
+  },
+  {
    "city": "San Diego",
    "price": 197,
    "usual": 197
+  },
+  {
+   "city": "San Francisco",
+   "price": 200,
+   "usual": 197
+  },
+  {
+   "city": "Phoenix",
+   "price": 130,
+   "usual": 118
+  },
+  {
+   "city": "Austin",
+   "price": 249,
+   "usual": 252
+  },
+  {
+   "city": "Montreal",
+   "price": 339,
+   "usual": 341
   }
  ],
  "deal_checks": {
