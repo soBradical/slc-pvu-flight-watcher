@@ -123,6 +123,11 @@ item to that day's entry once it's done.
   alert, from the deal-check budget).
 - **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
 
+## 2026-12-10
+
+### Fixed
+- **Alert above the "alerts at" line:** after the deal check, an alert is now skipped when the checked price is over the destination's "alerts at" line (its alert price, or 10% under its usual price, whichever is lower). It used to allow up to $25 over the alert price, and tagged the alert "(up from $X)" when the check came out higher. On Dec 10 the Minneapolis alert went out at $254 (search $174 plus an estimated $80 bag fee) although its line was $235 and $254 is only about 6% under its usual $269. The "(up from $X)" tag is gone because an alert can no longer be over the line. Exceptional Deals discounts still alert above it, and a skipped trip is checked again only after a $25 drop.
+
 ## 2026-12-09
 
 ### Added
