@@ -86,6 +86,18 @@ item to that day's entry once it's done.
 - [ ] **Canada alert price:** check which Canadian fares alerted or came close at $340
   (`CANADA_MAX`; Montreal was $341 on Dec 8, Toronto $602) and decide whether $340 is too low.
   Canadian fares from SLC run $340 to $630.
+- [ ] **Far-out dates the main search never shows (San Juan):** the everywhere search returns one
+  date window per destination, and Google picks it. San Juan read $384 for Jan 28 to Feb 3 on Dec 8
+  and 9, $460 on Dec 10 morning, then $522 for Jan 7 to 13 (Dec 10 evening). Price research
+  (Dec 10, about 2 credits each) found $384 on American from SLC (1 stop) for May 4 to 11 (Google
+  "typical" $365 to $720) and Aug 3 to 10 ("typical" $590 to $890, level "low"), the fare a
+  deal service advertises for Jan to Oct 2027. The row never showed it. Decide whether to look
+  up a few chosen dates for a short list of beach destinations (San Juan, Cancun, Punta Cana and
+  similar): about 1 credit a lookup, one a week each, 5 to 10 credits a month against the free
+  plan's roughly 36 spare. Use the Dec 22 credit check and the Jan 1 data (how often the window
+  changes, how many fares a targeted date would have caught) to decide; don't add it before
+  Jan 8, because the paid plan's credits are tight until then. Also consider a free RSS feed from
+  other deal sites for SLC departures (0 credits).
 - [ ] **Bag estimates vs. real prices:** the estimates (`CARRY_ON_FEES_RT`: Frontier $80 to $95,
   Allegiant, Breeze) were checked against one real price so far (Allegiant to Orlando: $79 round
   trip against the $90 estimate). Compare more of them with what the airlines charge when a fare
