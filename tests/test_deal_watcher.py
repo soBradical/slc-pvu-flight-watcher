@@ -1230,7 +1230,7 @@ class TestManualCommands(InTempDir):
     def test_bags_test_ends_the_carry_on_pause(self):
         m = live_module([])
         conn = m.init_db()
-        until = (datetime.now(m.UTAH_TIME).date() + timedelta(days=5))
+        until = (datetime.now(m.UTAH_TIME).date() + timedelta(days=m.CARRY_ON_RETRY_DAYS))
         m.remember_price(conn, m.CARRY_ON_PAUSE_KEY, until.toordinal())
         conn.close()
         results = {0: [dest("Las Vegas", 38, "Frontier")], 1: []}
@@ -1245,6 +1245,17 @@ class TestManualCommands(InTempDir):
         self.assertIn(f"the fee-estimate pause (until {until.isoformat()}) is over", out)
         conn = m.init_db()
         self.assertIsNone(m.carry_on_paused_until(conn))
+
+    def test_a_pause_longer_than_the_setting_ends(self):
+        # A 7-day pause saved before the setting became 1 day must not keep estimates for a week.
+        m = live_module([])
+        conn = m.init_db()
+        today = datetime.now(m.UTAH_TIME).date()
+        m.remember_price(conn, m.CARRY_ON_PAUSE_KEY, (today + timedelta(days=5)).toordinal())
+        self.assertIsNone(m.carry_on_paused_until(conn))
+        m.remember_price(conn, m.CARRY_ON_PAUSE_KEY, (today + timedelta(days=m.CARRY_ON_RETRY_DAYS)).toordinal())
+        self.assertEqual(m.carry_on_paused_until(conn), (today + timedelta(days=m.CARRY_ON_RETRY_DAYS)).isoformat())
+        conn.close()
 
     def test_explore_month(self):
         m = load(stub_network=False)
