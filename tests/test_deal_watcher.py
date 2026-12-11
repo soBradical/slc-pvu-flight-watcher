@@ -662,9 +662,11 @@ BOOKING = {"booking_options": [{"together": {"book_with": "American", "option_ti
 
 
 class TestDealCheckOnAlerts(InTempDir):
-    def env(self, price=150, fail_at=None, credits=None, spent=0):
+    def env(self, price=150, fail_at=None, credits=None, spent=0, alert_price=None):
         self.pushes, self.calls = [], []
         m = live_module(self.pushes)
+        if alert_price:
+            m.CITY_CEILINGS = {"Dallas": alert_price}
         m.ALLOW_LOOKUPS = True
         m.CREDITS_LEFT = credits
 
@@ -687,14 +689,15 @@ class TestDealCheckOnAlerts(InTempDir):
         return m
 
     def test_checks_the_trip_and_adds_details(self):
-        m = self.env(price=150)
+        m = self.env(price=150, alert_price=215)
         self.quiet(m.run)
         self.assertEqual(len(self.calls), 2, "American includes a carry-on: no booking-options search")
         self.assertEqual(self.calls[1]["departure_token"], "D2", "skips the 8-hour layover")
         title, body = self.pushes[0]
         # The cheapest outbound ($210, 8 hours in Denver) leads; the sensible trip is $262.
-        self.assertIn("$210 RT/person: PVU -> Dallas (DFW) (up from $150)", title)
-        self.assertIn("Checked: $210 with a carry-on (over your $195 alert price); search showed $150 w/ carry-on", body)
+        self.assertIn("$210 RT/person: PVU -> Dallas (DFW)", title)
+        self.assertNotIn("up from", title)
+        self.assertIn("Checked: $210 with a carry-on (under your $215 alert price); search showed $150 w/ carry-on", body)
         self.assertIn("Cheapest: $210, flight out SLC 12:05 PM -> DFW 12:34 AM, 1 stop (8h 00m in DEN), 11h 29m "
                       "(Frontier). Without layovers over 4 hours: $262:", body)
         self.assertTrue(m.sensible({"layovers": [{"duration": 238}, {"duration": 235}]}), "Kauai's 3h 58m and 3h 55m")
@@ -712,6 +715,13 @@ class TestDealCheckOnAlerts(InTempDir):
         self.assertEqual(chk["cheapest"]["price"], 210)
         self.assertEqual(st["deal_checks_used"], 2)
 
+    def test_no_alert_when_the_checked_trip_is_a_little_over(self):
+        # Minneapolis case: a checked $254 against a $235 alert price used to pass on a $25 slack.
+        m = self.env(price=150, alert_price=205)  # checked $210 is $5 over, inside the old slack
+        _, out = self.quiet(m.run)
+        self.assertEqual(self.pushes, [], "any checked price over the alerts-at line is skipped")
+        self.assertIn("Alert skipped: Dallas checked at $210, over the $205 alert price", out)
+
     def test_no_alert_when_the_checked_trip_is_well_over(self):
         global OUTBOUND
         saved = OUTBOUND
@@ -719,7 +729,7 @@ class TestDealCheckOnAlerts(InTempDir):
         try:
             m = self.env(price=150)
             _, out = self.quiet(m.run)
-            self.assertEqual(self.pushes, [], "$262 is more than $25 over the $195 ceiling")
+            self.assertEqual(self.pushes, [], "$262 is over the $195 alert price")
             self.assertIn("Alert skipped: Dallas checked at $262, over the $195 alert price (search showed $150).", out)
             calls = len(self.calls)
             self.quiet(m.run)
@@ -792,7 +802,7 @@ class TestDealCheckOnAlerts(InTempDir):
         self.assertIn("Fares: Main Cabin $262 (1 free carry-on)", body)
 
     def test_best_deals_get_the_limited_checks_first(self):
-        m = self.env(spent=27)  # room for one check
+        m = self.env(spent=27, alert_price=215)  # room for one check
         m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: (
             [dest("Boston", 190, "Delta", code="BOS", start="2027-03-01", end="2027-03-08"),
              dest("Dallas", 120, "Delta", code="DFW", start="2027-01-30", end="2027-02-08")]
@@ -803,7 +813,7 @@ class TestDealCheckOnAlerts(InTempDir):
         self.assertEqual(len(self.pushes), 2, "Boston still alerts, just unchecked")
 
     def test_failure_still_sends_the_alert(self):
-        m = self.env(price=150, fail_at=2)
+        m = self.env(price=150, fail_at=2, alert_price=215)
         _, out = self.quiet(m.run)
         self.assertEqual(len(self.pushes), 1)
         self.assertIn("Out: PVU 7:00 AM", self.pushes[0][1])
