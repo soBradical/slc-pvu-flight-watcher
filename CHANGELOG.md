@@ -142,6 +142,11 @@ item to that day's entry once it's done.
   alert, from the deal-check budget).
 - **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
 
+## 2026-12-11
+
+### Changed
+- **Carry-on pause is 1 day, not 7:** `CARRY_ON_RETRY_DAYS` went from 7 to 1. When the everywhere search with a carry-on returns "Empty results", the watcher still repeats it without one and adds estimated fees, but now tries the carry-on version again the next day. Why: the empty result looks intermittent, and one blip kept every everywhere-search fare on estimated bag fees for a week (until Dec 16 this time; the dashboard showed "estimated fees until Dec 16"). The retry costs at most about 1 extra credit a day if it keeps failing. A pause saved under the old 7 days ends at the next run (`carry_on_paused_until()` drops any pause longer than the setting).
+
 ## 2026-12-10
 
 ### Fixed
