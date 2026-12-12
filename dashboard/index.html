@@ -249,8 +249,9 @@ details.mapbox > summary:hover { color: var(--ink); }
 details.how { margin: -4px 0 10px; }
 details.how summary { font-size: 13px; color: var(--ink-2); cursor: pointer; width: fit-content; }
 details.how summary:hover { color: var(--ink); }
-details.how ul { margin: 6px 0 0; padding-left: 18px; max-width: 70ch; }
-details.how li { margin: 2px 0; }
+details.how ul { margin: 8px 0 0; padding: 12px 16px 6px 34px; list-style: disc; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; columns: 2; column-gap: 44px; }
+details.how li { margin: 0 0 8px; break-inside: avoid; }
+@media (max-width: 800px) { details.how ul { columns: 1; } }
 .map-zoom { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
 .map-zoom button { width: 32px; height: 32px; padding: 0; font-size: 18px; line-height: 1; background: var(--surface); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
 .map-zoom button:disabled { opacity: .45; cursor: default; }
