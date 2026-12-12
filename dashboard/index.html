@@ -209,6 +209,7 @@ th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--gri
 th { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
 th .sort { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; border-radius: 4px; }
 th .sort:hover { color: var(--ink); }
+a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
 th .sort:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
 th[aria-sort] .sort { color: var(--ink); }
 /* The arrow hangs outside the heading text, so centered headings line up with their numbers. */
@@ -337,6 +338,7 @@ tr.flash td { animation: flash 2s ease-out; }
 @keyframes flash { from { background: var(--series-wash); } to { background: transparent; } }
 
 /* Charts */
+.building { grid-column: 1 / -1; padding: 10px 14px; font-size: 13px; color: var(--ink-2); }
 .multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
 .panel { padding: 12px 12px 6px; min-width: 0; }
 .panel h3 { font-size: 14px; margin: 0; font-weight: 600; }
@@ -493,7 +495,7 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
   </section>
 
   <footer>
-    Prices come from Google Flights through SerpAPI and are what the watcher saw, not live quotes.
+    Prices come from Google Flights through SerpAPI and are what the watcher saw, not live quotes. Per person, round trip, one traveler's carry-on; the traveler selector multiplies it. <a href="info.html">About these prices</a>
   </footer>
 </div>
 
@@ -1105,7 +1107,7 @@ function vsCell(r) {
     : `Usual ${money(v.usual)}: median of ${v.u.days} days in the last ${USUAL_DAYS}. Lowest in ${LOW_DAYS} days: ${money(v.u.low)} on ${fmtDay(v.u.lowDay)}.`;
   return el("td", { class: "r num", "data-k": "vs", title },
     el("div", { class: "vs", text: signedPct(v.pct) }),
-    el("div", { class: "small", text: `${v.google ? "Google usual" : "usual"} ${money(v.usual)}` }));
+    el("div", { class: "small", text: `${v.google ? "Google usual" : "our usual"} ${money(v.usual)}` }));
 }
 function priceBadge(r) {
   const v = vsInfo(r);
@@ -1956,11 +1958,12 @@ function render({ status, rows: allRows }) {
     if (!byRegion.has(g)) byRegion.set(g, []);
     byRegion.get(g).push(r);
   }
-  const tableRows = [];
+  const tableRows = [], building = [];
   for (const g of [...byRegion.keys()].filter(g => g !== NOT_WATCHED).sort((a, b) => REGION_ORDER.indexOf(a) - REGION_ORDER.indexOf(b))) {
     const { series, cities } = regionSeries(byRegion.get(g));
     const total = new Set(byRegion.get(g).map(r => r.key)).size;
     const last = series[series.length - 1];
+    if (!last) { building.push(`${g} (${total} ${total === 1 ? "city" : "cities"})`); continue; }  // one line below, not a blank panel
     const panel = el("div", { class: "card panel" },
       el("h3", { text: g }),
       el("div", { class: "small", text: last
@@ -1973,6 +1976,7 @@ function render({ status, rows: allRows }) {
     else c.append(el("div", { class: "empty", text: `Needs ${USUAL_MIN_DAYS} days of data per city.` }));
     for (const p of series) tableRows.push([g, p.d, Math.round(p.med) + "%", `${p.city} ${Math.round(p.min)}%`]);
   }
+  if (building.length) multi.append(el("div", { class: "card building", text: `Still building history: ${building.join(", ")}. A region's chart appears once its cities have ${USUAL_MIN_DAYS} days of data.` }));
   dataTable(document.getElementById("region-table"), ["Region", "Day", "Typical city (% of usual)", "Cheapest city (% of usual)"], tableRows);
 
   // Destination picker.
