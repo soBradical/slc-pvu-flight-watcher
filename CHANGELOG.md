@@ -98,6 +98,12 @@ item to that day's entry once it's done.
   changes, how many fares a targeted date would have caught) to decide; don't add it before
   Jan 8, because the paid plan's credits are tight until then. Also consider a free RSS feed from
   other deal sites for SLC departures (0 credits).
+- [ ] **One traveler vs. four:** the searches and deal checks price 1 adult (`ADULTS` 1) and the
+  dashboard multiplies by the number of travelers, but Google Flights opened for 4 travelers
+  priced San Juan (SLC to SJU, May 4 to 11, 2027) at $1,824, $456 a person, against $384 for one.
+  Airlines sell few seats at the lowest fare. Compare 1 and 4 travelers on 3 or 4 trips (about 3 to
+  6 credits, after the Dec 22 credit check). If four is often higher, decide between pricing deal
+  checks and alerts for 4 (`ADULTS` or a separate check) and showing a note beside the x4 column.
 - [ ] **Bag estimates vs. real prices:** the estimates (`CARRY_ON_FEES_RT`: Frontier $80 to $95,
   Allegiant, Breeze) were checked against one real price so far (Allegiant to Orlando: $79 round
   trip against the $90 estimate). Compare more of them with what the airlines charge when a fare
@@ -141,6 +147,11 @@ item to that day's entry once it's done.
   because it isn't clear what it adds. Revisit only if alerts need it (about 1 credit per checked
   alert, from the deal-check budget).
 - **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
+
+## 2026-12-12
+
+### Added
+- **Info page and "About" link:** `dashboard/info.html` explains the dashboard: how to read a row (with a Minneapolis example), what to keep in mind (250 searches a month, one date range per place, about 6 months ahead, prices for one traveler, estimates, mixed-airline fares, long layovers), how to look at more dates in Google Flights (calendar, Date grid, Price graph), where the prices come from, and a glossary. The dashboard header has an "About" link to it and "How to read these fares" ends with "More in the guide". One picture, `dashboard/img/gf-calendar.jpg`. Why: the limits kept needing explaining one at a time (San Juan's $384 fare on dates the table never shows, the Minneapolis price without its bag), and Google's own calendar finds other dates without using any watcher searches. Checked in a browser at desktop and phone widths, light and dark. Keep it current: the 250-search line and the schedule line when the free plan starts on Jan 8, and the picture if Google changes its calendar. Found while writing it: Google Flights prices four travelers, and San Juan was $456 a person for four against the watcher's $384 for one (see the Jan 1 checklist).
 
 ## 2026-12-11
 
