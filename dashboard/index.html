@@ -1,812 +1,2044 @@
-# Changelog
-
-What changed and why, newest first. Commits made in the GitHub web editor only say
-"Update <file>", so this file is the record.
-
-Each day has at most one of each section, in this order: **Added**, **Changed**,
-**Removed**, **Fixed**. Add new lines to the right section of today's date (start the
-date if it isn't there yet), for example under Changed:
-`- **Hawaii ceiling:** raised HAWAII_MAX from $400 to $420.`
-
-Which section an entry goes in:
-
-- **Added:** a new search, setting, feature or file.
-- **Changed:** different behavior, including something turned off but still in the code.
-- **Removed:** code, settings or options deleted from the repo.
-- **Fixed:** something that didn't work as intended.
-
-Start each entry with a short bold label, then what changed, then why (with the evidence, if
-any). When an entry renames or replaces settings, name the old ones.
-
-## Upcoming: Jan 1 recheck
-
-Decisions for the free plan (250 searches a month), made with about 3 weeks of twice-daily data
-(Dec 8 to Jan 8) and applied on Jan 8, when twice-daily mode and the paid plan end. Move each
-item to that day's entry once it's done.
-
-**Plan and schedule**
-
-- [ ] **Twice-daily month (Dec 8 to Jan 8):** use the extra data to decide what the free plan
-  keeps (about 184 scheduled plus 30 for deal checks). `TWICE_DAILY_UNTIL` ends it on Jan 8; then
-  remove the README note (the paid plan is already cancelled, ending Jan 8). Three extra scans a
-  day (7:47 AM, 11:47 AM and 2:47 PM, a second cron-job.org job, Dec 10 to Jan 7) give 5
-  snapshots a day with the 9:17 AM and 7:17 PM runs. Each costs 3 credits, because the first run
-  of each half-day (before and after 3 PM) takes the region, one-month and Deals searches: the
-  7:47 AM run now takes the morning set (before the 8 AM fare batch) and the 9:17 AM run costs 3.
-  Use the snapshots to pick the free plan's run times. Measure, from `data/history/prices-*.csv` (`scan`,
-  `source`, `observed_at`):
-  - Extra month searches (Dec 10 to Jan 7): alerts and new lows per credit for the months searched
-    only by the extra runs, against the first-run month searches. Keep them on the free plan only
-    if they find deals the others miss.
-  - Time of day: for each of the 5 run times, how many new lows, drops and alerts it found that
-    the earlier runs of the same day had missed (airlines publish fares at about 8 AM, 11 AM, 2 PM
-    and 6 PM Mountain; 7:47 AM is before the 8 AM batch, the others about 1 to 1.5 hours after one). Pick the one or two times worth keeping.
-  - Morning vs. evening: do evening runs add alerts or drops the morning missed? If not, the
-    everywhere search can run once a day (saves about 60 credits a month).
-  - How long drops last (17 of 21 lasted 2 or more runs through Dec 8): if most last a day or
-    more, once a day is enough.
-  - Credits used a day against the plan (about 14 a day plus deal checks; 916 left on Dec 8 at
-    the 12:40 PM run).
-  - Alerts and new cities per credit for each search, as one ranked table (build the report once
-    there is a week of data), including which searches mostly repeat the others.
-- [ ] **Region, one-month and Deals searches on the free plan:** pick their days from the results
-  above (now `AREA_SCANS` Mon/Wed/Fri, Tue and Thu; `MONTH_SCAN_DAILY_FROM` evenings every day;
-  `DEALS_SCAN_DAYS` Mon/Wed/Fri). Check which weekdays find new cities or drops, and which
-  months (2 to 5 ahead) of the one-month search produce deals. If the evidence is thin, keep these,
-  which already fit in 250. Hawaii (5 cities, 60 credits a month): run it on the morning only
-  (saves about 30) if the evening adds little; from Nov 28 to Dec 8 only about 1 in 10 drops
-  appeared and ended within one evening.
-- [ ] **Deals trial:** keep it only if it still adds fares the Explore searches missed (since
-  Dec 4). It found the $288 Saint Thomas and $207 Akron alerts on Dec 7, which Explore didn't
-  return. The "new" count per run shows which days and which run find fares the one before didn't;
-  set `DEALS_SCAN_DAYS` from that.
-- [ ] **Deal-check budget:** set the free plan's `DEAL_CHECK_BUDGET` (30) from the 100-credit
-  month: how many alerts got checked, how often the checked price matched the Explore price, and
-  whether any alert was missed for lack of budget. Use a round number. The scheduled searches
-  use about 184 a month, which leaves about 36 spare, or about 49 without Deals.
-- [ ] **Provo-only search:** from `data/history/pvu-search.csv`, count how often Provo is as cheap
-  as, or within $30 of, the everywhere search's price, by city and airline (Breeze, Allegiant,
-  American), and decide whether Provo fares deserve their own alert (49 priced cities, 12 as
-  cheap and 17 within $30 on the Dec 8 midday run).
-
-**Alert prices and alerts**
-
-- [ ] **Alert prices:** recheck every alert price, including `CITY_CEILINGS` (Dec 8), against
-  `data/history/prices-*.csv`. Philadelphia and Pittsburgh: their $249 fares sit under Google's
-  typical range ($275 and $285 and up) but were held back as everyday prices.
-- [ ] **Drop rule:** check `ALERT_MIN_DROP_PCT` (10%, since Dec 7): which fares it held back
-  (`not_a_drop` in each run's `status.json`, in the watcher's commits) and whether any were real
-  deals.
-- [ ] **Per-city alert line:** replace "10% under the median" with a line per city, for example
-  the cheapest fifth of that city's last 60 days, under the regional alert price. Cities that swing
-  (Kauai $351 to $605) and cities that don't (Philadelphia flat at $249) need different lines.
-  Test it on the data available by Jan 1 before switching (the dashboard's "alerts at" follows
-  `alert_line()`, so that is the one function to change); `CITY_CEILINGS` (Dec 8) is the first
-  step, set by hand.
-- [ ] **Canada alert price:** check which Canadian fares alerted or came close at $340
-  (`CANADA_MAX`; Montreal was $341 on Dec 8, Toronto $602) and decide whether $340 is too low.
-  Canadian fares from SLC run $340 to $630.
-- [ ] **Far-out dates the main search never shows (San Juan):** the everywhere search returns one
-  date window per destination, and Google picks it. San Juan read $384 for Jan 28 to Feb 3 on Dec 8
-  and 9, $460 on Dec 10 morning, then $522 for Jan 7 to 13 (Dec 10 evening). Price research
-  (Dec 10, about 2 credits each) found $384 on American from SLC (1 stop) for May 4 to 11 (Google
-  "typical" $365 to $720) and Aug 3 to 10 ("typical" $590 to $890, level "low"), the fare a
-  deal service advertises for Jan to Oct 2027. The row never showed it. Decide whether to look
-  up a few chosen dates for a short list of beach destinations (San Juan, Cancun, Punta Cana and
-  similar): about 1 credit a lookup, one a week each, 5 to 10 credits a month against the free
-  plan's roughly 36 spare. Use the Dec 22 credit check and the Jan 1 data (how often the window
-  changes, how many fares a targeted date would have caught) to decide; don't add it before
-  Jan 8, because the paid plan's credits are tight until then. Also consider a free RSS feed from
-  other deal sites for SLC departures (0 credits).
-- [ ] **One traveler vs. four:** the searches and deal checks price 1 adult (`ADULTS` 1) and the
-  dashboard multiplies by the number of travelers, but Google Flights opened for 4 travelers
-  priced San Juan (SLC to SJU, May 4 to 11, 2027) at $1,824, $456 a person, against $384 for one.
-  Airlines sell few seats at the lowest fare. Compare 1 and 4 travelers on 3 or 4 trips (about 3 to
-  6 credits, after the Dec 22 credit check). If four is often higher, decide between pricing deal
-  checks and alerts for 4 (`ADULTS` or a separate check) and showing a note beside the x4 column.
-- [ ] **Bag estimates vs. real prices:** the estimates (`CARRY_ON_FEES_RT`: Frontier $80 to $95,
-  Allegiant, Breeze) were checked against one real price so far (Allegiant to Orlando: $79 round
-  trip against the $90 estimate). Compare more of them with what the airlines charge when a fare
-  is booked or looked up, and adjust. Also count the "Multiple airlines" rows that were under
-  their alert price (only 2 of about 3,050 rows through Dec 10, one of them Minneapolis, whose
-  row had no bag fee until the check added $80). If more than a handful, make the row's bag
-  estimate read the actual airlines instead of the label.
-- [ ] **United carry-on estimate:** review `UNITED_NA_CARRY_ON_RT` ($45). One fare to Ottawa
-  showed +$120 (Nov 29).
-
-**Data and charts**
-
-- [ ] **Region groups and charts (check about Dec 15):** the Caribbean, Alaska and Puerto Rico &
-  USVI panels start once their cities have 7 days of data (about Dec 14). Check that Mexico (3
-  cities with history on Dec 8) fills in, that the 30-day window and 7-day minimum feel right, and
-  whether panels stay noisy because Explore returns different dates each day (Canada).
-- [ ] **Usual prices of the Caribbean cities (check about Dec 15):** Saint Thomas, San Juan and
-  Saint Croix get their own usual price once they have 7 days of history (the Caribbean search
-  started Dec 8). Compare each with the fares seen, and for Saint Thomas with Google's $569 from
-  the Deals search (Dec 7 to 8; Explore carries no usual price, so San Juan and Saint Croix have
-  none). Look for a deal that covered most of the first week and set the usual too low (Saint
-  Thomas's $288 fare was there Dec 7 to 8; the cheapest fare on Dec 9 was $366). Also check
-  whether a fare from the Deals search on some days and Explore on others makes the cheapest fare
-  per day jump between two levels. If the usual looks wrong, decide on a fix: a longer minimum
-  than `USUAL_MIN_DAYS`, or keeping the last Google usual (up to 14 days old) when the latest fare
-  has none. The same check applies to any other city that has only recently got a usual.
-- [ ] **Calendar sweep:** use `data/history/calendar-sweep.csv` (base fares, so the shape of each
-  route, not exact budget-airline amounts) as a fallback usual price for cities with under 7
-  days of history, and to check the alert prices (price research for 46 airports is done). Retry
-  Saint Croix, San Diego and Los Angeles (3 credits).
-- [ ] **One-month baselines:** build per-city, per-month baselines from the `month-N` rows
-  (since Dec 5; twice a day from Dec 8). Firm up alert prices and the usual price with Price research
-  for about 30 more airports (about 30 credits) and a test of Aviasales as a free source.
-
-**Parked**
-
-- **Suggested dates on alerts (tabled Dec 8):** one Calendar lookup (1 credit) returns 181
-  consecutive days for one trip length (Saint Thomas: cheapest $288, 30 low-price days, leaving
-  Sunday to Tuesday from Jan 11 to Mar 21, then Apr 13 and Apr 25, none May to July). A mockup
-  ("Sample dates": same price as the deal, three at most, in Trip details and the alert) was shelved
-  because it isn't clear what it adds. Revisit only if alerts need it (about 1 credit per checked
-  alert, from the deal-check budget).
-- **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
-
-## 2026-12-12
-
-### Added
-- **Deals right now cards and Today column (dashboard only):** a new section above the fares shows every Deal or Bargain as a card (price, saving, dates, Google Flights link), with "Almost there" buttons for Close fares and a "No deals right now" state; phones show two cards and a "See more" button. Recent alerts gained a Today column ("$X, still live" or "gone, up $Y"). Why: the deals were buried in a 3,000-row table, and an old alert gave no way to tell if it was still available. Nothing in alert logic, thresholds or stored data changed.
-- **Info page and "About" link:** `dashboard/info.html` explains the dashboard: how to read a row (with a Minneapolis example), what to keep in mind (250 searches a month, one date range per place, about 6 months ahead, prices for one traveler, estimates, mixed-airline fares, long layovers), how to look at more dates in Google Flights (calendar, Date grid, Price graph), where the prices come from, and a glossary. The dashboard header has an "About" link to it and "How to read these fares" ends with "More in the guide". One picture, `dashboard/img/gf-calendar.jpg`. Why: the limits kept needing explaining one at a time (San Juan's $384 fare on dates the table never shows, the Minneapolis price without its bag), and Google's own calendar finds other dates without using any watcher searches. Checked in a browser at desktop and phone widths, light and dark. Keep it current: the 250-search line and the schedule line when the free plan starts on Jan 8, and the picture if Google changes its calendar. Found while writing it: Google Flights prices four travelers, and San Juan was $456 a person for four against the watcher's $384 for one (see the Jan 1 checklist).
-
-### Changed
-- **Map labels favor well-known places:** grey (not-a-deal) pins for 18 familiar places (New York, Los Angeles, Chicago, Miami, Orlando, Las Vegas, Seattle, Boston, Washington, Philadelphia, Austin, Honolulu, San Juan, Nassau, Cancún, Punta Cana, Aruba, Toronto) now get a price label before other grey pins, instead of by how close the fare is to its alert price. Deals, Close fares and starred places still come first. Why: reference prices for big cities were missing while small towns had labels. Display only.
-- **Status words on the dashboard:** fares more than 15% over the alert price now say "Over" (a new grey badge) instead of sharing a label with Close, a fare under the alert price but within 10% of usual says "Usual price" in neutral grey, and a row with no usual price yet says "New, no history yet" instead of a blank. Why: one word covered several different situations. The rules for alerts are unchanged.
-
-### Fixed
-- **Phone page scrolled sideways:** the "One destination over time" dropdown was 21px wider than a 375px screen. Selects in the filter bar are now capped at the screen width.
-
-## 2026-12-11
-
-### Changed
-- **Carry-on pause is 1 day, not 7:** `CARRY_ON_RETRY_DAYS` went from 7 to 1. When the everywhere search with a carry-on returns "Empty results", the watcher still repeats it without one and adds estimated fees, but now tries the carry-on version again the next day. Why: the empty result looks intermittent, and one blip kept every everywhere-search fare on estimated bag fees for a week (until Dec 16 this time; the dashboard showed "estimated fees until Dec 16"). The retry costs at most about 1 extra credit a day if it keeps failing. A pause saved under the old 7 days ends at the next run (`carry_on_paused_until()` drops any pause longer than the setting).
-
-## 2026-12-10
-
-### Fixed
-- **Alert above the "alerts at" line:** after the deal check, an alert is now skipped when the checked price is over the destination's "alerts at" line (its alert price, or 10% under its usual price, whichever is lower). It used to allow up to $25 over the alert price, and tagged the alert "(up from $X)" when the check came out higher. On Dec 10 the Minneapolis alert went out at $254 (search $174 plus an estimated $80 bag fee) although its line was $235 and $254 is only about 6% under its usual $269. The "(up from $X)" tag is gone because an alert can no longer be over the line. Exceptional Deals discounts still alert above it, and a skipped trip is checked again only after a $25 drop.
-- **Row showed the search price after a check added a bag fee:** Minneapolis read "$174", "Deal · $61 under" and "-35% vs usual" next to "Checked $254 with a carry-on (est.)". The check found Google's price left the carry-on out and added an estimated $80 (`bag_est`), but the row kept the search price. The dashboard now shows the checked price on the row ("$254*", "incl. est. $80 bag"), so the fare, the x4 total, "vs. usual" (-6%) and the badge ("Close · $19 over" the $235 alerts-at line) agree with the check. Only the latest fare is changed, and only when the check says a bag was added; the saved price history is not touched. Dashboard only (`withCheckedBag()`).
-
-## 2026-12-09
-
-### Added
-- **Extra one-month searches** (`MONTH_SCAN_EXTRA`, `MONTH_SCAN_PER_DAY` 4, `MONTH_EXTRA_MIN_CREDITS`
-  200): in twice-daily mode, every extra run of the day (the cron-job.org scans at 9:17 AM,
-  11:47 AM and 2:47 PM, besides the first run of each half-day) now also runs a one-month search for
-  the next month in turn (1 credit), so all four months (2 to 5 ahead) are searched every day instead
-  of two. Why: the paid plan's credits end on Jan 8 and unused ones are lost, and months with a deal
-  are only found when they are searched; the Calendar sweep (Dec 9) showed prices vary only about
-  10% by month, so two more sweeps were not worth 66 credits. It stops by itself below 200 credits.
-  Each such run costs 4 credits, about 87 over the month. `month_to_scan()` takes an `index` for the
-  day's Nth month search, and the day's searches are counted in `seen_deals` (`month-run|DATE|N`).
-- **Fallback renewal date** (`PLAN_RENEWS_FALLBACK` "2027-01-08"): the paid plan was cancelled on
-  Dec 8, ending Jan 8, and since the Dec 8 evening run SerpAPI's account response no longer gives a
-  renewal date (`plan.renews` in `status.json` went to null). The watcher then fell back to the
-  calendar month for the deal-check budget, which restarted the count at 0 and would have restarted
-  it again on Jan 1. Until Jan 8 it now uses that date when SerpAPI gives none; a date from SerpAPI
-  always wins. "" turns it off.
-- **"Alerts at" line on each fare:** under each fare's status the dashboard now shows the most it can
-  cost and still alert, for example "alerts at $94" for Las Vegas, instead of the group's alert
-  price ($135). Why: on Dec 9 Las Vegas ($102), Phoenix ($120), San Francisco ($194), San Diego
-  ($197), Philadelphia and Pittsburgh ($249) all sat under their alert prices but said "Usual price",
-  because none was 10% under its own usual price (`ALERT_MIN_DROP_PCT`), and the row gave no way to
-  see that. The watcher works the line out (new `alert_line()`: the alert price, or 10% under the
-  city's usual price once it has 7 days of history, whichever is lower) and writes it to
-  `status.json` as `alert_lines`; the dashboard only displays it, and shows the alert price until
-  a run has written the lines. The green "Deal · $X under" badge now counts from that line too (Dallas: $184 against
-  "alerts at $186" is $2 under; it used to say $11 under, counted from the $195 alert price). The Jan 1 per-city alert line only needs to change `alert_line()`.
-
-### Changed
-- **"Alert price" replaces "ceiling":** the dashboard, the alerts, the log lines and the README now
-  say "alert price" for the most a fare can cost and still alert (old word: "ceiling"). Why:
-  "ceiling" reads as a hard cap, but an exceptional discount or a deal check can still alert above
-  it, and "alert price" says what it does. Code names are unchanged: `CITY_CEILINGS`, the
-  `*_MAX` settings, the `ceiling` column in `data/history/prices-*.csv` and `ceilings` in
-  `status.json`. Entries below this one keep the word "ceiling" as it was then.
-- **"Mountain & Desert":** the region was "Mountain & desert" (capital D now). It is a name in
-  `status.json` and in the dashboard's region list; the dashboard accepts the old spelling until
-  the next run rewrites `status.json`.
-- **"Twice a day" in the schedule:** the search table in the README and the dashboard's schedule
-  said "Every run" for searches that run on both daily scans. They now say "Twice a day", the same
-  as the rest of the page ("Every evening" stays for evening-only searches).
-
-### Fixed
-- **Deal checks left the bag fee out for Allegiant and Breeze:** the Orlando row showed "$287*
-  (incl. est. $90 bag)" and, under it, "Checked $197 with a carry-on". Google's price with a carry-on
-  asked for is the fare that includes one for Frontier ("1 free carry-on": Las Vegas $102, Phoenix
-  $130), but Allegiant sells the bag separately and Google's $197 had no bag in it (no fare listed a
-  carry-on; Houston's Expedia fare said "No carry-on bags"). So the check, the alert and the family
-  estimate were about $90 too low: the Dec 9 alerts for Houston ($120) and Orlando ($197) both
-  went out at the bag-free price. A check now adds the estimated fee (`CARRY_ON_FEES_RT`) when no
-  fare lists a free carry-on, says so under "Bags:", and marks the dashboard's line "(est.)"; checks
-  saved before this are corrected once when the watcher starts. New `apply_bag_estimate()`.
-- **One-month search asked for a month Explore rejects:** the 7:17 PM run on Dec 9 logged
-  `SerpAPI 'Month' call failed: HTTP Error 400: Bad Request` (the workflow run ended red, but the
-  other searches, alerts and data were saved). The rotation took months 2 to 6 ahead, and the
-  failed call was for June (6 ahead); every month that worked on Dec 8 and 9 was 3, 4 or 5, and 6
-  had never been searched. It now takes months 2 to 5 ahead (new `MONTH_AHEAD`), so a day's four
-  month searches cover Feb to May, and `MONTH_SCAN_PER_DAY` is 4. Explore's limit is "within the next
-  6 months". Confirmed on Dec 10: the 7:17 PM run's one-month search returned 87 destinations with no
-  400.
-
-## 2026-12-08
-
-### Added
-- **Search test:** a new "Search test (4 credits)" option in the workflow (`--search-test`). It
-  tries three other Explore options (`max_price` $300, the beaches `interest`, and the United
-  States as `arrival_area_id`) and the Calendar search (a price for each departure date, SLC to
-  St. Thomas, 9-day trips, about 6 months ahead). It compares each with the cities already in the
-  price history and saves the results to `data/history/search-tests.json`. Why: in Nov 28 to
-  Dec 8 the normal search returned the same 62 cities every run, so about 120 credits a month
-  re-check places already known, while Deals found 28 new cities for 4 credits. This shows
-  whether another option returns places the normal search never does.
-  Result (Dec 8, 4 credits): `max_price` $300 returned 17 priced cities, all already known. The
-  beaches interest found 8 new places ($412 to $686, for example Sarasota, Havana, Nassau) and the
-  United States area 5 (Kansas City $300, Myrtle Beach $404, Alaska $633 and up). None came close
-  to a ceiling, so the normal search already covers the cheap places and the Explore options
-  aren't worth searching regularly. The Calendar search reached 181 days from one lookup.
-- **Google's price data on deal checks:** the first lookup of a deal check already returns Google's
-  price level, typical range and about 60 days of daily prices for that route. It's now kept in
-  `deal_checks` (`insights`), shown on the alert ("Google: low price; typical $385-$690, last 61
-  days $296-$655") and in the dashboard's Trip details. It costs no extra credits. Shown only
-  when Google returns it for that search.
-- **Calendar sweep:** a new "Calendar sweep (33 credits)" workflow option
-  (`--calendar-sweep`, destinations in `CALENDAR_SWEEP`). One Calendar lookup prices every
-  departure date for about 6 months, 7-day trips from SLC, up to 1 stop. It saves one row per
-  date and destination to `data/history/calendar-sweep.csv`. Why: the Search test showed one lookup
-  returns 181 days for 1 credit; 33 lookups give each main destination its own price curve and
-  usual price by month, which can feed the ceilings and a fallback usual price.
-  Result (Dec 8, 33 credits): 30 destinations returned 181 days each (5,430 prices); Saint Croix,
-  San Diego and Los Angeles returned no results. The prices are base fares, not carry-on prices:
-  Las Vegas shows $38 where a Deal check (3 credits) found Frontier's $38 basic fare and its
-  $102 bundle with a carry-on. Where the cheapest fare is American, Delta or Alaska the sweep
-  matches Explore to the dollar (Montreal $341, Vancouver $590, Anchorage $633). So the sweep is
-  for the shape of each route's prices, not exact budget-airline amounts, and the `bags` option
-  isn't passed. What it shows: Saint Thomas's $288 is about 58% under its $678 median and only 2
-  days are flagged low; Nassau, Aruba, Montego Bay and Punta Cana never go under $686; Hawaii's
-  cheapest in 6 months is $482 to $486 against a $400 ceiling.
-- **Provo-only search (data only):** while twice-daily mode is on (`PVU_SEARCH`), each run also
-  searches Explore from PVU alone (1 credit) and saves each city's price next to the everywhere
-  search's price to `data/history/pvu-search.csv`. No alerts. Why: the combined SLC/PVU search
-  returns only the cheaper airport, so Provo's price was hidden whenever Salt Lake was cheaper;
-  this shows what Provo costs and settles the open Provo question. It shows as "Provo only" on
-  the dashboard's schedule.
-- **Per-city ceilings:** a new `CITY_CEILINGS` list replaces the group ceiling for 10 cities
-  (US cities only): Seattle $195, San Diego $215, San Francisco $215, Portland $235 (group West
-  Coast $135); Austin $255, Houston $255, Minneapolis $235, New Orleans $300 (Central US $195); Fort
-  Lauderdale $300, Pensacola $300 (Florida & Gulf $290). Why: Price research for 30 more airports
-  (Dec 8, Mar 2-9, 2027) showed the cities in a group differ more than the group ceilings allow.
-  Typical low price plus the carry-on fee (about the cheapest 20%, the Nov 29 rule): Dallas $190
-  and Orange County $190 but Houston $255 and Austin $255; Denver $125, Las Vegas $135 and Phoenix
-  $135 but Seattle $195, San Diego $215, San Francisco $215 and Portland $235. New Orleans (typical
-  $295 to $475), Fort Lauderdale ($310 to $510) and Pensacola ($280 to $480) are set lower than
-  that rule gives ($375, $390, $360) to keep only real deals. The 10% drop rule (Dec 7) keeps
-  everyday fares from alerting at the higher ceilings. The other groups already fit: Eastern US,
-  Florida, Hawaii, territories and Canada. Caribbean stays $500, so Nassau (typical low $570),
-  Punta Cana ($620), Montego Bay ($780) and Aruba ($790) alert only on fares far under typical.
-- **Canada watched:** a new `ALSO_WATCHED_ABROAD` setting ({"Canada"}) lets Canadian cities alert
-  under the $340 Canada ceiling (now `CANADA_MAX`, which was `NEAR_INTL_MAX` when this was added);
-  an empty set goes back to beaches only. No new search: the everywhere search already returns Canada (Montreal, Victoria, Ottawa,
-  Toronto, Québec City in the 27 runs since Nov 28; Montreal's cheapest was $326, Victoria $469).
-  Until now they were logged under "Not watched".
-- **Area test:** Dec 8, 3 credits, on wider areas, to see whether fewer searches could cover more:
-  - Central America: 22 places, only 4 with a price ($629 Liberia, $648 Guatemala City, $670
-    Belize City, $750 San José), all above the $500 ceiling.
-  - North America (`/m/059g4`): 65 places, 43 of them in the United States, 12 in Canada
-    (Montreal $341, Winnipeg $547, Vancouver $590, Toronto $628) and only 9 Mexican or Caribbean.
-    It can't replace the Mexico and Caribbean searches, which add 43 and 55 places the everywhere
-    search doesn't return.
-  - Oceania (`/m/05nrg`): 82 places, only 2 with a price (Kailua-Kona and Hilo, which we already
-    watch). No South Pacific fares came back from SLC.
-  Decision: keep the three region searches, and add no Central America or South Pacific search.
-- **Google Flights link sets stops, flight length and layover:** the dashboard's "Google Flights ↗"
-  link (fare table and map) now opens a search with the exact dates, airports and travelers and
-  these filters on: up to 1 stop (`MAX_STOPS` 2), a flight-length limit of 11 hours
-  (`MAX_FLIGHT_HOURS`) or the fare's own flight out rounded up to the hour, if longer, plus 3 hours
-  of room for the flight back, and no layover over 4 hours (`DEAL_CHECK_MAX_LAYOVER_MIN` 240) in
-  either direction. Google applies one length limit to the whole trip, and the flight back's length
-  is mostly unknown. The watcher writes the settings to
-  `status.json` as `link_filters` (new `link_filters()`), so changing one changes the link. A city
-  with no airport code keeps the old plain-language link, which can't set filters. Why: opening
-  other dates from the link showed itineraries with 2 stops and very long layovers that the
-  searches had excluded. Saint Croix's fare (11 h 14 min, found by the Caribbean search's 14-hour
-  limit) showed nothing under a flat 11-hour limit, hence the per-fare length. Saint Thomas (8 h 27 m
-  out, 11 h 1 m back, layovers of 66 and 84 minutes) showed nothing because its flight back was
-  1 minute over 11 hours, hence the 3 hours of room. The link's encoding
-  was checked byte for byte against the fast-flights library. The layover cap can hide a fare the
-  search priced with a long layover, so the price on Google may be higher than the table's. Alert
-  taps now open the same filtered search (new `flights_search_link()`, `LINK_SLACK_MIN` 180,
-  4 travelers = `FAMILY_SIZE`), where they used to open Google's Explore page, which has no stop or
-  length filter. When the departure airport or the destination's airport code is unknown, the alert
-  keeps the old link. Same encoding as the dashboard's; a test pins the two together.
-
-### Changed
-- **Twice-daily searches until Jan 8:** the Mexico, Caribbean, Alaska, one-month and Deals
-  searches now run every day on both runs (morning and evening) until the paid plan renews
-  (`TWICE_DAILY_FROM` "2026-12-08", `TWICE_DAILY_UNTIL` "2027-01-08"). The one-month search takes
-  a different month on each run. Before this: region searches started Dec 27 (Mexico Mon/Wed/Fri,
-  Caribbean Tue, Alaska Thu), the one-month search ran on Tue to Thu evenings (daily from Dec 27)
-  and Deals ran Mon/Wed/Fri on the first run. On Jan 8 those settings apply again by themselves.
-  Why: the Starter plan gives 1,000 searches until Jan 8 (about 31 days). Every search on both
-  runs is 7 credits a run, about 420, plus up to 30 for deal checks. The dashboard's schedule
-  shows "Twice a day until Jan 8" and its credits note uses about 14 a day.
-- **Deal-check budget 100 until Jan 8:** `DEAL_CHECK_BUDGET` stays 30; a new
-  `DEAL_CHECK_BUDGET_TWICE_DAILY` of 100 applies while twice-daily mode is on. Why: about 500 of
-  the 1,000 credits are spare, and checking more alerts shows how often the Explore price holds up
-  on Google Flights, which decides how small the budget can be on 250.
-- **Regions regrouped:** the dashboard's region groups now match geography. "Alaska & territories"
-  became **Alaska** (Anchorage, Juneau and the other Alaska airports) and **Puerto Rico & USVI**
-  (San Juan, Saint Thomas, Saint Croix). "West" became **West Coast** (California, Oregon and
-  Washington, `WEST_COAST_CITIES`) and **Mountain & desert** (Las Vegas, Phoenix, Denver,
-  Albuquerque, Boise, Montana, Wyoming and the rest). "Mexico beaches" is now **Mexico** (only the
-  beach towns still alert; the rest of Mexico stays under "Not watched"). "Near international"
-  became **Canada**; Guatemala moved to "Caribbean & Central America". Settings renamed:
-  `ALASKA_TERRITORY_MAX` ($430) is now `ALASKA_MAX` and `PR_USVI_MAX` (both $430),
-  `SHORT_HAUL_WEST_MAX` ($135) is now `WEST_COAST_MAX` and `MOUNTAIN_DESERT_MAX` (both $135), and
-  `NEAR_INTL_MAX` ($340) is now `CANADA_MAX`; `ALASKA_TERRITORY_CITIES` is split into
-  `ALASKA_CITIES` and `PR_USVI_CITIES`. Every new group keeps its old ceiling, so no alert
-  changes. Why: Alaska is nowhere near the territories, and West mixed Seattle with Las Vegas, so
-  one always-cheap city (Las Vegas, usually about $107) set the whole group's line on the region
-  charts. The history files don't store regions, so past data is unaffected.
-- **Region charts show price level, not the cheapest fare:** each region's panel now draws the
-  typical city (the median of each city's daily cheapest fare as a percent of its own usual, the
-  median over the last 30 days with 7 days needed) with a band down to the cheapest city that day
-  and a green zone 10% or more under usual (`status.alert_min_drop_pct`). Regions where no city has
-  7 days of data say "Needs 7 days of data per city". The heading is "Price level by region" (was
-  "Cheapest fare per day, by region") and "Show as a table" now lists the typical and cheapest
-  percents. Chart lines (these and the destination chart) are drawn as smooth curves that never
-  overshoot the real prices. Why: the old chart drew the single cheapest fare in each region, so
-  one always-cheap city (Las Vegas, about $107) set the line for the whole region; each city is now
-  compared with itself, so only real dips show. "One destination over time" stays in dollars.
-- **Best-month grid dropped:** the planned grid of each city's cheapest months (approved Dec 5,
-  due Jan 22) isn't being built. Mockups from the calendar sweep (a grid, price curves, a month
-  picker) were reviewed on Dec 8 and rejected: the fare table and Recent alerts already show the
-  actual deals with real dates, and months further out have fewer deals, so a month ranking would
-  restate them with base fares that leave out the carry-on. The sweep data is kept for ceilings
-  and a fallback usual price (see the Jan 1 recheck).
-
-### Fixed
-- **Region searches waited for Dec 27 in twice-daily mode:** the first twice-daily run (Dec 8)
-  showed Mexico, Caribbean and Alaska as "Not started", because they still waited for
-  `AREA_SCANS_FROM` (Dec 27). Twice-daily mode now starts them at once. Found from that run's
-  `status.json`; the tests had set the start date to the past.
-
-## 2026-12-07
-
-### Added
-- **Alerts need a real drop:** `ALERT_MIN_DROP_PCT` (10), `USUAL_DAYS` (30) and `USUAL_MIN_DAYS` (7).
-  A fare under its ceiling now alerts only if it's also 10% or more under the destination's usual
-  price (the median of its cheapest fare per day over the 30 days before, from the price history).
-  Destinations with under 7 days of history use the ceiling alone. The alert adds a "Usual here"
-  line. Why: one ceiling per region can't fit both Las Vegas (usually $107) and Los Angeles
-  (usually $190). 7 of the 13 alerts since Nov 28 were everyday prices (Las Vegas, Phoenix,
-  Philadelphia, Pittsburgh twice, Atlanta, Detroit), each with a deal check, and they would have
-  re-alerted on Dec 14 under `RE_ALERT_AFTER_DAYS`. With Dec 7's data, Las Vegas alerts at $96 or
-  less, Phoenix $105, Philadelphia and Pittsburgh $224, Atlanta and Detroit $231, Dallas $186.
-  Kauai's $351 (usual $453) and fares with no history yet, like Saint Thomas and Akron, still alert.
-  The ceilings themselves are unchanged. Each run lists the fares it held back in `status.json`
-  (`not_a_drop`), so the Jan 1 recheck can see whether 10% is too strict.
-- **Airport locations file:** `dashboard/airports.json` has the coordinates and US state of 1,128
-  airports with scheduled flights in North America, the Caribbean and Hawaii, plus the state of each
-  US city name that's in only one state (from OurAirports, public domain).
-
-### Changed
-- **State after the city:** the fare table and Recent alerts show US cities with their state
-  ("Akron, OH"), so a city like Jackson or Portland is clear without opening the row. Two cities in
-  one row share it when they're in the same state ("Miami / Fort Lauderdale, FL"). A name that's in
-  more than one state gets the airport's state. The map labels stay as they were. Long names now
-  wrap next to the star instead of below it.
-- **Dashboard deals match the alerts:** a fare under its ceiling but not 10% under its usual price
-  shows "Usual price" in gray instead of a green Deal, sorts after the Close fares, and
-  is a gray pin on the map (the legend's "Over ceiling" is now "Not a deal"). "vs. usual" now
-  compares the latest fare with the 30 days before it, as the alerts do, instead of the last 30
-  days including that day.
-- **Recent alerts vs. usual:** an alert from the Deals search with under 7 days of history before
-  it now compares with Google's usual price ("Google usual $414"), as the fare table already does.
-  Evidence: the Dec 7 Akron and Saint Thomas alerts showed "usual: too new", though Google gave a
-  usual price for both. The column header "vs. usual then" is now "vs. usual at the time".
-
-### Fixed
-- **Deals always labeled on the map:** a deal or close fare now always gets a price label. If every
-  spot next to its pin is taken, the label tries the corners, then covers other pins (never another
-  label). Evidence: the $207 Akron deal on Dec 7 had a pin but no label, because the pins around
-  Cleveland and Detroit took all four spots.
-- **Missing map pins:** fares found only by the Deals search had no pin, because Deals results don't
-  include coordinates. The map now places them by airport code from `airports.json`. Evidence: the
-  $288 Saint Thomas (STT) alert on Dec 7 wasn't on the map, and neither were 13 other Deals-only
-  destinations (Oakland, Yuma, Grand Rapids and others). The note under the map now says a
-  destination's location isn't known, instead of saying it's added the next time a search returns it.
-
-## 2026-12-06
-
-### Added
-- **MIT `LICENSE` file** (Copyright (c) 2026 soBradical), which the README links to.
-- **`.gitignore`** for Python caches, `.env` files and local test fixtures.
-
-### Changed
-- **Everything the watcher writes is now in `data/`:** `data/deals.db`, `data/status.json` and
-  `data/history/`. The first run with the new code moves the old files there itself
-  (`move_old_data()`), and the workflow commits the move. The dashboard reads either place
-  until then.
-- **The map's outlines moved from `dashboard/index.html` into `dashboard/map-geo.json`**, so the
-  page is about 95 KB of readable code instead of 134 KB with one 40 KB line.
-- **Dashboard travelers:** a first visit starts at 1 traveler (it was 4); each browser still
-  remembers what was picked. With 1 traveler, the ×N Travelers column (and the "Total for N"
-  sort option) is hidden, since it would repeat the per-person price.
-- **Dashboard footer:** one line (the link to the data files is gone).
-
-### Fixed
-- **The low-credit push overstated monthly use before Dec 27.** `monthly_scan_credits()`
-  counted the Mexico, Caribbean and Alaska searches every week even before they start
-  (`AREA_SCANS_FROM`), giving about 167 a month instead of about 146. It now counts them only
-  from that date.
-
-## 2026-12-05
-
-### Added
-- **Region searches for the Caribbean and Alaska**, alongside Mexico, in one setting
-  (`AREA_SCANS`, all from Dec 27, `AREA_SCANS_FROM`; replaces `MEXICO_SCAN_DAYS`,
-  `MEXICO_SCAN_FROM` and `MEXICO_MAX_FLIGHT_HOURS`). Mexico runs Monday, Wednesday and
-  Friday (11-hour limit), the Caribbean on Tuesday (14 hours) and Alaska on Thursday
-  (11 hours), 1 credit each. The everywhere search has never returned San Juan or
-  Anchorage, so the $430 Alaska & territories ceiling watched nothing, though both look
-  reachable: San Juan was $384 in the Nov 29 research and $420 in the Dec 4 Caribbean test;
-  Anchorage's typical low was $410. The Caribbean gets 14 hours because only 13 of its 56
-  places had a price at 11. Smaller Alaska towns (Kodiak, Nome, Juneau...) are listed so
-  they get the Alaska ceiling.
-- **One-month search on evening runs** (1 credit; Tuesday, Wednesday and Thursday until
-  Dec 27, then every evening: `MONTH_SCAN_DAYS`, `MONTH_SCAN_DAILY_FROM`). The normal
-  search picks each destination's cheapest dates in the next 6 months; on Dec 5 that was
-  January or February for 55 of 60 places, so later trips never showed up. An April-only
-  Area test found the same places at a median $62 more, with Breeze nonstops from Provo
-  cheapest to Las Vegas, Phoenix, San Francisco, Dallas and Washington. This search takes
-  a different month each time, 2 to 6 months ahead, and saves its prices (`source`
-  "month-N") for per-city, per-month baselines at the Dec 28 recheck. Its fares can
-  alert, but the dashboard's tables and charts show only the normal search. Weekdays
-  because airlines publish fare changes four times a weekday and once on weekends.
-- **Dashboard map** above the fare table's filters: pins colored by status with per-person
-  prices, ↓/★ for price drops and lowest seen, a home marker for SLC · PVU, tap for the price,
-  status and dates with "Show in table", and zoom (+/−, pinch, double-click, Ctrl/⌘ + scroll)
-  with drag to pan. Open by default on a computer, closed on a phone. The watcher now saves
-  each destination's coordinates from Explore (`places` table, `places` in `status.json`).
-- **Map arcs:** pointing at a pin draws a dashed arc from SLC · PVU to it, and the pin you open
-  gets a solid one, as on Google Flights Explore. For Alaska and Hawaii the arc heads where the
-  place really is, stops at the map's edge and picks up in the box from the direction of Utah
-  (east-northeast of Hawaii, southeast of Alaska). Lines pass under the Alaska and Hawaii boxes.
-- **Dashboard: Recent alerts:** the latest pushes, newest first, at the price they alerted
-  at. The watcher keeps the last 200 and filled in past alerts it already knew about.
-- **Dashboard: vs. usual column:** the fare against its median over the last 30 days of our
-  own history, with "Price drop" and "Lowest seen" badges at 10% below usual and the cheapest
-  in 90 days; sortable, with details on hover.
-- **Dashboard: favorites:** a star that keeps a destination at the top; saved per browser.
-
-### Changed
-- **Dashboard layout and wording:**
-  - Fares (map and table) come first, then Recent alerts, the charts and Watcher health at
-    the bottom. The header shows a status pill ("All OK · 130 credits") that links to Watcher
-    health, and the theme button says what it's set to (Auto, Light or Dark).
-  - The fare section is "Fares from SLC & PVU" with a one-line summary and a "How to read
-    these fares" note you can open, with one short line per term (Deal, Close, vs. usual,
-    Price drop, Lowest seen, Flight time, Flight back, Checked, Google Flights).
-  - "Search" links are now "Google Flights ↗" (also on the map) and use the number of
-    travelers picked and the trip's departure airport. The map's "Show in table" is
-    "Trip details ↓".
-  - The Ceiling column is now a line under each status, so the table has room for vs. usual.
-  - Checked trips fold into one line in the fare table; tap it for the flights and bags.
-  - Recent alerts are a small table with the fare table's columns in the same order: city,
-    alert price, vs. its usual price at the time, status vs. the ceiling, and the trip and
-    day sent; 5 at first, and a city jumps to its row. Opening a checked trip no longer
-    repeats the "Checked $X" line.
-  - Readable chart labels (12 px), a destination's name opens its chart, and the phone
-    filters fit on two rows.
-- **Dashboard travelers:** the heading says how many ("×4 Travelers"). "of 250 / mo" sits next
-  to the number of credits left. The Per person, total and Ceiling columns are centered under
-  their headings (the sort arrow no longer shifts the heading); phones are unchanged.
-- **Dashboard: Watcher health redesigned.** Three boxes (Last run with the next run; SerpAPI
-  credits with deal checks; Searches with "All OK" or the problem, and what the next run will
-  search and cost) and a Search schedule table with each search's last result, days and next
-  run, open by itself when something fails. The feed is listed with the searches. The watcher
-  adds each search's days to `status.json` (`schedule`). "One month" says why it didn't run:
-  "Not a scan day", "Not this run" (a morning run) or "Ran earlier today".
-- **One row and one alert when a fare serves two cities** (same airport, dates and price, e.g.
-  "Washington, D.C. / Baltimore" for PVU-IAD).
-- **Dashboard loads the last 3 months of price history** (`HISTORY_MONTHS`). Each month
-  is about 500 KB, so loading every month would reach about 6 MB a visit after a year.
-  The full history stays in `history/`.
-- **Old bookkeeping in `deals.db` is deleted after 45 days** (`BOOKKEEPING_KEEP_DAYS`):
-  which searches ran on a given day, error and quota pushes sent, feed posts seen and
-  past deal-check budgets. Remembered alert prices are kept.
-- **Area test takes `alaska`, `everywhere` and `month=1`–`12`**, to check Alaska and to
-  compare one month with the normal search (which covers the next 6 months).
-- **Departure airport from the airline** (`PVU_AIRLINES`). Explore doesn't say whether a
-  SLC,PVU fare leaves from SLC or PVU, so most rows said "SLC/PVU". Allegiant and Breeze
-  fly only from Provo, American from both, and every other airline only from Salt Lake
-  (checked Dec 5, 2026), so fares now show PVU or SLC, and "SLC/PVU" only for American.
-  Deal checks still show the airport they found. Sun Country starts SLC–Mesa on April 15,
-  2027 (an SLC airline); update the list if an airline starts or stops flying from Provo.
-
-### Removed
-- **Hub scan code** (LAX/SEA/SFO/PHX to Hawaii plus a separate SLC/PVU flight), its
-  settings (`HUB_SCAN_DAYS`, `HUB_HAWAII_TOTAL_MAX`, `POSITIONING_*`, `HUB_CHECK_*`), the
-  Hub check manual run and the "Hub to Hawaii" ceiling. It had been off since Dec 4 (see
-  that day for why). The 20-credit reserve that deal checks keep is now
-  `CREDIT_RESERVE`. Old hub rows in the price history are ignored.
-- **Beaches and outdoors options in the Area test**, added earlier the same day. Both
-  interests returned mostly US cities (beaches: 57 of 71, led by Las Vegas, Phoenix and
-  Denver; no Cancún, Puerto Vallarta or Caribbean islands), so the one-month search and the
-  region searches cover beach trips better.
-
-### Fixed
-- **"null" in chart tooltips** (after the date or city) and in the status pill when the credits
-  are unknown.
-
-## 2026-12-04
-
-### Added
-- **Area test** in the Run workflow menu (1 credit per area): what Explore returns from
-  SLC/PVU when searched by region (Caribbean, Mexico, Central America), the way the Hawaii
-  search works. The everywhere search has never returned Cancún, Puerto Vallarta, San Juan
-  or any Caribbean island; this shows whether a beach search would.
-- **Mexico search** (1 credit, Monday, Wednesday and Friday from Dec 27, when credits
-  renew: `MEXICO_SCAN_DAYS`, `MEXICO_SCAN_FROM`). The Area test showed the everywhere
-  search misses most of Mexico's beach towns; searched on its own, Mexico returned 47
-  places, including Cancún ($583), Puerto Vallarta ($621), Tulum and Cozumel. Google's
-  typical lows for those are $355–425 and they dipped to $345–397 in the 61 days before
-  the Nov 29 research, so the $400 ceiling catches real drops. It has its own 11-hour
-  flight-out limit (`MEXICO_MAX_FLIGHT_HOURS`) and only adds places the everywhere search
-  didn't return. About 13 credits a month. (Folded into `AREA_SCANS` on Dec 5.)
-- **"Slower than usual" note** (`SLOW_EXTRA_MIN`, 4 hours): when a fare's flight out is
-  more than 4 hours slower than the fastest seen for that destination, the alert and the
-  dashboard say so ("about 8h slower than the fastest seen (2h 49m): likely a long
-  layover"). Explore doesn't report layover length; in the first week 20 of 535 fares
-  (4%) were that much slower, none under its ceiling.
-- **Re-alert at the same price after 14 days** (`RE_ALERT_AFTER_DAYS`). A destination
-  that alerted and went back up (Kauai: $351 on Dec 2, $605 on Dec 4) alerts again if
-  it's back at that price or lower two weeks later. A $25 drop still re-alerts any time.
-
-### Changed
-- **Deals trial without its own filters.** With the one-week and 1-stop filters, the
-  first three Deals searches returned only US cities (mostly small western airports),
-  nothing abroad and no usual prices; without them, the Nov 28 test returned the
-  Caribbean and usual prices. The watcher now keeps trips of 5–10 nights
-  (`DEALS_MIN_NIGHTS`, `DEALS_MAX_NIGHTS`) with up to 1 stop and a flight out of 16 hours
-  or less. To be reviewed at the Dec 28 recheck: if it still adds nothing, turn Deals off.
-- **Hub scan turned off** (`HUB_SCAN_DAYS = ""`) and its table removed from the
-  dashboard. In its first week hub totals (with the trip to the hub) ran $427–487, while
-  direct Hawaii fares ran $351–516; nothing came near the $300 hub ceiling. Saves about
-  4 credits a month. (The code was removed on Dec 5.)
-- **Small airports not watched** (`NOT_WATCHED_CITIES`): Lanai, Ho'olehua and Hana
-  (commuter flights around $800–950), and Elko, Twin Falls, Idaho Falls, Pocatello and
-  Grand Junction. Still logged; hidden on the dashboard unless you pick "Not watched".
-
-### Fixed
-- **Caribbean countries written with "&"** (St. Kitts & Nevis, Turks & Caicos Islands,
-  Antigua & Barbuda, Trinidad & Tobago, St. Vincent & Grenadines) got the $750 long-haul
-  ceiling and "Not watched"; the lists used "and". Found by the first Area test, which
-  returned 56 Caribbean destinations (13 with a price). Cuba and Haiti stay not watched.
-
-## 2026-11-30
-
-### Changed
-- **One alert per destination.** Alerts were remembered by destination and dates, so
-  Pittsburgh alerted again at the same $249 when its dates moved from Jan 30 to Jan 23,
-  spending another deal check. Now a destination re-alerts only when its fare drops $25
-  below the last alert, whatever the dates. Alerts remembered the old way still count.
-- **Deal checks show the cheapest trip too.** For Kauai the search showed $399 and the
-  check reported $497, because the $399 trip has layovers of about 4 hours (3h 58m in LAX,
-  3h 55m in SEA) and the check picks trips without layovers over 3 hours. The alert and
-  dashboard now lead with the cheapest checked price and also show the shorter-layover
-  price. If even the cheapest checked price is more than $25 over the ceiling, no alert
-  is sent (it's checked again only after a $25 drop).
-- **Deals only adds what Explore missed.** Monday's first scheduled Deals search returned
-  30 US destinations, all also in the everywhere search and none with Google's usual
-  price. Deals can't price a carry-on, so its estimates replaced real prices on the
-  dashboard (Las Vegas showed $118 with an estimated bag instead of $102). The log and
-  `status.json` now show how many Deals results had a usual price and how many were new.
-- **Deal checks accept layovers up to 4 hours** (`DEAL_CHECK_MAX_LAYOVER_MIN` 180 → 240),
-  so trips like Kauai's $399 (3h 58m in LAX, 3h 55m in SEA) are looked up in full,
-  including the flight back. Longer layovers, like the 8 hours in Denver that cheap
-  Dallas fares hide, are still skipped.
-- **Western cities** like Santa Rosa, Monterey, Jackson, Twin Falls, Idaho Falls, Elko and
-  Grand Junction get the West ceiling ($135); they were getting Central US ($195).
-- **Utah destinations not watched** (`UTAH_CITIES`: St. George, Cedar City, Moab and others),
-  since you'd drive. Still logged.
-
-## 2026-11-29
-
-### Added
-- **Price research** in the Run workflow menu (1 credit per airport, 15 at most): the
-  cheapest round trip from SLC (or `SLC,PVU`), which airport it leaves from, and Google's
-  typical price range and recent price history for those dates. Saved to
-  `history/price-research.csv`. Used to set the new ceilings below.
-- **Travelers on the dashboard** (1–9, default 4): the total column shows the per-person
-  fare times the number chosen. Each browser remembers its choice. Alerts still use
-  `FAMILY_SIZE` (4). Nine is the most Google Flights and most airlines book at once.
-- **Runs started by cron-job.org** at 9:17 AM and 7:17 PM Mountain time
-  (`17 9,19 * * *`, America/Denver). GitHub's own schedule skipped both morning runs
-  (Nov 28 and 29) and ran evening ones up to 8 hours late, so it's removed from
-  `watch.yml`. A fine-grained token that can only run this repository's workflows lets
-  cron-job.org start the scan. Airlines publish US fare changes on weekdays at about
-  8 AM, 11 AM, 2 PM and 6 PM Mountain time (3 PM on weekends), so each run comes after a
-  batch; the first schedule's 7:17 AM run saw almost the same fares as the night before.
-  The dashboard's "next scheduled" time follows, including daylight saving time.
-
-### Changed
-- **New price ceilings and groups**, set from Google's typical price range for one week
-  (Mar 2–9, 2027, from SLC or PVU) plus the carry-on fee where the cheapest airline
-  charges one: about the cheapest 20% of fares. Kayak's 12-month route pages for SLC and
-  PVU and the watcher's own history agreed. Most old ceilings were below the cheapest
-  fares seen, so they could almost never alert. To be rechecked after the Dec 27 credit
-  reset with 4 weeks of history and shoulder-season research.
-
-  | Group | Old | New | Evidence (typical low, base fare) |
-  |---|---|---|---|
-  | West | $110 | $135 | Las Vegas $55, Phoenix $55, LAX $65 (Frontier, +$80 carry-on) |
-  | Central US (was Mainland US) | $195 | $195 | Dallas $110 (+$80); lowest in 61 days $116 |
-  | Eastern US (new) | $195 | $270 | Atlanta $190 (+$80); Philadelphia/Pittsburgh $249 Delta nonstop seen |
-  | Florida & Gulf | $230 | $290 | Orlando $185 (+$80), 61-day low $265; Allegiant PVU–Sanford $196 (+$90) |
-  | Hawaii | $360 | $400 | Maui $385, Kauai $400, Honolulu $405 (Alaska, carry-on included) |
-  | Alaska & territories | $340 | $430 | Anchorage $410, San Juan $470 (today $384, "low") |
-  | Mexico beaches (new) | $340 | $400 | Cancún $355, Puerto Vallarta $415, Los Cabos $425 |
-  | Caribbean & Central America (new) | $340 | $500 | Kayak about $500+; the 65% bargain alert covers the rest |
-
-  Eastern US is everything east of the Mississippi except Florida and the Gulf
-  (`EASTERN_US_CITIES`, e.g. Atlanta, Chicago, Nashville, New York, Boston). Canada and the
-  rest of Mexico keep the $340 "Near international" ceiling but stay not watched. Hub to
-  Hawaii ($300) and South Pacific ($750) are unchanged.
-- **Limit on the flight out: 11 hours** (`MAX_FLIGHT_HOURS`; 16 for Deals). Explore's
-  travel time turned out to be the flight out only, layovers included, and its cheapest
-  fare often hid an overnight layover: Dallas $123 with 21h 58m in Las Vegas became $133
-  at 5h 24m; Houston $134 at 18h 44m became $195 at 7h 26m; San Francisco $115 at 18h 15m
-  became $255 at 4h 24m. The limit is applied in the search, so Explore returns the
-  cheapest fare that fits. It can't filter the flight back (those cheap fares came back
-  in 16h 56m and 18h 21m); the deal check picks a sensible return, and the dashboard now
-  says the flight back isn't known until a trip is checked.
-- **Flight time wording:** dashboard and alerts say "5h 24m out" instead of "total", and nonstop flights show
-  their flight time too ("nonstop · 1h 37m out").
-- **"Empty results" is a warning at first.** SerpAPI once returned no results for both
-  Explore searches on a run, though the same searches worked hours earlier. It now only
-  logs a warning and keeps the run green; one error push comes after 3 empty runs in a
-  row for the same search (`EMPTY_RESULTS_ALERT_RUNS`). Other errors still alert right
-  away. An empty hub or Deals search is retried on the next run that day.
-- **Bags test ends the carry-on pause** when its carry-on search works, so the scan
-  doesn't have to wait for its own 7-day retry.
-
-### Removed
-- **Deals test** and the short-lived **Duration test** from the Run workflow menu. They
-  answered their questions (Deals works from SLC only, one week, up to 1 stop; Explore's
-  travel time is the flight out), and both answers are built into the scan.
-
-### Fixed
-- **Carry-on pricing works again** for the everywhere search (it failed from Nov 28; the
-  Bags test returned 54 destinations with a carry-on). Real carry-on prices matter: the
-  cheapest airline changed for 16 of 51 destinations, e.g. Detroit $257 on American
-  instead of about $335 estimated for Frontier, and Dallas $199 instead of $213. Fees
-  seen: Frontier +$64 to +$85, Breeze +$90, Delta/American/Alaska/Southwest +$0, United
-  +$120 (one fare to Ottawa; `UNITED_NA_CARRY_ON_RT` is $45, review at the recheck).
-
-## 2026-11-28
-
-### Added
-- **Dashboard** (`dashboard/index.html`, published with GitHub Pages): watcher health,
-  the latest fare for each destination against its ceiling (SLC/PVU and hub tables), a
-  chart per region and a chart for any one destination. Each row shows the route, region
-  and flight time. Click a column heading (or use Sort by on a phone) to sort. A `*`
-  marks any price that includes an estimate (a carry-on fee or the SLC/PVU hop for hub
-  fares). It updates itself after each run and asks search engines not to list it.
-- **`status.json`**, saved after each run for the dashboard: run time, credits left,
-  how each search went, the deal feed, and errors scrubbed of secrets.
-- **Deals search** (1 credit, Monday, Wednesday and Friday, `DEALS_SCAN_DAYS`). Travel
-  Explore's everywhere search only returns the US, Canada and Mexico, so the Europe,
-  Caribbean and long-haul ceilings never applied. Google Flights Deals from SLC (one
-  week, up to 1 stop) covers those and gives Google's usual price and discount. A fare
-  65%+ below usual (`EXCEPTIONAL_DISCOUNT_PCT`) alerts even over its ceiling and gets a
-  "Bargain" badge on the dashboard. Price history gains `source`, `usual_price` and
-  `discount_pct` columns.
-- **Deal check on alerts** (2–3 credits per alert, 30 per billing period): the exact trip
-  with a carry-on, out and back, with SLC or PVU, times, layovers and the fares' bag
-  rules. The checked price leads the alert, best deals are checked first, and the details
-  show on the dashboard. The Dallas test showed why: the $189 alert's fare had risen to
-  $210, and a PVU nonstop on American was $239.
-- **Deal check** and **Deals test** in the Run workflow menu.
-- **Billing cycle from your SerpAPI account.** The low-credit warning, the
-  out-of-credits push and the 36-credit hub-lookup budget reset when your SerpAPI credits
-  do (the plan's renewal date), not on the 1st of the month. The dashboard shows your
-  monthly allowance and reset date.
-- **Carry-on fallback.** When SerpAPI returns "Empty results" for the everywhere search
-  with a carry-on, the watcher repeats it without one, adds estimated fees, and tries
-  carry-on pricing again after 7 days (`CARRY_ON_RETRY_DAYS`). No error push.
-- **Departure airport column** (`departure_airport`) in the price history.
-
-### Changed
-- **Fewer searches:** the hub scan runs on Tuesdays only (`HUB_SCAN_DAYS`), about 137
-  credits a month for the scheduled searches instead of about 180.
-- **Abroad, only warm beaches alert** (`WARM_BEACHES_ONLY_ABROAD`): the Caribbean,
-  Central America, the South Pacific and Mexico's beach towns. The US and its territories
-  are unchanged. Everything else abroad is logged as "Not watched".
-- **Flights only:** the everywhere, Hawaii and hub searches ask for flights only
-  (`travel_mode=1`); by default they can include places reached by other ways of travel.
-- **"SLC/PVU" as the departure airport:** the everywhere search's departure airport shows as "SLC/PVU": SerpAPI's links cover
-  the whole search, so they can't tell which airport a fare leaves from. The deal check
-  finds it.
-- **Carry-on fee estimates** (round trip), checked against the bags test and airline
-  sites: Frontier $95 → $80, Breeze $85 → $90, Allegiant $85 → $90, United Basic Economy
-  $90 → $45. Removed Spirit (stopped flying in 2026) and JetBlue (Blue Basic has included
-  a carry-on since September 2024). Only used when a search can't price the carry-on
-  itself.
-
-### Fixed
-- **Hana, Ho'olehua and Lanai** are treated as Hawaii; they had the $195 mainland
-  ceiling instead of $360.
-- **Caribbean and Central America ceilings:** these countries got the $340 near-international ceiling (some
-  fell through to $750), and Deals' "Saint Croix" and "Saint Thomas" count as US
-  territories.
-
-## 2026-11-27
-
-### Added
-- **The watcher** (`deal_watcher.py`, Python with no extra packages) and a GitHub Actions
-  workflow (`watch.yml`) that runs it on a schedule. It searches SerpAPI's Google Travel
-  Explore from SLC and PVU and sends an ntfy push, with a Google Flights link, for each
-  fare under its price ceiling. `deals.db` remembers what has been alerted, so a fare
-  re-alerts only after dropping $25 more (`RE_ALERT_DROP`). The SerpAPI key and ntfy topic
-  are GitHub secrets.
-- **Regional price ceilings**, replacing the first three (US $140, near international
-  $320, everywhere else $550): West $110, rest of the mainland $195, Florida & Gulf $230,
-  Alaska & territories $340, Hawaii $360, Mexico/Canada/Caribbean $340, Europe & South
-  America $580, long haul $750, with city and country lists to sort destinations.
-- **Searches:** one-week trips with up to 1 stop (`TRIP_DURATIONS`, `MAX_STOPS`), plus SLC
-  to Hawaii and the hubs LAX, SEA, SFO and PHX to Hawaii.
-- **Verified hub deals.** When a hub fare to Hawaii could beat `HUB_HAWAII_TOTAL_MAX`
-  ($300, including the trip to the hub), the watcher spends 2 credits to find the real
-  same-day SLC/PVU hop that lands 3+ hours early. Capped at 36 credits a month and never
-  below 20 credits left. This replaced a $215 ceiling on the hub fare alone.
-- **No US fares over 11 hours** (`MAX_DOMESTIC_HOURS`), to skip overnight layovers. Fares
-  over the limit were dropped after the search (since Nov 29 the limit is part of the
-  search).
-- **Carry-on pricing.** Searches ask SerpAPI for prices with one carry-on included, so
-  bag fees are already in the fare and the cheapest carry-on-friendly airline shows up.
-  The bags test found the cheapest airline changed for 15 of 47 destinations. Fee
-  estimates (`CARRY_ON_FEES_RT`) cover fares the search can't price.
-- **Free deal feeds** (0 credits): The Flight Deal and Secret Flying, alerting on posts
-  that mention SLC, Salt Lake, PVU or Provo.
-- **Manual runs menu**: Normal scan, Test notification, Bags test and Hub check.
-- **Price history** (`history/prices-YYYY-MM.csv`): every fare seen, with its ceiling.
-- **Family of 4 estimate** in alerts.
-- **Error and credit warnings**: one "Flight watcher error" push per problem per day, a
-  low-credit push under 20 credits, and searches pause cleanly at 0 credits with one push
-  a month.
-- **Offline tests** (`tests/test_deal_watcher.py`) and a **Tests** workflow that runs them
-  whenever the code or a workflow changes. Uses no credits.
-- **Dry run and saved-run replay** (`--dry-run`, `--fixture`, `--save-fixture`) for
-  testing without credits or pushes.
-- **README.**
-
-### Changed
-- **Schedule**, to save credits: every 3 hours, then every 2, then every 4, and finally
-  twice a day at about 7:17 AM and 7:17 PM Mountain time.
-- **Hub scan once a day:** it runs once a day (first run of the Utah day), not every run: about 150 credits
-  a month instead of 180.
-- **Hub hop estimate:** the minimum SLC/PVU hop used for hub deals raised from $90 to $170. Real hops cost about
-  $190–$260 round trip, so the old value spent credits on fares that couldn't win.
-- **Blocked feeds:** a blocked deal feed only warns, and sends one error after 6 failed runs in a row.
-- **Credit tracking:** every search is counted against the credits-left estimate, so the hub-lookup reserve
-  check is accurate.
-- **Ceilings unchanged:** price ceilings were left as they were, to be reviewed once price history existed (done
-  Nov 29).
-
-### Removed
-- **Secret Flying feed** (it blocks GitHub's servers).
-- **School-break tags** on alerts, added earlier in the day (not needed).
-
-### Fixed
-- **Foreign cities with US names:** Melbourne, Australia and Panama City, Panama no longer get US ceilings.
-- **United carry-on fee:** itineraries like "Delta and United" no longer get the United Basic Economy carry-on
-  fee; it applies only when United is the only airline.
-- **Workflow safety:** the workflow saves `deals.db` even when a run has errors, pulls your web-editor commits
-  before pushing, and never runs two scans at once.
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Flight Deal Watcher</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23257de0' d='M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z'/%3E%3C/svg%3E">
+<style>
+/* Dashboard for deal_watcher.py. Reads ../data/status.json and ../data/history/prices-*.csv
+   from the same GitHub Pages site, so it updates after every run. No external
+   scripts, fonts or trackers. */
+:root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.10);
+  --series: #257de0;
+  --series-wash: rgba(37, 125, 224, 0.10);
+  --deal-zone: rgba(10, 172, 35, 0.08);
+  --good: #0aac23;
+  --good-ink: #006c10;
+  --warning: #fbb315;
+  --warning-ink: #8a5a00;
+  --critical: #dc3c3d;
+  --critical-ink: #b42526;
+  --over: #d9822b;
+  --over-ink: #a8500c;
+  --btn: #1a5fae;
+  --btn-ink: #ffffff;
+  --chip: #f1f1f1;
+  --drop-bg: #e3f0fd;
+  --drop-ink: #1a5fae;
+  --low-bg: #ece8fb;
+  --low-ink: #5b46b8;
+  --map-water: #e3ebf2;
+  --map-land: #f1f1f1;
+  --map-us: #ffffff;
+  --map-line: #dedede;
+  --map-line2: #c2c2c2;
+  --map-pin: #8c8c8c;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface: #191919;
+    --ink: #efefef;
+    --ink-2: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255, 255, 255, 0.10);
+    --series: #338ced;
+    --series-wash: rgba(51, 140, 237, 0.14);
+    --deal-zone: rgba(10, 172, 35, 0.12);
+    --good: #0aac23;
+    --good-ink: #53c556;
+    --warning: #fbb315;
+    --warning-ink: #fbb315;
+    --critical: #dc3c3d;
+    --critical-ink: #f07a7b;
+    --over: #d9822b;
+    --over-ink: #eda46c;
+    --btn: #7cc0ff;
+    --btn-ink: #0b0b0b;
+    --chip: #262626;
+    --drop-bg: #13283d;
+    --drop-ink: #7cc0ff;
+    --low-bg: #241d40;
+    --low-ink: #b9a8ff;
+    --map-water: #0f1418;
+    --map-land: #1c1d1f;
+    --map-us: #232427;
+    --map-line: #34363a;
+    --map-line2: #55585e;
+    --map-pin: #7a7d82;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --surface: #191919;
+  --ink: #efefef;
+  --ink-2: #9c9c9c;
+  --grid: #303030;
+  --axis: #474747;
+  --border: rgba(255, 255, 255, 0.10);
+  --series: #338ced;
+  --series-wash: rgba(51, 140, 237, 0.14);
+  --deal-zone: rgba(10, 172, 35, 0.12);
+  --good: #0aac23;
+  --good-ink: #53c556;
+  --warning: #fbb315;
+  --warning-ink: #fbb315;
+  --critical: #dc3c3d;
+  --critical-ink: #f07a7b;
+  --over: #d9822b;
+  --over-ink: #eda46c;
+  --btn: #7cc0ff;
+  --btn-ink: #0b0b0b;
+  --chip: #262626;
+  --drop-bg: #13283d;
+  --drop-ink: #7cc0ff;
+  --low-bg: #241d40;
+  --low-ink: #b9a8ff;
+  --map-water: #0f1418;
+  --map-land: #1c1d1f;
+  --map-us: #232427;
+  --map-line: #34363a;
+  --map-line2: #55585e;
+  --map-pin: #7a7d82;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 16px; }
+h1 { font-size: 22px; margin: 0; font-weight: 650; }
+.sub { color: var(--ink-2); font-size: 13px; }
+.status-pill { display: inline-flex; align-items: center; gap: 6px; align-self: center; line-height: 18px; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+  text-decoration: none; border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); white-space: nowrap; }
+.status-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--axis); }
+.status-pill.good { color: var(--good-ink); } .status-pill.good .dot { background: var(--good); }
+.status-pill.warning { color: var(--warning-ink); } .status-pill.warning .dot { background: var(--warning); }
+.status-pill.critical { color: var(--critical-ink); } .status-pill.critical .dot { background: var(--critical); }
+.status-pill .credits { color: var(--ink-2); font-weight: 500; margin-left: -2px; }
+h2 { font-size: 17px; margin: 32px 0 4px; font-weight: 650; }
+h2 + .sub { margin: 0 0 12px; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.muted { color: var(--ink-2); }
+.num { font-variant-numeric: tabular-nums; }
+a { color: var(--series); }
+button, select {
+  font: inherit; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
+}
+button { cursor: pointer; }
+.notice { padding: 12px 14px; margin: 12px 0; font-size: 14px; }
+
+/* Health */
+.health { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 680px) { .health { grid-template-columns: 1fr 1fr; } .health .tile:nth-child(3) { grid-column: 1 / -1; } }
+@media (max-width: 340px) { .health { grid-template-columns: 1fr; } }
+details.schedule { margin-top: 10px; }
+details.schedule summary { padding: 10px 14px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+details.schedule summary:hover { color: var(--ink); }
+details.schedule table { font-size: 13px; }
+details.schedule th, details.schedule td { padding: 6px 14px; }
+details.schedule td.muted { white-space: nowrap; }
+details.schedule .note { padding: 8px 14px; border-top: 1px solid var(--grid); }
+@media (max-width: 680px) {
+  /* The schedule stays a table on phones (fare tables turn into cards); "Runs" is dropped to fit. */
+  details.schedule table { display: table; } details.schedule thead { display: table-header-group; }
+  details.schedule tbody { display: table-row-group; } details.schedule tr { display: table-row; padding: 0; }
+  details.schedule td, details.schedule th { display: table-cell; padding: 6px 10px; border-bottom: 1px solid var(--grid); }
+  details.schedule .runs { display: none; }
+}
+.tile { padding: 12px 14px; min-width: 0; }
+.tile .label { font-size: 13px; color: var(--ink-2); }
+.tile .value { font-size: 22px; font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+.tile .value .of { font-size: 13px; font-weight: 400; color: var(--ink-2); margin-left: 6px; }
+.tile .detail { font-size: 13px; color: var(--ink-2); margin-top: 2px; }
+.meter { height: 6px; border-radius: 3px; background: var(--grid); margin-top: 8px; overflow: hidden; }
+.meter > span { display: block; height: 100%; border-radius: 3px; background: var(--series); }
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.badge .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.badge.good { color: var(--good-ink); } .badge.good .dot { background: var(--good); }
+.badge.warning { color: var(--warning-ink); } .badge.warning .dot { background: var(--warning); }
+.badge.critical { color: var(--critical-ink); } .badge.critical .dot { background: var(--critical); }
+.badge.over { color: var(--over-ink); } .badge.over .dot { background: var(--over); }
+.badge.neutral { color: var(--ink-2); } .badge.neutral .dot { background: var(--axis); }
+.checks { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; }
+.checks li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+.errors { margin: 10px 0 0; padding: 10px 14px; font-size: 13px; }
+.errors ul { margin: 6px 0 0; padding-left: 18px; }
+.errors li { overflow-wrap: anywhere; }
+
+/* Filters */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
+.filters label { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.filters .filter { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.filters select { max-width: 100%; }
+@media (max-width: 680px) {
+  /* Two rows on a phone: travelers and region, then sort. */
+  .filters .filter:nth-child(3) { flex: 1 1 100%; } .filters .filter:nth-child(3) select { flex: 1 1 auto; min-width: 0; }
+  .filters .filter:nth-child(2) { flex: 1 1 auto; } .filters .filter:nth-child(2) select { flex: 1 1 auto; min-width: 0; }
+  .filters .filter:nth-child(3) { flex-wrap: wrap; }
+  #sort-dir { white-space: nowrap; }
+}
+
+/* Fare tables */
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+th .sort { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; border-radius: 4px; }
+th .sort:hover { color: var(--ink); }
+th .sort:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+th[aria-sort] .sort { color: var(--ink); }
+/* The arrow hangs outside the heading text, so centered headings line up with their numbers. */
+th .sort { position: relative; }
+th .arrow { font-size: 10px; position: absolute; left: 100%; margin-left: 4px; }
+tbody tr:last-child td { border-bottom: 0; }
+td.r, th.r { text-align: center; }
+.city { font-weight: 600; }
+.small { font-size: 12px; color: var(--ink-2); }
+tr.deal td:first-child { box-shadow: inset 3px 0 0 var(--good); }
+tr.close td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
+.more { padding: 8px 12px; border-top: 1px solid var(--grid); }
+
+@media (max-width: 680px) {
+  /* Tables become one card per destination on phones. */
+  table, thead, tbody, tr, td { display: block; }
+  thead { display: none; }
+  tr { padding: 10px 14px; border-bottom: 1px solid var(--grid); display: grid;
+       grid-template-columns: 1fr auto; gap: 4px 12px;
+       grid-template-areas: "dest fare" "status vs" "trip x4" "trip link"; }
+  tbody tr:last-child { border-bottom: 0; }
+  td { border: 0; padding: 0; }
+  td.r { text-align: right; }
+  td[data-k="dest"] { grid-area: dest; }
+  td[data-k="fare"] { grid-area: fare; }
+  td[data-k="status"] { grid-area: status; }
+  td[data-k="trip"] { grid-area: trip; }
+  td[data-k="x4"] { grid-area: x4; }
+  td[data-k="vs"] { grid-area: vs; }
+  td[data-k="vs"] > div { display: inline; }
+  td[data-k="vs"] > div + div::before { content: " · "; }
+  td[data-k="link"] { grid-area: link; }
+  td[data-k="today"] { grid-area: x4; text-align: right; font-size: 13px; }
+  td[data-k="status"], td[data-k="trip"], td[data-k="x4"], td[data-k="vs"] { font-size: 13px; }
+  td[data-k="x4"]::before { content: attr(data-mult) " "; color: var(--ink-2); }
+  td[data-k="link"] { text-align: right; }
+  tr.deal, tr.close { box-shadow: inset 3px 0 0 var(--good); }
+  tr.close { box-shadow: inset 3px 0 0 var(--warning); }
+  tr.deal td:first-child, tr.close td:first-child { box-shadow: none; }
+}
+
+
+/* Deals right now */
+.deal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+.deal-card { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; box-shadow: inset 3px 0 0 var(--good); min-width: 0; }
+.deal-card .name { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.deal-card .big { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.deal-card .big .per { font-size: 13px; font-weight: 400; color: var(--ink-2); margin-left: 6px; }
+.deal-card .save { color: var(--good-ink); font-size: 13px; font-weight: 600; }
+.deal-card .ctx { font-size: 12px; color: var(--ink-2); }
+.deal-card .tags { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.deal-card .tags .pill { margin-top: 0; }
+.pill.new { background: var(--chip); color: var(--ink-2); }
+a.btn { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: auto; border-radius: 8px;
+  background: var(--btn); color: var(--btn-ink); font-weight: 600; text-decoration: none; }
+a.btn:hover { filter: brightness(1.08); }
+.deal-card .btn { margin-top: auto; }
+.deal-card .ctx:last-of-type { margin-bottom: 8px; }
+.good-num { color: var(--good-ink); }
+.almost { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 12px; font-size: 13px; color: var(--ink-2); }
+.almost button { font-size: 13px; padding: 4px 10px; border-radius: 999px; min-height: 32px; }
+.almost button:hover { border-color: var(--axis); }
+.deal-more { margin-top: 10px; }
+.deal-more button { min-height: 44px; }
+@media (max-width: 680px) { .almost button { min-height: 44px; } }
+td[data-k="today"] .small { white-space: normal; }
+.muted-new { color: var(--low-ink); }
+
+/* Map */
+details.sysbox > summary { padding: 12px 16px; font-size: 15px; font-weight: 650; cursor: pointer; }
+details.sysbox[open] > summary { margin-bottom: 4px; }
+details.sysbox > div { padding: 0 14px 14px; }
+details.mapbox { margin: 0 0 10px; }
+details.mapbox > summary { padding: 10px 14px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+details.mapbox > summary:hover { color: var(--ink); }
+.map-bar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 0 14px 8px; font-size: 12px; color: var(--ink-2); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 4px 10px; font-size: 12px; color: var(--ink-2); background: transparent; }
+.seg button[aria-pressed="true"] { background: var(--chip); color: var(--ink); font-weight: 600; }
+.map-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-left: auto; }
+.map-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+.map-scroll { position: relative; overflow: hidden; border-top: 1px solid var(--grid); }
+.map-scroll svg { display: block; width: 100%; height: auto; aspect-ratio: 1080 / 640; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+details.how { margin: -4px 0 10px; }
+details.how summary { font-size: 13px; color: var(--ink-2); cursor: pointer; width: fit-content; }
+details.how summary:hover { color: var(--ink); }
+details.how ul { margin: 8px 0 0; padding: 12px 16px 6px 34px; list-style: disc; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; columns: 2; column-gap: 44px; }
+details.how li { margin: 0 0 8px; break-inside: avoid; }
+@media (max-width: 800px) { details.how ul { columns: 1; } }
+.map-zoom { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
+.map-zoom button { width: 32px; height: 32px; padding: 0; font-size: 18px; line-height: 1; background: var(--surface); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.map-zoom button:disabled { opacity: .45; cursor: default; }
+.map-note { padding: 6px 14px 8px; border-top: 1px solid var(--grid); }
+svg.map .water { fill: var(--map-water); }
+svg.map .land, svg.map .usa, svg.map .states, svg.map .borders, svg.map .inset { vector-effect: non-scaling-stroke; }
+svg.map .land { fill: var(--map-land); stroke: var(--map-line); stroke-width: .6; }
+svg.map .usa { fill: var(--map-us); stroke: var(--map-line2); stroke-width: .7; }
+svg.map .states { fill: none; stroke: var(--map-line); stroke-width: .5; stroke-dasharray: 2 2; }
+svg.map .borders { fill: none; stroke: var(--map-line2); stroke-width: .8; }
+svg.map .inset { fill: var(--map-water); stroke: var(--map-line2); }
+svg.map .inset-label { fill: var(--ink-2); }
+svg.map .pin { stroke: var(--surface); cursor: pointer; }
+svg.map .pin.deal { fill: var(--good); } svg.map .pin.close { fill: var(--warning); } svg.map .pin.over { fill: var(--map-pin); }
+svg.map .pin.on { stroke: var(--ink); }
+svg.map .lab { cursor: pointer; }
+svg.map .lab rect { fill: var(--surface); stroke: var(--map-line2); }
+svg.map .lab.deal rect { stroke: var(--good); } svg.map .lab.close rect { stroke: var(--warning); }
+svg.map .lab .c { fill: var(--ink-2); } svg.map .lab .v { fill: var(--ink); font-weight: 700; }
+svg.map .lab.deal .v { fill: var(--good-ink); } svg.map .lab.close .v { fill: var(--warning-ink); }
+svg.map .lab .dn { fill: var(--drop-ink); } svg.map .lab .lo { fill: var(--low-ink); }
+svg.map .arc { fill: none; stroke: var(--series); stroke-linecap: round; pointer-events: none; }
+svg.map .arc.on { stroke: var(--series); }
+svg.map .lab.hot rect { stroke: var(--series); }
+svg.map .home .halo { fill: var(--series-wash); stroke: var(--series); }
+svg.map .home .dot { fill: var(--series); stroke: var(--surface); }
+svg.map .home text { fill: var(--series); font-weight: 700; }
+svg.map text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.map-pop { position: absolute; z-index: 3; width: 200px; max-width: calc(100% - 16px); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 10px 12px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.map-pop .x { all: unset; cursor: pointer; position: absolute; right: 8px; top: 4px; font-size: 18px; color: var(--ink-2); }
+.map-pop .links { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.map-pop .links a { color: var(--series); }
+a.gf { white-space: nowrap; }
+.map-pop .links button { all: unset; cursor: pointer; color: var(--series); text-decoration: underline; }
+tr.flash td { animation: flash 2s ease-out; }
+@keyframes flash { from { background: var(--series-wash); } to { background: transparent; } }
+
+/* Charts */
+.multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.panel { padding: 12px 12px 6px; min-width: 0; }
+.panel h3 { font-size: 14px; margin: 0; font-weight: 600; }
+.panel .small { margin-bottom: 4px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.chart .grid { stroke: var(--grid); stroke-width: 1; }
+.chart .axis { stroke: var(--axis); stroke-width: 1; }
+.chart .ceiling { stroke: var(--good); stroke-width: 1.5; }
+.chart .zone { fill: var(--deal-zone); }
+.chart .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .area { fill: var(--series-wash); }
+.chart .pt { fill: var(--series); stroke: var(--surface); stroke-width: 2; }
+.chart .cross { stroke: var(--ink-2); stroke-width: 1; }
+.chart .hit { fill: transparent; }
+.tip {
+  position: absolute; pointer-events: none; z-index: 2;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.12); padding: 7px 10px; font-size: 12px;
+  white-space: nowrap; display: none;
+}
+.tip strong { font-size: 14px; display: block; }
+.big-chart { padding: 14px 14px 8px; }
+.empty { padding: 18px 14px; color: var(--ink-2); font-size: 14px; }
+table.alerts th:nth-child(1) { width: 21%; } table.alerts th:nth-child(2) { width: 10%; }
+table.alerts th:nth-child(3) { width: 15%; } table.alerts th:nth-child(4) { width: 14%; } table.alerts th:nth-child(5) { width: 19%; }
+ul.alerts { list-style: none; margin: 0; padding: 4px 0; }
+ul.alerts li { padding: 8px 14px; border-top: 1px solid var(--grid); display: flex; align-items: baseline; gap: 10px; }
+ul.alerts .who { font-weight: 650; flex: 1; min-width: 0; }
+ul.alerts .who button { all: unset; cursor: pointer; } ul.alerts .who button:hover { text-decoration: underline; }
+ul.alerts .price { font-weight: 700; font-variant-numeric: tabular-nums; }
+ul.alerts .when { font-size: 12px; color: var(--ink-2); white-space: nowrap; min-width: 92px; text-align: right; }
+ul.alerts li:first-child { border-top: 0; }
+ul.alerts a { color: inherit; }
+details.checked { margin-top: 3px; }
+details.checked > summary { font-size: 12px; color: var(--good-ink); }
+details.checked > div { margin-left: 14px; }
+.city-link { all: unset; cursor: pointer; } .city-link:hover { text-decoration: underline; }
+.star { all: unset; cursor: pointer; color: var(--ink-2); margin-right: 6px; font-size: 15px; line-height: 1; }
+td[data-k="dest"] > .city:has(.star) { display: flex; align-items: baseline; }  /* a long name wraps beside the star, not under it */
+.star.on { color: #e0a100; }
+.star:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 3px; }
+.pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; line-height: 16px; margin-top: 4px; white-space: nowrap; }
+.pill.drop { background: var(--drop-bg); color: var(--drop-ink); }
+.pill.low { background: var(--low-bg); color: var(--low-ink); }
+.vs { font-weight: 600; }
+td[data-k="vs"] .small { white-space: nowrap; }
+details { margin-top: 10px; }
+summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
+details table { margin-top: 6px; font-size: 13px; }
+footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Flight Deal Watcher</h1>
+    <a class="status-pill" id="updated" href="#system">Loading…</a>
+    <a class="status-pill" href="info.html">About</a>
+    <span style="flex:1"></span>
+    <button id="theme" type="button">Theme: Auto</button>
+  </header>
+
+  <div id="problem" class="card notice" hidden></div>
+
+
+
+  <section aria-labelledby="h-deals" id="deals-now">
+    <h2 id="h-deals" style="margin-top:8px">Deals right now</h2>
+    <p class="sub" id="deals-sub">Under the alert price, and at least 10% below usual once there's history.</p>
+    <div id="deals-grid" class="deal-grid"></div>
+    <div id="deals-more" class="deal-more"></div>
+    <div id="deals-almost" class="almost"></div>
+  </section>
+
+  <section aria-labelledby="h-direct">
+    <h2 id="h-direct">Fares from SLC &amp; PVU</h2>
+    <p class="sub">The latest round-trip fare to each destination, per person with a carry-on.</p>
+    <details class="how"><summary>How to read these fares</summary><ul class="small">
+      <li><b>Deal:</b> under the alert price for that kind of trip and, once a place has a week of prices, 10% or more below its usual. These alert.</li>
+      <li><b>Usual price:</b> under the alert price, but about what it always costs, so no alert.</li>
+      <li><b>Close:</b> over the alert price by 15% or less.</li>
+      <li><b>Over:</b> more than 15% over the alert price.</li>
+      <li><b>Bargain:</b> Google says the fare is far below its usual price (65% or more), even though it is over the alert price.</li>
+      <li><b>vs. usual:</b> the fare compared with its median over the 30 days before.</li>
+      <li><b>↓ Price drop:</b> 10% or more below usual.</li>
+      <li><b>★ Lowest seen:</b> the cheapest in the last 90 days.</li>
+      <li><b>Flight time</b> (“4h 15m out”): the flight there, layovers included.</li>
+      <li><b>Flight back:</b> not known until a trip is checked, so look at it before booking.</li>
+      <li><b>✓ Checked:</b> the exact trip was priced with a carry-on; tap it for both flights.</li>
+      <li><b>Google Flights ↗:</b> may open on a slightly pricier option it ranks “best”.</li>
+      <li><a href="info.html">More in the guide →</a> (limits, other dates, where prices come from)</li>
+    </ul></details>
+    <details class="card mapbox" id="mapbox"><summary>Map</summary><div id="map"></div></details>
+    <div class="filters">
+      <span class="filter"><label for="travelers">Travelers</label>
+      <select id="travelers">
+        <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+        <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+        <option value="7">7</option><option value="8">8</option><option value="9">9</option>
+      </select></span>
+      <span class="filter"><label for="region">Region</label>
+      <select id="region"><option value="">All regions</option></select></span>
+      <span class="filter"><label for="sort-key">Sort by</label>
+      <select id="sort-key">
+        <option value="status">Status (closest to a deal)</option>
+        <option value="dest">Destination</option>
+        <option value="fare">Per person</option>
+        <option value="x4" id="sort-total">Total for 4</option>
+        <option value="vs">vs. usual (biggest drop first)</option>
+        <option value="trip">Trip dates</option>
+        <option value="discount">Discount vs usual price</option>
+      </select>
+      <button id="sort-dir" type="button" aria-label="Reverse the sort order">↑ Closest first</button>
+      </span>
+    </div>
+    <div class="card table-wrap" id="direct"></div>
+  </section>
+
+  <section aria-labelledby="h-alerts">
+    <h2 id="h-alerts">Recent alerts</h2>
+    <p class="sub">Pushes the watcher sent, newest first, at the price it alerted at.</p>
+    <div class="card" id="alerts"></div>
+  </section>
+
+  <section aria-labelledby="h-regions">
+    <h2 id="h-regions">Price level by region</h2>
+    <p class="sub">Each line is the typical city in the region as a percent of its own usual price, so one always-cheap city can't take over. The shaded band reaches down to the cheapest city that day. The green zone is 10% or more under usual, where an alert can fire (a fare also has to be under its alert price). A city needs 7 days of data to have a usual. Click a destination's name in the fare table to see its prices over time below.</p>
+    <div class="multiples" id="multiples"></div>
+    <details id="region-table"><summary>Show as a table</summary></details>
+  </section>
+
+  <section aria-labelledby="h-dest">
+    <h2 id="h-dest">One destination over time</h2>
+    <div class="filters">
+      <label for="dest">Destination</label>
+      <select id="dest"></select>
+    </div>
+    <div class="card big-chart">
+      <div id="dest-sub" class="small"></div>
+      <div id="dest-chart"></div>
+      <details id="dest-table"><summary>Show as a table</summary></details>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-health">
+    <details class="card sysbox" id="system"><summary id="h-health">System status</summary>
+      <div class="health" id="health"></div>
+      <div id="schedule"></div>
+      <div id="errors"></div>
+    </details>
+  </section>
+
+  <footer>
+    Prices come from Google Flights through SerpAPI and are what the watcher saw, not live quotes.
+  </footer>
+</div>
+
+<script>
+"use strict";
+const CLOSE_PCT = 0.15;          // within 15% of the alert price counts as "close"
+const FRESH_HOURS = 72;          // fares older than this (vs the newest data) drop off the tables
+const DIRECT_ROWS = 25;          // rows shown before "Show all"
+const UTAH = "America/Denver";
+const REGION_ORDER = ["Hawaii", "West Coast", "Mountain & Desert", "Central US", "Eastern US", "Florida & Gulf", "Alaska",
+                      "Puerto Rico & USVI", "Mexico", "Caribbean & Central America", "Canada", "Europe & South America", "Long haul", "Not watched"];
+// "Not watched": places abroad that aren't warm beaches. Logged, never alerted, hidden unless picked.
+const NOT_WATCHED = "Not watched";
+
+// ---------- small helpers (all text goes in with textContent) ----------
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) n.append(k);
+  return n;
+}
+function svgEl(tag, attrs) {
+  const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+  return n;
+}
+const money = v => "$" + Math.round(v).toLocaleString("en-US");
+// A price "includes an estimate" when the search couldn't price the carry-on itself
+// (bag_fee > 0).
+const isEstimate = r => r.bag > 0;
+const priceText = r => money(r.total) + (isEstimate(r) ? "*" : "");
+const fmtDay = d => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const fmtTrip = (a, b) => `${fmtDay(a)} – ${fmtDay(b)}`;
+function utahDay(iso) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: UTAH, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+}
+function utahTime(iso) {
+  return new Date(iso).toLocaleString("en-US", { timeZone: UTAH, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+function ago(iso) {
+  const mins = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (mins < 60) return `${Math.max(mins, 0)} min ago`;
+  const h = Math.round(mins / 60);
+  if (h < 48) return `${h} hour${h === 1 ? "" : "s"} ago`;
+  return `${Math.round(h / 24)} days ago`;
+}
+function badge(kind, text) {
+  return el("span", { class: `badge ${kind}` }, el("span", { class: "dot", "aria-hidden": "true" }), text);
+}
+// The Google Flights link, labeled the same way in the table and on the map.
+function gfLink(r, travelers, from) {
+  return el("a", { href: flightsLink(r, travelers, from), target: "_blank", rel: "noopener noreferrer", class: "gf",
+    "aria-label": `${r.city}, ${fmtTrip(r.start_date, r.end_date)}, on Google Flights (opens in a new tab)`, text: "Google Flights ↗" });
+}
+// What the link sets besides the trip: stops, flight length and layover (from status.link_filters;
+// the defaults match the watcher's searches).
+const LINK_SLACK_MIN = 180; // room for the flight back (Google applies one length limit to the whole trip)
+let LINK_FILTERS = { max_stops: 1, max_hours: 11, max_layover_min: 240 };
+// Google Flights keeps a search in its `tfs` parameter, a small binary message in URL-safe base64.
+// Fields (legs = 3: date 2, max stops 5, max minutes 12, from 13, to 14, max layover minutes 18;
+// travelers = 8; seat = 9; trip type = 19). Checked byte for byte against the fast-flights library.
+function pbVarint(n) { const o = []; while (n > 127) { o.push((n & 127) | 128); n = Math.floor(n / 128); } o.push(n); return o; }
+function pbBytes(field, bytes) { return [...pbVarint(field * 8 + 2), ...pbVarint(bytes.length), ...bytes]; }
+function pbNum(field, n) { return [...pbVarint(field * 8), ...pbVarint(n)]; }
+function pbText(field, s) { return pbBytes(field, [...new TextEncoder().encode(s)]); }
+function tfsLeg(date, from, to, f) {
+  const b = [...pbText(2, date)];
+  if (f.stops != null) b.push(...pbNum(5, f.stops));
+  if (f.minutes) b.push(...pbNum(12, f.minutes));
+  b.push(...pbBytes(13, pbText(2, from)), ...pbBytes(14, pbText(2, to)));
+  if (f.layover) b.push(...pbNum(18, f.layover));
+  return b;
+}
+function flightsLink(r, travelers = 1, from = "SLC") {
+  const airport = from === "PVU" ? "PVU" : "SLC";
+  const code = /^[A-Z]{3}$/.test(r.airport || "") ? r.airport : "";
+  if (!code || !r.start_date || !r.end_date) {
+    // No airport code: fall back to a plain-language search (stops and duration can't be set there).
+    const who = `${travelers} adult${travelers === 1 ? "" : "s"}`;
+    const q = `Flights to ${r.airport || r.city} from ${airport} on ${r.start_date} through ${r.end_date} for ${who}`;
+    return "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD&q=" + encodeURIComponent(q);
+  }
+  const L = LINK_FILTERS;
+  // Google applies one flight-length limit to the whole trip, flight back included, and we don't
+  // know the flight back's length for most fares (Saint Thomas: 8h 27m out, 11h 1m back). So the
+  // limit is the larger of the setting and this fare's flight out, rounded up to the hour, plus
+  // LINK_SLACK_MIN for the flight back. It still hides 20-hour itineraries.
+  const out = Number(r.flight_duration_min) > 0 ? Math.ceil(Number(r.flight_duration_min) / 60) * 60 : 0;
+  const minutes = L.max_hours ? Math.max(L.max_hours * 60, out) + LINK_SLACK_MIN : 0;
+  const base = { stops: L.max_stops, layover: L.max_layover_min || 0 };
+  const bytes = [
+    ...pbBytes(3, tfsLeg(r.start_date, airport, code, { ...base, minutes })),
+    ...pbBytes(3, tfsLeg(r.end_date, code, airport, { ...base, minutes })),
+    ...pbBytes(8, Array(Math.max(1, Math.min(9, travelers))).fill(1)),
+    ...pbNum(9, 1), ...pbNum(19, 1),
+  ];
+  const tfs = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return "https://www.google.com/travel/flights/search?tfs=" + tfs + "&hl=en&gl=us&curr=USD";
+}
+
+// ---------- CSV ----------
+function parseCSV(text) {
+  const rows = []; let row = [], field = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
+      else field += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.length > 1 || row[0] !== "") rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  if (field !== "" || row.length) { row.push(field); rows.push(row); }
+  const [head, ...body] = rows;
+  return body.map(r => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])));
+}
+
+// ---------- data loading ----------
+async function getJSON(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return r.json();
+}
+async function getText(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return r.text();
+}
+// Only the last few months are loaded, so the page stays quick on a phone as history grows
+// (about 500 KB a month). The full history stays in the repo.
+const HISTORY_MONTHS = 3;
+function guessHistoryFiles() {
+  // Used until the first status.json exists: this month and the two before it.
+  const out = [], d = new Date();
+  for (let i = 0; i < HISTORY_MONTHS; i++) {
+    const m = new Date(d.getFullYear(), d.getMonth() - i, 1);
+    out.push(`data/history/prices-${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}.csv`);
+  }
+  return out;
+}
+async function load() {
+  let status = null;
+  // The watcher's files are in data/. Until the first run after that move, they're still at the top.
+  try { status = await getJSON("../data/status.json"); }
+  catch (e) { try { status = await getJSON("../status.json"); } catch (e2) { /* not created yet */ } }
+  try { MAP_GEO = await getJSON("map-geo.json"); } catch (e) { MAP_GEO = null; }
+  try { ({ airports: AIRPORTS, cities: CITY_STATES } = await getJSON("airports.json")); } catch (e) { AIRPORTS = {}; CITY_STATES = {}; }
+  const files = (status?.history_files?.length ? [...status.history_files].sort() : guessHistoryFiles()).slice(-HISTORY_MONTHS);
+  // A status.json from before the move into data/ still lists "history/..." paths.
+  const texts = await Promise.all(files.map(f => getText("../" + f)
+    .catch(() => (f.startsWith("data/") ? "" : getText("../data/" + f).catch(() => "")))));
+  const rows = [];
+  for (const t of texts) if (t.trim()) rows.push(...parseCSV(t));
+  for (const r of rows) {
+    r.total = Number(r.total_price); r.ceil = Number(r.ceiling);
+    r.bag = Number(r.bag_fee) || 0; r.base = Number(r.base_price);
+    r.day = utahDay(r.observed_at);
+    r.key = `${r.scan}|${r.city}|${r.country}`;
+  }
+  return { status, rows: rows.filter(r => Number.isFinite(r.total) && Number.isFinite(r.ceil)) };
+}
+function regionOf(r, status) {
+  const name = status?.regions?.[r.key] || "Other";
+  return name === "Mountain & desert" ? "Mountain & Desert" : name; // old name, until the next run rewrites status.json
+}
+
+// ---------- health ----------
+// cron-job.org starts a scan at these Utah times (it follows daylight time). If you change the
+// times there, change them here too.
+const RUN_TIMES = ["09:17", "19:17"];
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const utahHM = new Intl.DateTimeFormat("en-US", { timeZone: UTAH, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+function utahInstant(day, hm) {
+  // The moment a Utah clock shows `day hm` (Mountain Standard or Daylight time).
+  for (const off of ["-07:00", "-06:00"]) {
+    const t = new Date(`${day}T${hm}:00${off}`);
+    if (utahDay(t.toISOString()) === day && utahHM.format(t) === hm) return t;
+  }
+  return new Date(`${day}T${hm}:00-07:00`);
+}
+const addDays = (day, n) => new Date(Date.parse(day + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const weekday = day => WEEKDAYS[new Date(day + "T12:00:00Z").getUTCDay()];
+// The coming scheduled runs, soonest first.
+function upcomingRuns(days = 40) {
+  const now = Date.now(), today = utahDay(new Date().toISOString()), out = [];
+  for (let i = 0; i < days; i++) {
+    const day = addDays(today, i);
+    RUN_TIMES.forEach((hm, n) => { const t = utahInstant(day, hm); if (+t > now) out.push({ t, day, hm, first: n === 0 }); });
+  }
+  return out;
+}
+function nextRun() { return upcomingRuns(3)[0]?.t || null; }
+// Whether a search (from status.schedule) runs on a given scheduled run.
+function runsOn(cfg, run) {
+  if (!cfg) return false;
+  if (cfg.from && run.day < cfg.from) return false;
+  if (cfg.twice_until) return run.day < cfg.twice_until;  // every day, both runs
+  const days = cfg.daily_from && run.day >= cfg.daily_from ? WEEKDAYS : cfg.days || [];
+  if (!days.includes(weekday(run.day))) return false;
+  if (cfg.evenings) return Number(run.hm.slice(0, 2)) >= 15;
+  if (cfg.once) return run.first;
+  return true;
+}
+function whenText(t) {
+  const day = utahDay(t.toISOString()), today = utahDay(new Date().toISOString());
+  const time = t.toLocaleTimeString("en-US", { timeZone: UTAH, hour: "numeric", minute: "2-digit" });
+  if (day === today) return `${Number(utahHM.format(t).slice(0, 2)) >= 17 ? "tonight" : "today"} ${time}`;
+  if (day === addDays(today, 1)) return `tomorrow ${time}`;
+  if (day <= addDays(today, 6)) return `${weekday(day)} ${time}`;
+  return `${weekday(day)}, ${fmtDay(day)}`;
+}
+function runsText(cfg) {
+  const d = cfg.days || [];
+  if (cfg.twice_until) return `Twice a day until ${fmtDay(cfg.twice_until)}`;
+  const list = d.length === 7 ? (cfg.evenings ? "Every evening" : "Twice a day")
+    : d.length === 1 ? { Mon: "Mondays", Tue: "Tuesdays", Wed: "Wednesdays", Thu: "Thursdays", Fri: "Fridays", Sat: "Saturdays", Sun: "Sundays" }[d[0]] : d.join(", ") + (cfg.evenings ? " evenings" : "");
+  const extra = [cfg.daily_from && d.length < 7 ? `daily from ${fmtDay(cfg.daily_from)}` : null,
+                 cfg.from && cfg.from > utahDay(new Date().toISOString()) ? `from ${fmtDay(cfg.from)}` : null].filter(Boolean);
+  return extra.length ? `${list} (${extra.join(", ")})` : list;
+}
+const SEARCH_NAMES = { "general": "Everywhere", "SLC-Hawaii": "Hawaii", "Month": "One month", "Mexico": "Mexico", "Deals": "Deals (trial)", "Caribbean": "Caribbean", "Alaska": "Alaska", "PVU": "Provo only" };
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function searchBadge(v) {
+  if (v.status === "ok") return badge(v.carry_on === "estimated" ? "warning" : "good",
+    `OK · ${v.results}${v.month ? ` · ${MONTHS[v.month - 1]}` : ""}${v.carry_on === "estimated" ? " · fees est.*" : ""}`);
+  if (v.status === "empty") return badge(v.runs_in_a_row >= 3 ? "critical" : "warning", `No results · ${v.runs_in_a_row} run${v.runs_in_a_row === 1 ? "" : "s"}`);
+  if (v.status === "failed") return badge("critical", "Failed");
+  return badge("neutral", { skipped: "Ran earlier today", "off-day": "Not a scan day", starts: "Not started", evenings: "Not this run" }[v.status] || "Not run");
+}
+// Used until the watcher writes its own schedule to status.json (it does from Dec 5, 2026).
+const DEFAULT_SCHEDULE = {
+  "general": { days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
+  "SLC-Hawaii": { days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
+  "Month": { days: ["Tue", "Wed", "Thu"], daily_from: "2026-12-27", evenings: true },
+  "Deals": { days: ["Mon", "Wed", "Fri"], once: true, trial: true },
+  "Mexico": { days: ["Mon", "Wed", "Fri"], from: "2026-12-27", once: true },
+  "Caribbean": { days: ["Tue"], from: "2026-12-27", once: true },
+  "Alaska": { days: ["Thu"], from: "2026-12-27", once: true },
+};
+const isProblem = v => v.status === "failed" || v.status === "empty";
+// The header's status pill: "All OK · 130 credits", or what needs a look. It links to Watcher health.
+// Visitors see "Prices as of …". The owner's devices (open the page once with #owner at the end of the
+// address) also see the health pill. Display only: status.json is public either way.
+const IS_OWNER = (() => {
+  try {
+    if (location.hash === "#owner") localStorage.setItem("owner", "1");
+    if (location.hash === "#owner-off") localStorage.removeItem("owner");
+    return localStorage.getItem("owner") === "1";
+  } catch (e) { return false; }
+})();
+function renderPill(status, newest) {
+  const pill = document.getElementById("updated");
+  pill.className = "status-pill";
+  pill.addEventListener("click", e => { e.preventDefault(); const d = document.getElementById("system"); d.open = true; d.scrollIntoView({ block: "start" }); });
+  if (!IS_OWNER) { const t = newest || status?.last_run; pill.replaceChildren(t ? `Prices as of ${utahTime(t)}` : "No data yet"); pill.title = "System status is at the bottom of the page."; return; }
+  if (!status) { pill.replaceChildren(newest ? `Prices as of ${utahTime(newest)}` : "No data yet"); return; }
+  const hours = (Date.now() - new Date(status.last_run)) / 3.6e6, left = status.credits_left;
+  const bad = (status.searches && Object.values(status.searches).some(v => v.status === "failed")) || status.errors?.length;
+  const [kind, text] = status.out_of_credits || (left != null && left < 20) ? ["critical", "Out of credits soon"]
+    : hours >= 26 ? ["critical", "Watcher overdue"]
+    : bad ? ["critical", "Search problem"]
+    : hours >= 14 ? ["warning", "Running late"]
+    : left != null && left < 50 ? ["warning", "Credits getting low"]
+    : ["good", "All OK"];
+  pill.classList.add(kind);
+  pill.title = `Last run ${utahTime(status.last_run)} (Utah time). Details in Watcher health.`;
+  pill.replaceChildren(...[el("span", { class: "dot" }), text, left != null ? el("span", { class: "credits", text: `· ${left} credits` }) : null].filter(Boolean));
+}
+function renderHealth(status) {
+  const box = document.getElementById("health");
+  box.replaceChildren();
+  document.getElementById("schedule").replaceChildren();
+  if (!status) {
+    box.append(el("div", { class: "card tile" },
+      el("div", { class: "label", text: "Status" }),
+      el("div", { class: "value", text: "No status yet" }),
+      el("div", { class: "detail", text: "It appears after the first run with the status file update." })));
+    return;
+  }
+  const runs = upcomingRuns();
+  // Last run
+  const hours = (Date.now() - new Date(status.last_run)) / 3.6e6;
+  const runKind = hours < 14 ? "good" : hours < 26 ? "warning" : "critical";
+  const runText = { good: "On schedule", warning: "Running late", critical: "Overdue" }[runKind];
+  const lastShort = new Date(status.last_run).toLocaleString("en-US", { timeZone: UTAH, weekday: "short", hour: "numeric", minute: "2-digit" }).replace(/ /g, "\u00a0");
+  box.append(el("div", { class: "card tile" },
+    el("div", { class: "label", text: "Last run" }),
+    el("div", { class: "value", text: ago(status.last_run) }),
+    el("div", { class: "detail" }, badge(runKind, runText), ` · ${lastShort}`),
+    el("div", { class: "detail", text: runs[0] ? `Next: ${whenText(runs[0].t).replace(/ /g, "\u00a0")}` : "" })));
+
+  // Credits (deal checks are part of the same credit budget)
+  const left = status.credits_left;
+  const credKind = left == null ? "neutral" : left <= 0 || status.out_of_credits ? "critical" : left < 20 ? "critical" : left < 50 ? "warning" : "good";
+  const meter = el("div", { class: "meter", "aria-hidden": "true" }, el("span"));
+  const perMonth = status.plan?.searches_per_month || 250;  // 250 = the free plan, if the account didn't say
+  const renews = status.plan?.renews;
+  meter.firstChild.style.width = `${Math.max(0, Math.min(100, ((left ?? 0) / perMonth) * 100))}%`;
+  box.append(el("div", { class: "card tile" },
+    el("div", { class: "label", text: "SerpAPI credits" }),
+    el("div", { class: "value" }, left == null ? "Unknown" : String(left),
+      left == null ? null : el("span", { class: "of", text: `of ${perMonth} / mo` })),
+    meter,
+    el("div", { class: "detail" }, badge(credKind, status.out_of_credits ? "Searches paused" :
+      { good: "Plenty", warning: "Getting low", critical: "Low", neutral: "Not checked" }[credKind]),
+      `${renews ? ` · resets\u00a0${fmtDay(renews).replace(/ /g, "\u00a0")}` : ""}${credKind === "good" || left == null ? "" : ` · about ${Math.round(Math.max(left, 0) / (status.scan_credits_per_day || 4.5))} days at ${status.scan_credits_per_day ? "about " + status.scan_credits_per_day : "4–5"} a day`}`),
+    el("div", { class: "detail", text: `Deal checks: ${status.deal_checks_used ?? 0} of ${status.deal_check_budget ?? 30} used` })));
+
+  // Searches: a summary, with the full schedule below it
+  const s = status.searches || {}, sched = status.schedule || DEFAULT_SCHEDULE;
+  const feeds = Object.entries(status.feeds || {}).map(([name, f]) => ({ name: `${name} feed`, problem: f.status !== "ok",
+    critical: f.runs_in_a_row >= 6, badge: f.status === "ok" ? badge("good", "OK")
+      : badge(f.runs_in_a_row >= 6 ? "critical" : "warning", `Failing · ${f.runs_in_a_row} run${f.runs_in_a_row === 1 ? "" : "s"}`) }));
+  const keys = Object.keys(SEARCH_NAMES).filter(k => k in s || k in sched);
+  const ran = keys.filter(k => ["ok", "failed", "empty"].includes(s[k]?.status));
+  const problems = [...ran.filter(k => isProblem(s[k])).map(k => ({ name: SEARCH_NAMES[k], critical: s[k].status === "failed" || s[k].runs_in_a_row >= 3,
+                      what: s[k].status === "failed" ? "failed" : "had no results" })),
+                    ...feeds.filter(f => f.problem).map(f => ({ ...f, what: "is failing" }))];
+  const okCount = ran.length + feeds.length - problems.length, total = ran.length + feeds.length;
+  const fares = ran.reduce((n, k) => n + (Number(s[k].results) || 0), 0);
+  const nextKeys = runs[0] ? keys.filter(k => runsOn(sched[k], runs[0])) : [];
+  const word = n => (problems.length === 1 ? "problem" : "problems");
+  const summary = status.out_of_credits ? badge("critical", "Paused: out of credits")
+    : problems.length ? badge(problems.some(p => p.critical) ? "critical" : "warning",
+        `${problems[0].name} ${problems[0].what}${problems.length > 1 ? ` +${problems.length - 1} more` : ""}`)
+    : badge("good", `${okCount} of ${total} ran`);
+  box.append(el("div", { class: "card tile" },
+    el("div", { class: "label", text: "Searches" }),
+    el("div", { class: "value", text: status.out_of_credits ? "Paused" : problems.length ? `${problems.length} ${word()}` : "All OK" }),
+    el("div", { class: "detail" }, summary, problems.length ? ` · ${okCount} of ${total} ran` : ` · ${fares} fares`),
+    el("div", { class: "detail", text: status.out_of_credits ? "Searches resume when credits renew"
+      : nextKeys.length ? `Next run: ${nextKeys.map(k => SEARCH_NAMES[k].replace(" (trial)", "")).join(", ")} · ${nextKeys.length} credit${nextKeys.length === 1 ? "" : "s"}` : "" })));
+
+  // The schedule: closed unless something is wrong (or you left it open)
+  const table = el("table");
+  table.append(el("thead", {}, el("tr", {}, el("th", { text: "Search" }), el("th", { text: "Last run" }),
+    el("th", { class: "runs", text: "Runs" }), el("th", { text: "Next" }))));
+  const body = el("tbody");
+  for (const k of keys) {
+    const next = runs.find(r => runsOn(sched[k], r));
+    body.append(el("tr", {}, el("td", { text: SEARCH_NAMES[k] }), el("td", {}, searchBadge(s[k] || { status: sched[k]?.from > utahDay(new Date().toISOString()) ? "starts" : "missing" })),
+      el("td", { class: "muted runs", text: sched[k] ? runsText(sched[k]) : "" }),
+      el("td", { class: "muted", text: next ? whenText(next.t).replace(/^./, c => c.toUpperCase()) : "—" })));
+  }
+  for (const f of feeds) {
+    body.append(el("tr", {}, el("td", { text: f.name }), el("td", {}, f.badge), el("td", { class: "muted runs", text: "Twice a day" }),
+      el("td", { class: "muted", text: runs[0] ? whenText(runs[0].t).replace(/^./, c => c.toUpperCase()) : "—" })));
+  }
+  table.append(body);
+  let open = false;
+  try { open = localStorage.getItem("scheduleOpen") === "1"; } catch (e) {}
+  const details = el("details", { class: "card schedule" }, el("summary", { text: "Search schedule" }), el("div", { class: "table-wrap" }, table));
+  if (status.carry_on_estimated_until) {
+    details.append(el("div", { class: "note small",
+      text: `* Carry-on pricing isn't working for the everywhere search, so it uses estimated fees until ${fmtDay(status.carry_on_estimated_until)}.` }));
+  }
+  details.open = open || problems.length > 0;
+  details.addEventListener("toggle", () => { try { localStorage.setItem("scheduleOpen", details.open ? "1" : "0"); } catch (e) {} });
+  document.getElementById("schedule").append(details);
+
+  const errBox = document.getElementById("errors");
+  errBox.replaceChildren();
+  if (status.errors?.length) {
+    const ul = el("ul");
+    for (const e of status.errors) ul.append(el("li", { text: e }));
+    errBox.append(el("div", { class: "card errors" }, badge("critical", `${status.errors.length} error${status.errors.length === 1 ? "" : "s"} last run`), ul));
+  }
+}
+
+// ---------- fare tables ----------
+// When the deal check found Google's price left the carry-on out (bag_est), the row shows the
+// checked price, as the alert does, so the fare, x4, badge and "alerts at" agree with the check.
+let CHECKS_STATUS = null;
+function withCheckedBag(r) {
+  const c = r.bag ? null : checkFor(r, CHECKS_STATUS);
+  if (!c || !c.bag_est || !(c.price > r.total) || c.status !== "ok") return r;
+  return { ...r, base: r.total, total: c.price, bag: c.bag_est };
+}
+function latestPerDestination(rows, scan) {
+  const mine = rows.filter(r => r.scan === scan);
+  if (!mine.length) return [];
+  const newest = Math.max(...mine.map(r => +new Date(r.observed_at)));
+  const best = new Map();
+  for (const r of mine) {
+    if (newest - new Date(r.observed_at) > FRESH_HOURS * 3.6e6) continue;
+    const cur = best.get(r.key);
+    // Latest observation wins; within one run, the cheaper fare.
+    if (!cur || r.observed_at > cur.observed_at || (r.observed_at === cur.observed_at && r.total < cur.total)) best.set(r.key, r);
+  }
+  return mergeTwins([...best.values()], mine).map(withCheckedBag).sort((a, b) => a.total / a.ceil - b.total / b.ceil);
+}
+// Explore lists every city an airport serves, so one fare can appear twice (Washington, D.C. and
+// Baltimore are both PVU-IAD). Same airport, dates, price and run = one row, named "First / Second"
+// in the order the search returned them (the watcher sends one alert the same way).
+function mergeTwins(list, rows) {
+  const order = new Map(rows.map((r, i) => [r, i]));
+  const groups = new Map();
+  for (const r of [...list].sort((a, b) => order.get(a) - order.get(b))) {
+    if (!r.airport) { groups.set(Symbol(), [r]); continue; }
+    const k = [r.airport, r.start_date, r.end_date, r.total, r.observed_at].join("|");
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(r);
+  }
+  return [...groups.values()].map(g => {
+    if (g.length === 1) return g[0];
+    const names = [...new Set(g.map(r => r.city))];
+    return { ...g[0], name: names.join(" / "), twins: g.slice(1).map(r => r.key) };
+  });
+}
+const shownName = r => r.name || r.city;
+// "Akron, OH": the city's state if its name is in only one state, else the airport's (Explore can
+// name a city an airport serves across a state line, like Baltimore for Washington Dulles).
+function stateOf(city, r) {
+  if (!r || r.country !== "United States" || city.includes(",")) return "";
+  return CITY_STATES[city] || AIRPORTS[r.airport]?.[2] || "";
+}
+const withState = (city, r) => { const st = stateOf(city, r); return st ? `${city}, ${st}` : city; };
+// Twins in one state get it once ("Miami / Fort Lauderdale, FL"), in two states each gets its own.
+function shownPlace(r) {
+  const names = shownName(r).split(" / "), states = [...new Set(names.map(c => stateOf(c, r)))];
+  if (states.length > 1) return names.map(c => withState(c, r)).join(" / ");
+  return states[0] ? `${names.join(" / ")}, ${states[0]}` : names.join(" / ");
+}
+function fmtDuration(mins) {
+  const m = Number(mins);
+  if (!Number.isFinite(m) || m <= 0) return "";
+  return `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m`;
+}
+function tripDetail(r) {
+  // Google's travel time is for the flight OUT only, layovers included (checked against the
+  // actual flights); the flight back isn't known unless the trip was deal-checked.
+  const stops = r.stops === "0" ? " · nonstop" : r.stops ? ` · ${r.stops} stop${r.stops === "1" ? "" : "s"}` : "";
+  const time = fmtDuration(r.flight_duration_min);
+  // Much slower than the fastest flight out seen for this destination: likely a long layover.
+  const fastest = FASTEST_OUT[r.key], mins = Number(r.flight_duration_min);
+  const slow = fastest && mins - fastest > SLOW_EXTRA_MIN
+    ? ` · ~${Math.round((mins - fastest) / 60)}h slower than its fastest (${fmtDuration(fastest)}), likely a long layover` : "";
+  return `${r.airline}${stops}${time ? ` · ${time} out` : ""}${slow}`;
+}
+const SLOW_EXTRA_MIN = 240;
+// Older rows have no departure airport: tell it from the airline, as the watcher now does
+// (Allegiant and Breeze fly only from PVU, American from both, every other airline from SLC).
+function airportFromAirline(r, status) {
+  if (!r.airline) return "";
+  const map = status?.pvu_airlines || { allegiant: "PVU", breeze: "PVU", american: "SLC/PVU" };
+  const names = r.airline.toLowerCase().split(/,\s*(?:and\s+)?|\s+and\s+/).map(x => x.trim()).filter(Boolean);
+  if (!names.length || names.includes("multiple airlines")) return "";
+  const labels = new Set(names.map(n => Object.entries(map).find(([k]) => n.startsWith(k))?.[1] || "SLC"));
+  return labels.size === 1 && !labels.has("SLC/PVU") ? [...labels][0] : "";
+}
+let FASTEST_OUT = {};
+// Deal checks (status.json) are keyed "SLC/PVU|City|start|end", like the watcher's deal keys.
+function checkFor(r, status) {
+  return status?.deal_checks?.[`SLC/PVU|${r.city}|${r.start_date}|${r.end_date}`] || null;
+}
+function clock(text) {
+  const m = /(\d{2}):(\d{2})$/.exec(String(text || ""));
+  if (!m) return "?";
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? "AM" : "PM"}`;
+}
+function legText(t) {
+  if (!t) return "";
+  const stops = t.layovers?.length
+    ? `${t.layovers.length} stop (${t.layovers.map(([a, d]) => `${fmtDuration(d)} in ${a}`).join(", ")})`
+    : "nonstop";
+  const total = fmtDuration(t.total_min);
+  return `${t.from} ${clock(t.depart)} → ${t.to} ${clock(t.arrive)} · ${stops}${total ? ` · ${total}` : ""}`;
+}
+function checkLines(c, status, folded = false) {
+  if (!c || !c.out) return [];
+  const lines = [];
+  if (c.cheapest && c.price != null && folded) {
+    // The fold's summary already says the checked price; this explains the cheaper fare it skipped.
+    lines.push(el("div", { class: "small", text: `Skipped the cheapest, ${money(c.cheapest.price)}: a layover over ${(status?.deal_check_max_layover_min ?? 240) / 60} hours (flight out ${legText(c.cheapest.out)}).` }));
+  } else if (c.cheapest && c.price != null) {
+    // The cheapest outbound had a long or overnight layover; the trip below avoids it.
+    lines.push(el("div", { class: "small", text: `Cheapest ${money(c.cheapest.price)} with a carry-on, flight out ${legText(c.cheapest.out)} (${fmtDay(c.checked_at.slice(0, 10))}).` }));
+    lines.push(el("div", { class: "small", text: `Without layovers over ${(status?.deal_check_max_layover_min ?? 240) / 60} hours: ${money(c.price)}:` }));
+  } else if (!folded) {
+    lines.push(el("div", { class: "small", text: `Checked ${c.price != null ? money(c.price) : ""} with a carry-on${c.bag_est ? " (est. bag fee added)" : ""} (${fmtDay(c.checked_at.slice(0, 10))}):` }));
+  }
+  const ins = c.insights;
+  if (ins && ins.typical_low != null && ins.typical_high != null) {
+    lines.push(el("div", { class: "small", text: `Google: ${ins.level || "typical"} price; typical ${money(ins.typical_low)}–${money(ins.typical_high)}`
+      + (ins.history_days ? `, last ${ins.history_days} days ${money(ins.history_min)}–${money(ins.history_max)}` : "") }));
+  }
+  lines.push(el("div", { class: "small", text: `Out: ${legText(c.out)}` }));
+  if (c.back) lines.push(el("div", { class: "small", text: `Back: ${legText(c.back)}` }));
+  if (c.bags_note) lines.push(el("div", { class: "small", text: `Bags: ${c.bags_note}` }));
+  const fares = (c.fares || []).filter(f => f.price != null);
+  if (fares.length) lines.push(el("div", { class: "small",
+    text: "Fares: " + fares.map(f => `${f.title || f.seller} ${money(f.price)}${f.bags?.length ? ` (${f.bags.join(", ")})` : ""}`).join("; ") }));
+  return lines;
+}
+// A checked trip folds into one line; tap it for the flights out and back and the bags.
+function checkedFold(c, status) {
+  const lines = checkLines(c, status, true);
+  if (!lines.length) return null;
+  const price = `${c.price != null ? money(c.price) : ""} with a carry-on${c.bag_est ? " (est.)" : ""}`;
+  return el("details", { class: "checked" }, el("summary", { text: `✓ Checked ${price} (${fmtDay(c.checked_at.slice(0, 10))})` }), el("div", {}, ...lines));
+}
+// The destination's name opens its chart under "One destination over time".
+function cityLink(r) {
+  const b = el("button", { type: "button", class: "city-link", title: `See ${r.city} over time`, text: shownPlace(r) });
+  b.addEventListener("click", () => showDestChart(r.key));
+  return b;
+}
+let showDestChart = () => {};
+let showFareRow = () => {};
+// Every fare has exactly one status: deal, bargain, usual, close or over. The fare table, the map
+// rows, the "Deals right now" cards and the alerts all read it from here.
+function fareStatus(r, status) {
+  const gap = r.total - r.ceil;
+  const bargain = status?.exceptional_discount_pct ?? 65;
+  if (gap > 0 && Number(r.discount_pct) >= bargain) return { kind: "bargain", gap };
+  if (gap <= 0 && usualPrice(r)) return { kind: "usual", gap };
+  // "Under" is measured from the "alerts at" line shown below it (10% under usual, when that is lower).
+  if (gap <= 0) return { kind: "deal", gap, under: Math.max(0, alertAt(r, status) - r.total) };
+  if (gap <= r.ceil * CLOSE_PCT) return { kind: "close", gap };
+  return { kind: "over", gap };
+}
+function statusCell(r, status) {
+  const st = fareStatus(r, status);
+  if (st.kind === "bargain") return badge("good", `Bargain · ${r.discount_pct}% off`);
+  if (st.kind === "usual") return badge("neutral", "Usual price");
+  if (st.kind === "deal") return badge("good", st.under === 0 ? "Deal · at the alert price" : `Deal · ${money(st.under)} under`);
+  if (st.kind === "close") return badge("warning", `Close · ${money(st.gap)} over`);
+  return badge("over", `Over · ${money(st.gap)} over`);
+}
+// Sort keys for the fare tables. Ties fall back to "closest to a deal", then destination.
+const SORTS = {
+  dest: r => r.city.toLowerCase(),
+  fare: r => r.total,
+  x4: r => r.total,
+  ceiling: r => r.ceil,
+  vs: r => vsInfo(r)?.pct ?? Infinity,  // biggest drop first; no usual price yet goes last
+  status: r => (usualPrice(r) ? 1 + CLOSE_PCT + r.total / r.ceil / 1000 : r.total / r.ceil),  // usual prices after "close"
+  trip: r => r.start_date,
+  discount: r => -(Number(r.discount_pct) || 0),  // biggest discount first
+};
+// Favorites (a star on each row) stay at the top of the table. Kept in this browser only.
+let FAVORITES = new Set();
+try { FAVORITES = new Set(JSON.parse(localStorage.getItem("favorites") || "[]")); } catch (e) {}
+function toggleFavorite(key) {
+  FAVORITES.has(key) ? FAVORITES.delete(key) : FAVORITES.add(key);
+  try { localStorage.setItem("favorites", JSON.stringify([...FAVORITES])); } catch (e) {}
+}
+// A destination's usual price and lowest price, from our own history (not Google's):
+// usual = median of its cheapest fare per day over the last USUAL_DAYS days (needs USUAL_MIN_DAYS days of data);
+// lowest = cheapest over the last LOW_DAYS days (the badge needs LOW_MIN_DAYS days of data).
+// Badges: "Lowest seen" at or below that low and LOW_BADGE_PCT% under usual; otherwise "Price drop" at DROP_PCT%.
+const USUAL_DAYS = 30, USUAL_MIN_DAYS = 7, LOW_DAYS = 90, LOW_MIN_DAYS = 14, DROP_PCT = 10, LOW_BADGE_PCT = 5;
+let USUAL = {};
+const dayNum = d => Date.parse(d + "T12:00:00Z") / 86400000;
+function computeUsual(rows) {
+  const byKey = new Map();
+  for (const r of rows) {
+    if (!byKey.has(r.key)) byKey.set(r.key, new Map());
+    const days = byKey.get(r.key);
+    if (!days.has(r.day) || r.total < days.get(r.day)) days.set(r.day, r.total);
+  }
+  const out = {};
+  for (const [key, days] of byKey) {
+    // Usual compares the latest fare with the days before it (as the watcher does for alerts);
+    // the lowest includes the latest day.
+    const today = Math.max(...[...days.keys()].map(dayNum)), recent = [], window = [];
+    for (const [d, v] of days) {
+      const age = today - dayNum(d);
+      if (age >= 1 && age <= USUAL_DAYS) recent.push(v);
+      if (age < LOW_DAYS) window.push([d, v]);
+    }
+    if (recent.length < USUAL_MIN_DAYS) continue;
+    recent.sort((a, b) => a - b);
+    const n = recent.length;
+    const median = n % 2 ? recent[(n - 1) / 2] : Math.round((recent[n / 2 - 1] + recent[n / 2]) / 2);
+    const [lowDay, low] = window.reduce((m, x) => (x[1] < m[1] || (x[1] === m[1] && x[0] < m[0]) ? x : m));
+    out[key] = { median, days: n, low, lowDay, lowDays: window.length };
+  }
+  return out;
+}
+// A deal, as the watcher decides alerts: under the ceiling and, once the place has a usual price
+// of its own, ALERT_DROP% or more under it (status.alert_min_drop_pct; 0 = the ceiling alone).
+let ALERT_DROP = DROP_PCT;
+const usualPrice = r => { const u = USUAL[r.key]; return u && ALERT_DROP && r.total <= r.ceil && r.total > u.median * (1 - ALERT_DROP / 100) ? u : null; };
+const isDeal = r => r.total <= r.ceil && !usualPrice(r);
+// What the watcher says this city alerts at (status.alert_lines); the alert price until it says.
+const alertAt = (r, status) => status?.alert_lines?.[r.key] ?? r.ceil;
+// The fare compared with its usual price. Deals fares use Google's usual price when we have none of our own.
+function vsInfo(r) {
+  const u = USUAL[r.key];
+  if (u) return { pct: Math.round((r.total / u.median - 1) * 100), usual: u.median, u };
+  if (Number(r.usual_price) > 0) return { pct: Math.round((r.total / Number(r.usual_price) - 1) * 100), usual: Number(r.usual_price), google: true };
+  return null;
+}
+const signedPct = p => (p === 0 ? "±0%" : `${p > 0 ? "+" : "−"}${Math.abs(p)}%`);
+function vsCell(r) {
+  const v = vsInfo(r);
+  if (!v) return el("td", { class: "r num", "data-k": "vs", title: `A usual price appears after ${USUAL_MIN_DAYS} days of data.` }, el("div", { class: "small muted-new", text: "New, no history yet" }));
+  const title = v.google ? `Google's usual price for this trip: ${money(v.usual)}`
+    : `Usual ${money(v.usual)}: median of ${v.u.days} days in the last ${USUAL_DAYS}. Lowest in ${LOW_DAYS} days: ${money(v.u.low)} on ${fmtDay(v.u.lowDay)}.`;
+  return el("td", { class: "r num", "data-k": "vs", title },
+    el("div", { class: "vs", text: signedPct(v.pct) }),
+    el("div", { class: "small", text: `${v.google ? "Google usual" : "usual"} ${money(v.usual)}` }));
+}
+function priceBadge(r) {
+  const v = vsInfo(r);
+  if (!v) return null;
+  if (v.u && v.u.lowDays >= LOW_MIN_DAYS && r.total <= v.u.low && v.pct <= -LOW_BADGE_PCT)
+    return el("div", {}, el("span", { class: "pill low", text: "★ Lowest seen" }));
+  if (v.pct <= -DROP_PCT) return el("div", {}, el("span", { class: "pill drop", text: "↓ Price drop" }));
+  return null;
+}
+function sortList(list, sort) {
+  if (!sort) return list;
+  const key = SORTS[sort.key] || SORTS.status;
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const fav = r => (FAVORITES.has(r.key) ? 0 : 1);
+  return [...list].sort((a, b) => fav(a) - fav(b) || sort.dir * cmp(key(a), key(b)) || cmp(SORTS.status(a), SORTS.status(b)) || cmp(a.city, b.city));
+}
+function starButton(r, boxId, sort) {
+  const on = FAVORITES.has(r.key);
+  const b = el("button", { type: "button", class: `star${on ? " on" : ""}`, "aria-pressed": on ? "true" : "false",
+                           title: on ? "Remove from favorites" : "Add to favorites", text: on ? "★" : "☆" });
+  b.addEventListener("click", () => { toggleFavorite(r.key); sort?.onFavorite ? sort.onFavorite() : null; });
+  return b;
+}
+function renderTable(boxId, list, family, status, limit, sort) {
+  const box = document.getElementById(boxId);
+  box.replaceChildren();
+  if (!list.length) { box.append(el("div", { class: "empty", text: "No recent fares yet." })); return; }
+  list = sortList(list, sort);
+  const table = el("table");
+  const head = el("tr");
+  // With one traveler the total is the per-person price, so that column is left out.
+  const cols = [["dest", "Destination"], ["fare", "Per person", "r"], ["vs", "vs. usual", "r"], family > 1 ? ["x4", `×${family} Travelers`, "r"] : null,
+                ["status", "Status"], ["trip", "Trip"], [null, ""]].filter(Boolean);
+  for (const [key, t, cls] of cols) {
+    const active = sort && key && sort.key === key;
+    const th = el("th", { class: cls, scope: "col", "aria-sort": active ? (sort.dir > 0 ? "ascending" : "descending") : null });
+    if (sort && key) {
+      const btn = el("button", { class: "sort", type: "button", title: `Sort by ${t}` }, t,
+        el("span", { class: "arrow", "aria-hidden": "true", text: active ? (sort.dir > 0 ? "▲" : "▼") : "" }));
+      btn.addEventListener("click", () => sort.onChange(key));
+      th.append(btn);
+    } else th.textContent = t;
+    head.append(th);
+  }
+  table.append(el("thead", {}, head));
+  const body = el("tbody");
+  const shown = limit ? list.slice(0, limit) : list;
+  for (const r of shown) {
+    const kind = fareStatus(r, status).kind;
+    const tr = el("tr", { class: kind === "deal" || kind === "bargain" ? "deal" : kind === "close" ? "close" : null, "data-key": r.key });
+    const check = checkFor(r, status);
+    const from = check?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU";
+    const route = r.airport ? `${from} - ${r.airport}` : from;
+    const place = [route, r.country !== "United States" ? r.country : null, regionOf(r, status)].filter(Boolean).join(" · ");
+    tr.append(...[
+      el("td", { "data-k": "dest" }, el("div", { class: "city" }, starButton(r, boxId, sort), cityLink(r)), el("div", { class: "small", text: place })),
+      el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city", text: priceText(r) }),
+        r.bag ? el("div", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null,
+        priceBadge(r)),
+      vsCell(r),
+      family > 1 ? el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family} Travelers`, text: money(r.total * family) }) : null,
+      el("td", { "data-k": "status" }, el("div", {}, statusCell(r, status)), el("div", { class: "small num", text: `alerts at ${money(alertAt(r, status))}`,
+          title: "The most this fare can cost and still alert: the alert price, or 10% under this city's usual price if that is lower." })),
+      el("td", { "data-k": "trip" }, el("div", { text: fmtTrip(r.start_date, r.end_date) }),
+        el("div", { class: "small", text: tripDetail(r) }),
+        checkedFold(checkFor(r, status), status)),
+      el("td", { "data-k": "link" }, gfLink(r, family, from))].filter(Boolean));
+    body.append(tr);
+  }
+  table.append(body);
+  box.append(table);
+  if (shown.some(isEstimate)) {
+    box.append(el("div", { class: "more small", text: "* Includes an estimated carry-on fee: the search couldn't price the carry-on itself, so the watcher added its typical fee for that airline." }));
+  }
+  if (limit && list.length > limit) {
+    const btn = el("button", { type: "button", text: `Show all ${list.length}` });
+    btn.addEventListener("click", () => (sort?.onShowAll ? sort.onShowAll() : renderTable(boxId, list, family, status, 0, sort)));
+    box.append(el("div", { class: "more" }, btn));
+  }
+}
+
+// ---------- map ----------
+// Pins use the coordinates Explore returns for each destination (status.places). The outlines are
+// pre-projected (map-geo.json); MAP_GEO.proj holds the same projections for the pins.
+// Map outlines: Natural Earth (public domain) via world-atlas and us-atlas, simplified and
+// pre-projected (conic equal-area) for a 1080 x 640 map with Alaska and Hawaii boxes, in
+// map-geo.json next to this page. It rarely changes, so it lives in its own file.
+let MAP_GEO = null;
+// airports.json (from OurAirports, North America and Hawaii): each airport's [lat, lon, state], by
+// code, for fares from searches that don't give a city's coordinates (like Deals); and the state of
+// each US city name that has only one, for the state after the city in the tables.
+let AIRPORTS = {}, CITY_STATES = {};
+const HOME = { lat: 40.5, lon: -111.9 };  // between SLC and PVU
+function mapPoint(lat, lon, force) {
+  const k = force || (lon < -150 && lat < 30 ? "hi" : lat > 51 && lon < -129 ? "ak" : "main");
+  const p = MAP_GEO.proj[k], r = Math.PI / 180;
+  const sy0 = Math.sin(p.par[0] * r), n = (sy0 + Math.sin(p.par[1] * r)) / 2, c = 1 + sy0 * (2 * n - sy0), r0 = Math.sqrt(c) / n;
+  const x = (((lon + p.rotate + 540) % 360) - 180) * r * n, rr = Math.sqrt(c - 2 * n * Math.sin(lat * r)) / n;
+  return [p.k * rr * Math.sin(x) + p.tx, -p.k * (r0 - rr * Math.cos(x)) + p.ty];
+}
+function mapBase() {
+  const g = MAP_GEO, P = g.paths, [ax, ay, aw, ah] = g.boxes.ak, [hx, hy, hw, hh] = g.boxes.hi;
+  return `<rect class="water" width="${g.W}" height="${g.H}"/><path class="land" d="${P.land}"/><path class="usa" d="${P.usa}"/>` +
+    `<path class="states" d="${P.states}"/><path class="borders" d="${P.borders}"/>` +
+    `<rect class="inset" x="${ax}" y="${ay}" width="${aw}" height="${ah}" rx="6"/><path class="usa" d="${P.ak}"/>` +
+    `<rect class="inset" x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="6"/><path class="usa" d="${P.hi}"/>`;
+}
+function mapOpenDefault() {
+  try { const v = localStorage.getItem("mapOpen"); if (v === "1" || v === "0") return v === "1"; } catch (e) {}
+  return !window.matchMedia("(max-width: 680px)").matches;  // open on a computer, closed on a phone
+}
+const MAP_VIEW = { x: 0, y: 0, w: 0 };  // the part of the map in view (kept while the page is open)
+function renderMap(list, family, status, showInTable) {
+  const box = document.getElementById("map"), details = document.getElementById("mapbox");
+  if (!MAP_GEO || !box) { details?.remove(); return; }
+  const W = MAP_GEO.W, H = MAP_GEO.H;
+  if (!MAP_VIEW.w) MAP_VIEW.w = W;
+  if (!details.dataset.ready) {
+    details.open = mapOpenDefault();
+    details.addEventListener("toggle", () => {
+      try { localStorage.setItem("mapOpen", details.open ? "1" : "0"); } catch (e) {}
+      if (details.open) details._draw?.();
+    });
+    details.dataset.ready = "1";
+  }
+  const places = status?.places || {};
+  const pins = list.map(r => ({ r, at: places[`${r.city}|${r.country}`] || AIRPORTS[r.airport]?.slice(0, 2) })).filter(p => p.at);
+  const missing = list.length - pins.length;
+  const kind = r => (isDeal(r) ? "deal" : r.total > r.ceil && r.total - r.ceil <= r.ceil * CLOSE_PCT ? "close" : "over");
+  // Well-known places get a grey price label before the other grey pins do, so the map always has
+  // familiar reference prices. Deals, close fares and starred places still come first.
+  const ANCHORS = new Set(["New York", "Los Angeles", "Chicago", "Miami", "Orlando", "Las Vegas", "Seattle", "Boston", "Washington, D.C.",
+    "Philadelphia", "Austin", "Honolulu", "San Juan", "Nassau", "Cancún", "Punta Cana", "Aruba", "Toronto"]);
+  const rank = p => (FAVORITES.has(p.r.key) ? 0 : 100) + { deal: 0, close: 10, over: ANCHORS.has(p.r.city) ? 12 : 20 }[kind(p.r)] + Math.min(p.r.total / p.r.ceil, 5) / (ANCHORS.has(p.r.city) && kind(p.r) === "over" ? 10 : 1);
+  // "All prices" keeps the grey pins; "Deals & close" hides them (starred places stay).
+  let showAll = true;
+  try { showAll = localStorage.getItem("mapAll") !== "0"; } catch (e) {}
+  const draw = () => {
+    if (!details.open) return;
+    box.replaceChildren();
+    const dot = c => el("i", { style: `background:var(${c})` });
+    box.append(el("div", { class: "map-bar" },
+      el("span", { text: "Per person, round trip" }),
+      el("span", { class: "seg", role: "group", "aria-label": "Which fares to show on the map" },
+        ...[[false, "Deals & close only"], [true, "Show all prices"]].map(([v, t]) => {
+          const b = el("button", { type: "button", text: t, "aria-pressed": String(showAll === v) });
+          b.addEventListener("click", () => { showAll = v; try { localStorage.setItem("mapAll", v ? "1" : "0"); } catch (e) {} draw(); });
+          return b; })),
+      el("span", { class: "map-legend" }, el("span", {}, dot("--good"), "Deal"), el("span", {}, dot("--warning"), "Close"),
+        el("span", {}, dot("--map-pin"), "Not a deal"), el("span", { style: "color:var(--drop-ink)", text: "↓ price drop" }),
+        el("span", {}, el("i", { style: "background:var(--series);box-shadow:0 0 0 3px var(--series-wash)" }), "Home"))));
+    const wrap = el("div", { class: "map-scroll" });
+    box.append(wrap);
+    const svg = svgEl("svg", { class: "map", role: "img", preserveAspectRatio: "xMidYMid meet",
+      "aria-label": `Map of ${pins.length} destinations and their fares; the table below has the same fares.` });
+    svg.innerHTML = mapBase();
+    const overlay = svgEl("g");
+    svg.append(overlay);
+    wrap.append(svg);
+    const zoomBtn = (t, label, f) => { const b = el("button", { type: "button", "aria-label": label, title: label, text: t }); b.addEventListener("click", f); return b; };
+    const controls = el("div", { class: "map-zoom" },
+      zoomBtn("+", "Zoom in", () => zoomAt(W / 2, H / 2, 1 / 1.6, true)), zoomBtn("−", "Zoom out", () => zoomAt(W / 2, H / 2, 1.6, true)),
+      zoomBtn("⤢", "Show the whole map", () => { setView(0, 0, W); }));
+    wrap.append(controls);
+    const pts = pins.filter(p => showAll || kind(p.r) !== "over" || FAVORITES.has(p.r.key)).map(p => { const [x, y] = mapPoint(p.at[0], p.at[1]); return { ...p, x, y }; });
+    const [hx0, hy0] = mapPoint(HOME.lat, HOME.lon);
+    let pop = null;
+    // Like Google Flights Explore: a dashed arc from home to the pin you point at, solid for the one you opened.
+    let arcLayer = null, arcLs = 1, selected = null, hovered = null;
+    const inInset = p => p.at[1] < -150 && p.at[0] < 30 || p.at[0] > 51 && p.at[1] < -129;
+    const bendTo = (x, y) => {
+      const dx = x - hx0, dy = y - hy0, d = Math.hypot(dx, dy) || 1, bend = Math.min(0.22 * d, 120);
+      // Bend the curve "up" (toward the top of the map), like a great-circle route on a flat map.
+      let nx = -dy / d, ny = dx / d; if (ny > 0) { nx = -nx; ny = -ny; }
+      return [(hx0 + x) / 2 + nx * bend, (hy0 + y) / 2 + ny * bend];
+    };
+    const arcPath = p => {
+      if (!inInset(p)) { const [cx, cy] = bendTo(p.x, p.y); return [`M${hx0},${hy0} Q${cx},${cy} ${p.x},${p.y}`, null]; }
+      // Alaska and Hawaii: head for where the place really is (off the map: Hawaii is due west,
+      // Alaska up and to the left) and stop at the map's edge; the line then picks up inside the box.
+      const box = MAP_GEO.boxes[p.at[0] < 30 ? "hi" : "ak"];
+      const [rx, ry] = mapPoint(p.at[0], p.at[1], "main"), [cx, cy] = bendTo(rx, ry);
+      const at = t => [(1 - t) ** 2 * hx0 + 2 * (1 - t) * t * cx + t * t * rx, (1 - t) ** 2 * hy0 + 2 * (1 - t) * t * cy + t * t * ry];
+      const out = ([x, y]) => x < 0 || y < 0 || x > W || y > H;
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (out(at(m))) hi = m; else lo = m; }
+      const t = lo, q1 = [hx0 + (cx - hx0) * t, hy0 + (cy - hy0) * t], [ex, ey] = at(t);  // de Casteljau: the curve up to the edge
+      // Inside the box, the line arrives from home's real direction as seen from there (Utah is
+      // east-northeast of Hawaii and southeast of Alaska): aim from the pin at home in the box's own
+      // projection and start where that line crosses the box's border.
+      const [kx, ky] = mapPoint(HOME.lat, HOME.lon, p.at[0] < 30 ? "hi" : "ak");
+      const dx = kx - p.x, dy = ky - p.y;
+      const ts = [dx > 0 ? (box[0] + box[2] - p.x) / dx : dx < 0 ? (box[0] - p.x) / dx : Infinity,
+                  dy > 0 ? (box[1] + box[3] - p.y) / dy : dy < 0 ? (box[1] - p.y) / dy : Infinity];
+      const k = Math.min(...ts, 1), ix = p.x + dx * k, iy = p.y + dy * k;
+      return [`M${hx0},${hy0} Q${q1[0]},${q1[1]} ${ex},${ey}`, `M${ix},${iy} L${p.x},${p.y}`];
+    };
+    // The part on the main map is drawn under the Alaska and Hawaii boxes, so a line heading off the
+    // map passes beneath them; the part inside a box is drawn on top of it.
+    const arcUnder = svgEl("g", { class: "arcs" });
+    svg.insertBefore(arcUnder, svg.querySelector("rect.inset"));
+    const drawArcs = () => {
+      if (!arcLayer) return;
+      arcLayer.replaceChildren(); arcUnder.replaceChildren();
+      for (const [p, solid] of [[selected, true], [hovered !== selected ? hovered : null, false]]) {
+        if (!p) continue;
+        const style = { class: `arc${solid ? " on" : ""}`, "stroke-width": 2 * arcLs, "stroke-dasharray": solid ? "none" : `${5 * arcLs} ${4 * arcLs}` };
+        const [mainD, boxD] = arcPath(p);
+        arcUnder.append(svgEl("path", { ...style, d: mainD }));
+        if (boxD) arcLayer.append(svgEl("path", { ...style, d: boxD }));
+      }
+      svg.querySelectorAll(".lab.hot").forEach(g => g.classList.remove("hot"));
+      for (const p of [selected, hovered]) p?.label?.classList.add("hot");
+    };
+    const hover = p => { hovered = p; drawArcs(); };
+    const close = () => { pop?.remove(); pop = null; selected = null; drawArcs(); svg.querySelectorAll(".pin.on").forEach(c => c.classList.remove("on")); };
+    const open = (p, circle) => {
+      close();
+      circle?.classList.add("on");
+      selected = p; drawArcs();
+      const r = p.r;
+      const x = el("button", { class: "x", type: "button", "aria-label": "Close", text: "×" });
+      x.addEventListener("click", close);
+      const check = checkFor(r, status);
+      const from = check?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC";
+      const toTable = el("button", { type: "button", text: "Trip details ↓", "aria-label": `${r.city} trip details in the table` });
+      toTable.addEventListener("click", () => { close(); showInTable(r.key); });
+      pop = el("div", { class: "map-pop", role: "dialog", "aria-label": r.city }, x,
+        el("div", {}, el("b", { text: `${shownName(r)} · ${priceText(r)}` })), el("div", {}, statusCell(r, status)),
+        el("div", { class: "small", text: fmtTrip(r.start_date, r.end_date) }),
+        el("div", { class: "links" }, gfLink(r, family, from), toTable));
+      wrap.append(pop);
+      // Next to the pin, inside the map.
+      const sb = svg.getBoundingClientRect(), wb = wrap.getBoundingClientRect(), f = sb.width / MAP_VIEW.w;
+      const px = (p.x - MAP_VIEW.x) * f + (sb.left - wb.left), py = (p.y - MAP_VIEW.y) * f + (sb.top - wb.top);
+      const pw = pop.offsetWidth, ph = pop.offsetHeight;
+      let left = px + 12, top = py - ph / 2;
+      if (left + pw > wrap.clientWidth - 8) left = px - pw - 12;
+      left = Math.max(8, left);
+      top = Math.max(8, Math.min(top, wrap.clientHeight - ph - 8));
+      pop.style.left = `${left}px`; pop.style.top = `${top}px`;
+    };
+    // Pins, labels and the home marker for the current view. Labels keep about the same size on
+    // screen, so zooming in leaves room for more of them.
+    const layout = () => {
+      const v = MAP_VIEW, vh = v.w * H / W;
+      overlay.replaceChildren();
+      const ls = v.w / Math.max(280, svg.getBoundingClientRect().width || W), pr = ls > 1 ? ls * 0.85 : ls;  // pins keep their size on screen
+      arcLayer = svgEl("g", { class: "arcs" }); arcLs = ls; overlay.append(arcLayer);
+      for (const p of pts) p.label = null;
+      const [ax, ay] = MAP_GEO.boxes.ak, [hx, hy] = MAP_GEO.boxes.hi;
+      for (const [x, y, t] of [[ax + 8 * ls, ay + 14 * ls, "Alaska"], [hx + 8 * ls, hy + 14 * ls, "Hawaii"]]) {
+        const tx = svgEl("text", { x, y, class: "inset-label", style: `font-size:${10 * ls}px` }); tx.textContent = t; overlay.append(tx);
+      }
+      const placed = [[ax, ay], [hx, hy]].map(([x, y]) => ({ x, y, w: 50 * ls, h: 20 * ls }));
+      const over = (q, o) => q.x < o.x + o.w && q.x + q.w > o.x && q.y < o.y + o.h && q.y + q.h > o.y;
+      const dots = [];
+      const hit = (q, dotsToo = true) => placed.some(o => over(q, o)) || (dotsToo && dots.some(o => over(q, o)));
+      const inView = q => q.x > v.x + 2 * ls && q.y > v.y + 2 * ls && q.x + q.w < v.x + v.w - 2 * ls && q.y + q.h < v.y + vh - 2 * ls;
+      for (const p of pts) dots.push({ x: p.x - 4 * ls, y: p.y - 4 * ls, w: 8 * ls, h: 8 * ls });
+      placed.push({ x: hx0 - 30 * ls, y: hy0 - 10 * ls, w: 60 * ls, h: 34 * ls });
+      placed.push({ x: v.x + v.w - 40 * ls, y: v.y, w: 40 * ls, h: 110 * ls });  // the zoom buttons
+      const labels = new Map();
+      const fs1 = 10 * ls, fs2 = 12 * ls, pad = 6 * ls, lh = 13 * ls, gap = 8 * ls;
+      for (const p of [...pts].sort((a, b) => rank(a) - rank(b))) {
+        const b = priceBadge(p.r), mark = b ? (b.textContent.startsWith("★") ? " ★" : " ↓") : "";
+        const price = priceText(p.r);
+        const w = Math.max(p.r.city.length * fs1 * 0.58, (price.length + mark.length) * fs2 * 0.62) + pad * 2, h = lh * 2 + 6 * ls;
+        const spots = [[p.x - w / 2, p.y - h - gap], [p.x + gap, p.y - h / 2], [p.x - w - gap, p.y - h / 2], [p.x - w / 2, p.y + gap]]
+          .map(([x, y]) => ({ x, y, w, h })).filter(inView);
+        // Deals and close fares always get a label: if every spot next to the pin is taken, try the
+        // corners, then let the label cover other pins (never another label).
+        const must = kind(p.r) !== "over";
+        const corners = must ? [[p.x + gap, p.y - h - gap], [p.x - w - gap, p.y - h - gap], [p.x + gap, p.y + gap], [p.x - w - gap, p.y + gap]]
+          .map(([x, y]) => ({ x, y, w, h })).filter(inView) : [];
+        const q = spots.find(q => !hit(q)) || corners.find(q => !hit(q))
+          || (must && ([...spots, ...corners].find(q => !hit(q, false)) || spots[0] || corners[0]));
+        if (q) { placed.push(q); labels.set(p, { ...q, price, mark }); }
+      }
+      for (const p of pts) {
+        const c = svgEl("circle", { class: `pin ${kind(p.r)}`, cx: p.x, cy: p.y, r: (labels.has(p) ? 4.5 : 3.5) * pr, tabindex: "0", "stroke-width": 1.5 * ls });
+        const t = svgEl("title"); t.textContent = `${p.r.city} ${money(p.r.total)} per person`; c.append(t);
+        c.addEventListener("click", e => { e.stopPropagation(); if (!dragged) open(p, c); });
+        c.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") hover(p); });
+        c.addEventListener("pointerleave", () => hover(null));
+        c.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(p, c); } });
+        overlay.append(c);
+        p.circle = c;
+      }
+      for (const [p, l] of labels) {
+        const g = svgEl("g", { class: `lab ${kind(p.r)}` });
+        g.append(svgEl("rect", { x: l.x, y: l.y, width: l.w, height: l.h, rx: 5 * ls, "stroke-width": ls }));
+        const t1 = svgEl("text", { x: l.x + pad, y: l.y + lh, class: "c", style: `font-size:${fs1}px` }); t1.textContent = p.r.city;  // the first city only, to keep labels short
+        const t2 = svgEl("text", { x: l.x + pad, y: l.y + lh * 2 + ls, class: "v", style: `font-size:${fs2}px` }); t2.textContent = l.price;
+        if (l.mark) { const m = svgEl("tspan", { class: l.mark.includes("★") ? "lo" : "dn" }); m.textContent = l.mark; t2.append(m); }
+        g.append(t1, t2);
+        g.addEventListener("click", e => { e.stopPropagation(); if (!dragged) open(p, p.circle); });
+        g.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") hover(p); });
+        g.addEventListener("pointerleave", () => hover(null));
+        p.label = g;
+        overlay.append(g);
+      }
+      const home = svgEl("g", { class: "home" });
+      home.append(svgEl("circle", { cx: hx0, cy: hy0, r: 10 * pr, class: "halo", "stroke-width": 1.2 * ls }),
+                  svgEl("circle", { cx: hx0, cy: hy0, r: 5 * pr, class: "dot", "stroke-width": 1.5 * ls }));
+      const ht = svgEl("text", { x: hx0, y: hy0 + 22 * ls, "text-anchor": "middle", style: `font-size:${10.5 * ls}px` }); ht.textContent = "SLC · PVU";
+      home.append(ht);
+      overlay.append(home);
+      drawArcs();  // keeps the opened pin's arc through zooming
+    };
+    // ----- zoom and pan -----
+    let frame = 0;
+    function setView(x, y, w) {
+      w = Math.min(W, Math.max(W / 8, w));
+      const h = w * H / W;
+      MAP_VIEW.w = w; MAP_VIEW.x = Math.min(Math.max(0, x), W - w); MAP_VIEW.y = Math.min(Math.max(0, y), H - h);
+      svg.setAttribute("viewBox", `${MAP_VIEW.x} ${MAP_VIEW.y} ${w} ${h}`);
+      svg.style.touchAction = w < W ? "none" : "pan-y";  // one finger scrolls the page until you zoom in
+      controls.lastChild.disabled = w >= W;
+      close();
+      cancelAnimationFrame(frame); frame = requestAnimationFrame(layout);
+    }
+    function zoomAt(mx, my, factor) {  // mx, my in map units; factor < 1 zooms in
+      const w = Math.min(W, Math.max(W / 8, MAP_VIEW.w * factor)), k = w / MAP_VIEW.w;
+      setView(mx - (mx - MAP_VIEW.x) * k, my - (my - MAP_VIEW.y) * k, w);
+    }
+    const toMap = (cx, cy) => {
+      const b = svg.getBoundingClientRect(), f = MAP_VIEW.w / b.width;
+      return [MAP_VIEW.x + (cx - b.left) * f, MAP_VIEW.y + (cy - b.top) * f];
+    };
+    svg.addEventListener("wheel", e => {
+      if (!e.ctrlKey && !e.metaKey) return;  // plain scrolling still scrolls the page
+      e.preventDefault();
+      const [mx, my] = toMap(e.clientX, e.clientY);
+      zoomAt(mx, my, Math.exp(e.deltaY * 0.0025));
+    }, { passive: false });
+    svg.addEventListener("dblclick", e => { e.preventDefault(); const [mx, my] = toMap(e.clientX, e.clientY); zoomAt(mx, my, 1 / 1.8); });
+    const down = new Map();
+    let start = null, dragged = false;
+    svg.addEventListener("pointerdown", e => {
+      down.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      dragged = false;
+      start = { view: { ...MAP_VIEW }, pts: new Map([...down].map(([k, v]) => [k, { ...v }])) };
+    });
+    svg.addEventListener("pointermove", e => {
+      if (!down.has(e.pointerId) || !start) return;
+      down.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const b = svg.getBoundingClientRect(), f = start.view.w / b.width;
+      const now = [...down.values()], was = [...start.pts.values()];
+      if (now.length >= 2 && was.length >= 2) {  // pinch
+        const d = (a, c) => Math.hypot(a.x - c.x, a.y - c.y), mid = (a, c) => ({ x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 });
+        const k = d(was[0], was[1]) / Math.max(10, d(now[0], now[1])), m0 = mid(was[0], was[1]), m1 = mid(now[0], now[1]);
+        const w = Math.min(W, Math.max(W / 8, start.view.w * k)), kk = w / start.view.w;
+        const ax = start.view.x + (m0.x - b.left) * f, ay = start.view.y + (m0.y - b.top) * f;
+        setView(ax - (m1.x - b.left) * f * kk, ay - (m1.y - b.top) * f * kk, w);
+        dragged = true;
+      } else if (start.view.w < W) {  // drag to pan, once zoomed in
+        const p0 = start.pts.get(e.pointerId);
+        if (!p0) return;
+        const dx = e.clientX - p0.x, dy = e.clientY - p0.y;
+        if (!dragged && Math.hypot(dx, dy) < 5) return;
+        dragged = true;
+        svg.setPointerCapture?.(e.pointerId);
+        setView(start.view.x - dx * f, start.view.y - dy * f, start.view.w);
+      }
+    });
+    const up = e => {
+      down.delete(e.pointerId);
+      start = down.size ? { view: { ...MAP_VIEW }, pts: new Map([...down].map(([k, v]) => [k, { ...v }])) } : null;
+      setTimeout(() => { if (!down.size) dragged = false; }, 0);
+    };
+    svg.addEventListener("pointerup", up);
+    svg.addEventListener("pointercancel", up);
+    svg.addEventListener("click", () => { if (!dragged) close(); });
+    wrap.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+    setView(MAP_VIEW.x, MAP_VIEW.y, MAP_VIEW.w);
+    if (missing > 0) box.append(el("div", { class: "map-note small",
+      text: `${missing} destination${missing === 1 ? " isn't" : "s aren't"} on the map: ${missing === 1 ? "its" : "their"} location isn't known yet.` }));
+    box.append(el("div", { class: "map-note small", text: window.matchMedia("(pointer: coarse)").matches
+      ? "Pinch or use + and − to zoom; drag to move around once zoomed in."
+      : "Zoom with + and −, double-click, or Ctrl/⌘ + scroll; drag to move around once zoomed in." }));
+  };
+  details._draw = draw;
+  draw();
+  if (!box.dataset.resize) {
+    let t; window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => details._draw?.(), 200); });
+    box.dataset.resize = "1";
+  }
+}
+
+// ---------- smooth lines ----------
+// A monotone cubic curve through the points (no overshoot, so a curve never dips below the lowest
+// real price or above the highest). P is [[x, y], ...]; with move=false it continues an open path.
+function curvePath(P, move = true) {
+  const n = P.length;
+  if (n < 2) return move ? `M${P[0][0]},${P[0][1]}` : "";
+  const dx = [], sl = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = P[i + 1][0] - P[i][0] || 1e-6; sl[i] = (P[i + 1][1] - P[i][1]) / dx[i]; }
+  const m = [sl[0]];
+  for (let i = 1; i < n - 1; i++) m[i] = sl[i - 1] * sl[i] <= 0 ? 0 : (sl[i - 1] + sl[i]) / 2;
+  m[n - 1] = sl[n - 2];
+  for (let i = 0; i < n - 1; i++) {
+    if (sl[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i] / sl[i], b = m[i + 1] / sl[i], h = a * a + b * b;
+    if (h > 9) { const t = 3 / Math.sqrt(h); m[i] = t * a * sl[i]; m[i + 1] = t * b * sl[i]; }
+  }
+  let d = move ? `M${P[0][0].toFixed(1)},${P[0][1].toFixed(1)}` : "";
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    d += `C${(P[i][0] + h).toFixed(1)},${(P[i][1] + m[i] * h).toFixed(1)} ${(P[i + 1][0] - h).toFixed(1)},${(P[i + 1][1] - m[i + 1] * h).toFixed(1)} ${P[i + 1][0].toFixed(1)},${P[i + 1][1].toFixed(1)}`;
+  }
+  return d;
+}
+
+// ---------- line chart (one series + ceiling) ----------
+function lineChart(container, points, ceiling, opts = {}) {
+  container.replaceChildren();
+  container.classList.add("chart");
+  if (!points.length) { container.append(el("div", { class: "empty", text: "No data yet." })); return; }
+  const W = opts.width || 260, H = opts.height || 140;
+  const m = { l: 44, r: 12, t: 10, b: 22 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const vals = points.map(p => p.v).concat([ceiling]);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = Math.max((hi - lo) * 0.12, 10);
+  lo = Math.max(0, lo - pad); hi = hi + pad;
+  const step = niceStep((hi - lo) / 3);
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const t0 = +new Date(points[0].d + "T12:00:00"), t1 = +new Date(points[points.length - 1].d + "T12:00:00");
+  const span = Math.max(t1 - t0, 1);
+  const x = d => m.l + (points.length === 1 ? iw / 2 : ((+new Date(d + "T12:00:00") - t0) / span) * iw);
+  const y = v => m.t + ih - ((v - lo) / (hi - lo)) * ih;
+
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img",
+    "aria-label": opts.label || "Price over time" });
+  for (let v = lo; v <= hi + 0.001; v += step) {
+    svg.append(svgEl("line", { class: "grid", x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) }));
+    const t = svgEl("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end" }); t.textContent = money(v); svg.append(t);
+  }
+  svg.append(svgEl("rect", { class: "zone", x: m.l, y: y(ceiling), width: iw, height: Math.max(0, m.t + ih - y(ceiling)) }));
+  svg.append(svgEl("line", { class: "ceiling", x1: m.l, x2: W - m.r, y1: y(ceiling), y2: y(ceiling) }));
+  svg.append(svgEl("line", { class: "axis", x1: m.l, x2: W - m.r, y1: m.t + ih, y2: m.t + ih }));
+  // first and last date on the x-axis
+  const xl = [points[0]]; if (points.length > 1) xl.push(points[points.length - 1]);
+  xl.forEach((p, i) => {
+    const t = svgEl("text", { x: x(p.d), y: H - 6, "text-anchor": points.length === 1 ? "middle" : i === 0 ? "start" : "end" });
+    t.textContent = fmtDay(p.d); svg.append(t);
+  });
+  if (points.length > 1) {
+    const d = curvePath(points.map(p => [x(p.d), y(p.v)]));
+    svg.append(svgEl("path", { class: "area", d: `${d}L${x(points[points.length - 1].d)},${m.t + ih}L${x(points[0].d)},${m.t + ih}Z` }));
+    svg.append(svgEl("path", { class: "line", d }));
+  }
+  const last = points[points.length - 1];
+  svg.append(svgEl("circle", { class: "pt", cx: x(last.d), cy: y(last.v), r: 4.5 }));
+  const lastLabel = svgEl("text", { x: Math.min(x(last.d), W - m.r), y: y(last.v) - 9, "text-anchor": "end" });
+  lastLabel.textContent = money(last.v) + (last.est ? "*" : ""); lastLabel.style.fill = "var(--ink)"; svg.append(lastLabel);
+
+  // hover: crosshair snaps to the nearest day
+  const cross = svgEl("line", { class: "cross", y1: m.t, y2: m.t + ih, visibility: "hidden" });
+  const dot = svgEl("circle", { class: "pt", r: 4.5, visibility: "hidden" });
+  svg.append(cross, dot);
+  const hit = svgEl("rect", { class: "hit", x: m.l, y: 0, width: iw, height: H, tabindex: 0 });
+  svg.append(hit);
+  container.append(svg);
+  const tip = el("div", { class: "tip" });
+  container.append(tip);
+  let idx = points.length - 1;
+  function show(i) {
+    idx = Math.max(0, Math.min(points.length - 1, i));
+    const p = points[idx];
+    cross.setAttribute("x1", x(p.d)); cross.setAttribute("x2", x(p.d)); cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", x(p.d)); dot.setAttribute("cy", y(p.v)); dot.setAttribute("visibility", "visible");
+    const diff = Math.round(p.v - ceiling);
+    tip.replaceChildren(...[el("strong", { text: money(p.v) + (p.est ? "*" : "") }), fmtDay(p.d) + (p.note ? ` · ${p.note}` : ""),
+      p.est ? el("div", { class: "small", text: "* includes an estimate" }) : null,
+      el("div", { class: "small", text: diff === 0 ? "At the alert price (would alert)" : diff < 0 ? `${money(-diff)} under alert price` : `${money(diff)} over alert price` })].filter(Boolean));
+    tip.style.display = "block";
+    const box = svg.getBoundingClientRect(), scale = box.width / W;
+    const px = x(p.d) * scale, tw = tip.offsetWidth;
+    tip.style.left = `${Math.max(0, Math.min(box.width - tw, px - tw / 2))}px`;
+    tip.style.top = `${Math.max(0, y(p.v) * scale - tip.offsetHeight - 12)}px`;
+  }
+  function hide() { cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); tip.style.display = "none"; }
+  hit.addEventListener("pointermove", e => {
+    const box = svg.getBoundingClientRect(), sx = (e.clientX - box.left) * (W / box.width);
+    let best = 0, bd = Infinity;
+    points.forEach((p, i) => { const dd = Math.abs(x(p.d) - sx); if (dd < bd) { bd = dd; best = i; } });
+    show(best);
+  });
+  hit.addEventListener("pointerleave", hide);
+  hit.addEventListener("focus", () => show(idx));
+  hit.addEventListener("blur", hide);
+  hit.addEventListener("keydown", e => {
+    if (e.key === "ArrowLeft") { show(idx - 1); e.preventDefault(); }
+    if (e.key === "ArrowRight") { show(idx + 1); e.preventDefault(); }
+  });
+}
+// One region's panel: the typical city (median of each city's price as a percent of its own usual),
+// the cheapest city that day (the band's lower edge) and the zone 10% or more under usual.
+function regionChart(container, series, label) {
+  container.replaceChildren();
+  container.classList.add("chart");
+  const W = 260, H = 140, m = { l: 44, r: 12, t: 10, b: 22 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b, lo = 70, hi = 125;
+  const t0 = +new Date(series[0].d + "T12:00:00"), t1 = +new Date(series[series.length - 1].d + "T12:00:00");
+  const span = Math.max(t1 - t0, 1);
+  const x = d => m.l + (series.length === 1 ? iw / 2 : ((+new Date(d + "T12:00:00") - t0) / span) * iw);
+  const y = v => m.t + ih - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * ih;
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label });
+  for (const v of [80, 100, 120]) {
+    svg.append(svgEl("line", { class: "grid", x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) }));
+    const t = svgEl("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end" }); t.textContent = v + "%"; svg.append(t);
+  }
+  svg.append(svgEl("rect", { class: "zone", x: m.l, y: y(100 - ALERT_DROP), width: iw, height: m.t + ih - y(100 - ALERT_DROP) }));
+  svg.append(svgEl("line", { class: "ceiling", x1: m.l, x2: W - m.r, y1: y(100 - ALERT_DROP), y2: y(100 - ALERT_DROP) }));
+  svg.append(svgEl("line", { class: "axis", x1: m.l, x2: W - m.r, y1: m.t + ih, y2: m.t + ih }));
+  const xl = [series[0]]; if (series.length > 1) xl.push(series[series.length - 1]);
+  xl.forEach((p, i) => {
+    const t = svgEl("text", { x: x(p.d), y: H - 6, "text-anchor": series.length === 1 ? "middle" : i === 0 ? "start" : "end" });
+    t.textContent = fmtDay(p.d); svg.append(t);
+  });
+  if (series.length > 1) {
+    const top = series.map(p => [x(p.d), y(p.min)]), mid = series.map(p => [x(p.d), y(p.med)]), back = [...mid].reverse();
+    svg.append(svgEl("path", { class: "area", d: `${curvePath(top)}L${back[0][0].toFixed(1)},${back[0][1].toFixed(1)}${curvePath(back, false)}Z` }));
+    svg.append(svgEl("path", { class: "line", d: curvePath(mid) }));
+  }
+  const last = series[series.length - 1];
+  svg.append(svgEl("circle", { class: "pt", cx: x(last.d), cy: y(last.med), r: 4.5 }));
+  const lastLabel = svgEl("text", { x: Math.min(x(last.d), W - m.r), y: y(last.med) - 9, "text-anchor": "end" });
+  lastLabel.textContent = Math.round(last.med) + "%"; lastLabel.style.fill = "var(--ink)"; svg.append(lastLabel);
+
+  const cross = svgEl("line", { class: "cross", y1: m.t, y2: m.t + ih, visibility: "hidden" });
+  const dot = svgEl("circle", { class: "pt", r: 4.5, visibility: "hidden" });
+  svg.append(cross, dot);
+  const hit = svgEl("rect", { class: "hit", x: m.l, y: 0, width: iw, height: H, tabindex: 0 });
+  svg.append(hit);
+  container.append(svg);
+  const tip = el("div", { class: "tip" });
+  container.append(tip);
+  let idx = series.length - 1;
+  function show(i) {
+    idx = Math.max(0, Math.min(series.length - 1, i));
+    const p = series[idx];
+    cross.setAttribute("x1", x(p.d)); cross.setAttribute("x2", x(p.d)); cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", x(p.d)); dot.setAttribute("cy", y(p.med)); dot.setAttribute("visibility", "visible");
+    tip.replaceChildren(el("strong", { text: `${Math.round(p.med)}% of usual` }), fmtDay(p.d),
+      el("div", { class: "small", text: `Cheapest: ${p.city} at ${Math.round(p.min)}%` }));
+    tip.style.display = "block";
+    const box = svg.getBoundingClientRect(), scale = box.width / W;
+    const px = x(p.d) * scale, tw = tip.offsetWidth;
+    tip.style.left = `${Math.max(0, Math.min(box.width - tw, px - tw / 2))}px`;
+    tip.style.top = `${Math.max(0, y(p.med) * scale - tip.offsetHeight - 12)}px`;
+  }
+  function hide() { cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); tip.style.display = "none"; }
+  hit.addEventListener("pointermove", e => {
+    const box = svg.getBoundingClientRect(), sx = (e.clientX - box.left) * (W / box.width);
+    let best = 0, bd = Infinity;
+    series.forEach((p, i) => { const dd = Math.abs(x(p.d) - sx); if (dd < bd) { bd = dd; best = i; } });
+    show(best);
+  });
+  hit.addEventListener("pointerleave", hide);
+  hit.addEventListener("focus", () => show(idx));
+  hit.addEventListener("blur", hide);
+  hit.addEventListener("keydown", e => {
+    if (e.key === "ArrowLeft") { show(idx - 1); e.preventDefault(); }
+    if (e.key === "ArrowRight") { show(idx + 1); e.preventDefault(); }
+  });
+}
+// Each region's days: the typical city's percent of usual and the cheapest city's, from every
+// watched city in the region with USUAL_MIN_DAYS days of data in the last USUAL_DAYS days.
+function regionSeries(regionRows) {
+  const byKey = new Map();
+  let newest = 0;
+  for (const r of regionRows) newest = Math.max(newest, dayNum(r.day));
+  for (const r of regionRows) {
+    if (newest - dayNum(r.day) >= USUAL_DAYS) continue;
+    if (!byKey.has(r.key)) byKey.set(r.key, new Map());
+    const d = byKey.get(r.key);
+    if (!d.has(r.day) || r.total < d.get(r.day)) d.set(r.day, r.total);
+  }
+  const usual = new Map();
+  for (const [k, d] of byKey) {
+    if (d.size < USUAL_MIN_DAYS) continue;
+    const v = [...d.values()].sort((a, b) => a - b), n = v.length;
+    usual.set(k, n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2);
+  }
+  const days = [...new Set([...byKey.values()].flatMap(d => [...d.keys()]))].sort();
+  const series = [];
+  for (const day of days) {
+    const v = [];
+    for (const [k, u] of usual) if (byKey.get(k).has(day)) v.push({ city: k.split("|")[1], r: byKey.get(k).get(day) / u * 100 });
+    if (!v.length) continue;
+    const r = v.map(x => x.r).sort((a, b) => a - b), n = r.length;
+    const low = v.reduce((a, x) => (x.r < a.r ? x : a));
+    series.push({ d: day, med: n % 2 ? r[(n - 1) / 2] : (r[n / 2 - 1] + r[n / 2]) / 2, min: low.r, city: low.city });
+  }
+  return { series, cities: usual.size };
+}
+function niceStep(raw) {
+  const p = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1))));
+  for (const k of [1, 2, 2.5, 5, 10]) if (raw <= k * p) return k * p;
+  return 10 * p;
+}
+function dailyCheapest(rows) {
+  const byDay = new Map();
+  for (const r of rows) {
+    const cur = byDay.get(r.day);
+    if (!cur || r.total < cur.v) byDay.set(r.day, { d: r.day, v: r.total, note: r.city, ceil: r.ceil, est: isEstimate(r) });
+  }
+  return [...byDay.values()].sort((a, b) => a.d.localeCompare(b.d));
+}
+function dataTable(details, headers, rows) {
+  details.querySelectorAll("table").forEach(t => t.remove());
+  const t = el("table"), h = el("tr");
+  headers.forEach(x => h.append(el("th", { scope: "col", text: x })));
+  t.append(el("thead", {}, h));
+  const b = el("tbody");
+  rows.forEach(r => { const tr = el("tr"); r.forEach(c => tr.append(el("td", { text: c }))); b.append(tr); });
+  t.append(b);
+  details.append(t);
+}
+
+// ---------- page ----------
+// Travelers: 1-9 (Google Flights and most airlines book at most 9 people at once).
+// Starts at 4 and remembers this browser's choice.
+const travelersSel = document.getElementById("travelers");
+// A first visit starts at 1 traveler; after that, each browser remembers what was picked.
+function initTravelers() {
+  let saved = null;
+  try { saved = localStorage.getItem("travelers"); } catch (e) {}
+  const n = Number(saved || 1);
+  travelersSel.value = String(n >= 1 && n <= 9 ? Math.round(n) : 1);
+}
+const ALERT_ROWS = 5;
+// What the watcher saw when it sent an alert: the run's fare for that city (dates, ceiling) and the
+// city's usual price then (median of its daily cheapest over the 30 days before, 7 days needed).
+function alertContext(a, rows) {
+  const sent = +new Date(a.sent_at), day = utahDay(a.sent_at);
+  const mine = rows.filter(r => r.scan === "direct" && (r.city === a.city || a.city.split(" / ")[0] === r.city));
+  let seen = null;
+  for (const r of mine) {
+    const gap = Math.abs(+new Date(r.observed_at) - sent);
+    if (gap < 3 * 3.6e6 && (!seen || Math.abs(r.total - a.price) < Math.abs(seen.total - a.price))) seen = r;
+  }
+  const daily = new Map();
+  for (const r of mine) {
+    const age = dayNum(day) - dayNum(r.day);
+    if (age > 0 && age <= USUAL_DAYS && (!daily.has(r.day) || r.total < daily.get(r.day))) daily.set(r.day, r.total);
+  }
+  const v = [...daily.values()].sort((x, y) => x - y), n = v.length;
+  const usual = n >= USUAL_MIN_DAYS ? (n % 2 ? v[(n - 1) / 2] : Math.round((v[n / 2 - 1] + v[n / 2]) / 2)) : null;
+  return { seen, usual, days: n };
+}
+// ---------- deals right now ----------
+// Cards for every fare whose status is Deal (or Bargain), best first, and "Almost there" links for
+// the Close ones. Built from the same fareStatus() as the fare table, never hardcoded.
+let dealsExpanded = false;
+const fromAirport = (r, status) => checkFor(r, status)?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU";
+function dealCard(r, family, status) {
+  const st = fareStatus(r, status), v = vsInfo(r), usual = USUAL[r.key];
+  const place = r.country !== "United States" ? r.country : regionOf(r, status);
+  const tags = [];
+  const pb = priceBadge(r);
+  if (pb) tags.push(...pb.childNodes);
+  if (!usual && !(Number(r.usual_price) > 0)) tags.push(el("span", { class: "pill new", text: "New city" }));
+  let save;
+  if (st.kind === "bargain") save = `Bargain: ${r.discount_pct}% below Google's usual price`;
+  else if (v && v.pct < 0) save = `${Math.abs(v.pct)}% below usual (${money(v.usual)}) · ${money(st.under)} under`;
+  else save = st.under === 0 ? `At the alert price · alerts at ${money(alertAt(r, status))}` : `${money(st.under)} under · alerts at ${money(alertAt(r, status))}`;
+  const ctx = !v ? "Usual price builds after 7 days of data." : v.google ? "Usual price from Google, not yet our own history." : null;
+  const from = fromAirport(r, status);
+  const check = checkedFold(checkFor(r, status), status);
+  return el("div", { class: "card deal-card" },
+    el("div", {}, el("div", { class: "name", text: shownPlace(r) }), el("div", { class: "small", text: [r.airport, place].filter(Boolean).join(" · ") })),
+    tags.length ? el("div", { class: "tags" }, ...tags) : null,
+    el("div", { class: "big" }, priceText(r), el("span", { class: "per", text: "per person" })),
+    family > 1 ? el("div", { class: "small num", text: `${money(r.total * family)} for ${family}` }) : null,
+    el("div", { class: "save", text: save }),
+    el("div", { class: "small", text: `${fmtTrip(r.start_date, r.end_date)} · ${tripDetail(r)}` }),
+    check,
+    isEstimate(r) ? el("div", { class: "ctx", text: `* includes an estimated ${money(r.bag)} bag fee` }) : null,
+    ctx ? el("div", { class: "ctx", text: ctx }) : null,
+    el("a", { class: "btn", href: flightsLink(r, family, from), target: "_blank", rel: "noopener noreferrer",
+      "aria-label": `Check ${r.city}, ${fmtTrip(r.start_date, r.end_date)}, on Google Flights (opens in a new tab)`, text: "Check on Google Flights" }));
+}
+function renderDeals(direct, family, status, onPick) {
+  const grid = document.getElementById("deals-grid"), more = document.getElementById("deals-more"), almost = document.getElementById("deals-almost");
+  const head = document.getElementById("h-deals");
+  grid.replaceChildren(); more.replaceChildren(); almost.replaceChildren();
+  const list = direct.filter(r => regionOf(r, status) !== NOT_WATCHED);
+  const deals = list.filter(r => ["deal", "bargain"].includes(fareStatus(r, status).kind))
+    .sort((a, b) => (fareStatus(b, status).under ?? 0) - (fareStatus(a, status).under ?? 0) || a.total - b.total);
+  const close = list.filter(r => fareStatus(r, status).kind === "close").sort((a, b) => (a.total - a.ceil) - (b.total - b.ceil));
+  head.replaceChildren(...(deals.length ? [el("span", { class: "good-num", text: String(deals.length) }), ` deal${deals.length === 1 ? "" : "s"} right now`] : ["No deals right now"]));
+  const phone = window.matchMedia("(max-width: 680px)").matches;
+  const shown = phone && !dealsExpanded ? deals.slice(0, 2) : deals;
+  for (const r of shown) grid.append(dealCard(r, family, status));
+  if (shown.length < deals.length) {
+    const rest = deals.slice(shown.length), names = rest.map(r => r.city);
+    const btn = el("button", { type: "button", text: `See ${rest.length} more deal${rest.length === 1 ? "" : "s"}: ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}` });
+    btn.addEventListener("click", () => { dealsExpanded = true; renderDeals(direct, family, status, onPick); });
+    more.append(btn);
+  }
+  if (close.length) {
+    almost.append(el("span", { text: "Almost there:" }));
+    for (const r of close.slice(0, 6)) {
+      const b = el("button", { type: "button", title: `${r.city} in the fare table`, text: `${r.city} ${money(r.total)} · ${money(r.total - r.ceil)} over` });
+      b.addEventListener("click", () => onPick(r.key));
+      almost.append(b);
+    }
+    if (close.length > 6) almost.append(el("span", { text: `+${close.length - 6} more in the table` }));
+  }
+}
+
+// What the same place costs now, next to what it cost when the alert went out.
+function todayCell(a, row, seen) {
+  if (!row) return el("td", { class: "r num", "data-k": "today" }, el("div", { class: "small", text: "No longer tracked" }));
+  const diff = row.total - a.price;
+  const main = diff <= 0 ? el("div", { class: "good-num", text: `${priceText(row)} · still live` })
+    : el("div", { class: "muted", text: `${priceText(row)} · gone, up ${money(diff)}` });
+  const moved = seen && (seen.start_date !== row.start_date || seen.end_date !== row.end_date);
+  return el("td", { class: "r num", "data-k": "today", title: "The cheapest fare to this place in the latest scan" }, main,
+    moved ? el("div", { class: "small", text: `${fmtTrip(row.start_date, row.end_date)} now` }) : null);
+}
+function renderAlerts(status, direct = [], rows = [], showAll = false) {
+  const box = document.getElementById("alerts");
+  box.replaceChildren();
+  const list = status?.recent_alerts || [];
+  if (!list.length) { box.append(el("div", { class: "empty", text: "No alerts yet." })); return; }
+  // The fare row for an alert's city, if it's still in the table (a merged row matches either city).
+  const rowFor = city => direct.find(r => r.city === city || shownName(r) === city || shownName(r).split(" / ").includes(city));
+  const table = el("table", { class: "alerts" });
+  // Same columns, in the same order, as the fare table above.
+  table.append(el("thead", {}, el("tr", {}, el("th", { text: "Destination" }), el("th", { class: "r", text: "Alerted at" }), el("th", { class: "r", text: "Today" }),
+    el("th", { class: "r", text: "vs. usual at the time" }), el("th", { text: "Status" }), el("th", { text: "Trip" }))));
+  const body = el("tbody");
+  for (const a of showAll ? list : list.slice(0, ALERT_ROWS)) {
+    const city = a.city || a.title.replace(/^.*->\s*/, "").replace(/\s*\([A-Z]{3}\).*$/, "");
+    const row = rowFor(city), { seen, usual, days } = alertContext({ ...a, city }, rows);
+    let who;
+    if (row) {
+      who = el("button", { type: "button", class: "city-link", title: `${city} in the fare table`, text: withState(city, row) });
+      who.addEventListener("click", () => showFareRow(row.key));
+    } else who = el("span", { text: withState(city, seen) });
+    const sent = new Date(a.sent_at).toLocaleDateString("en-US", { timeZone: UTAH, weekday: "short", month: "short", day: "numeric" });
+    const under = seen ? seen.ceil - a.price : null;
+    // Without 7 days of our own history before the alert, a Deals fare uses Google's usual price, as in the fare table.
+    const google = !usual && Number(seen?.usual_price) > 0 ? Number(seen.usual_price) : null;
+    const base = usual || google, pct = base ? Math.round((a.price / base - 1) * 100) : null;
+    body.append(el("tr", { class: under != null && under >= 0 ? "deal" : null },
+      el("td", { "data-k": "dest" }, el("div", { class: "city" }, who), seen ? el("div", { class: "small", text: regionOf(seen, status) }) : null),
+      el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city", text: money(a.price) })),
+      todayCell(a, row, seen),
+      el("td", { class: "r num", "data-k": "vs", title: usual ? `Usual ${money(usual)}: median of ${days} days before the alert`
+          : google ? `Google's usual price for this trip when the alert was sent: ${money(google)}` : `Not enough history yet when it was sent (${days} of ${USUAL_MIN_DAYS} days)` },
+        pct == null ? el("div", { class: "small", text: "usual: too new" }) : el("div", { class: "vs", text: signedPct(pct) }),
+        base ? el("div", { class: "small", text: `${google ? "Google usual" : "usual"} ${money(base)}` }) : null),
+      el("td", { "data-k": "status" }, under == null ? el("span", { class: "small", text: "—" })
+        : under >= 0 ? badge("good", under === 0 ? "Deal · at the alert price" : `Deal · ${money(under)} under`) : el("span", { class: "muted", text: `${money(-under)} over` }),
+        seen ? el("div", { class: "small", text: `alert price ${money(seen.ceil)}` }) : null),
+      el("td", { "data-k": "trip" }, el("div", { text: seen ? fmtTrip(seen.start_date, seen.end_date) : "" }),
+        el("div", { class: "small", text: `Sent ${sent}` }))));
+  }
+  table.append(body);
+  box.append(el("div", { class: "table-wrap" }, table));
+  if (!showAll && list.length > ALERT_ROWS) {
+    const btn = el("button", { type: "button", text: `Show all ${list.length}` });
+    btn.addEventListener("click", () => renderAlerts(status, direct, rows, true));
+    box.append(el("div", { class: "more" }, btn));
+  }
+}
+function render({ status, rows: allRows }) {
+  // The hub scan (LAX/SEA/SFO/PHX -> Hawaii) was removed on Dec 5, 2026; its old rows are hidden.
+  // One-month searches (source "month-N") are kept for seasonal baselines, not shown as the latest fare.
+  const rows = allRows.filter(r => r.scan !== "hub" && !String(r.source || "").startsWith("month-"));
+  USUAL = computeUsual(rows);
+  if (status?.link_filters) LINK_FILTERS = { ...LINK_FILTERS, ...status.link_filters };
+  ALERT_DROP = status?.alert_min_drop_pct ?? DROP_PCT;
+  FASTEST_OUT = {};
+  for (const r of rows) {
+    const m = Number(r.flight_duration_min);
+    if (m > 0 && !(FASTEST_OUT[r.key] <= m)) FASTEST_OUT[r.key] = m;
+  }
+  if (!travelersSel.dataset.ready) { initTravelers(); travelersSel.dataset.ready = "1"; }
+  const family = Number(travelersSel.value) || 1;
+  const totalOpt = document.getElementById("sort-total");
+  totalOpt.textContent = `Total for ${family}`;
+  totalOpt.hidden = totalOpt.disabled = family === 1;  // same order as per person
+  const newest = rows.reduce((a, r) => (r.observed_at > a ? r.observed_at : a), "");
+  renderPill(status, newest);
+
+  renderHealth(status);
+
+  CHECKS_STATUS = status;
+  const direct = latestPerDestination(rows, "direct");
+  renderAlerts(status, direct, rows);
+  const regions = [...new Set(direct.map(r => regionOf(r, status)))].sort((a, b) => REGION_ORDER.indexOf(a) - REGION_ORDER.indexOf(b));
+  const sel = document.getElementById("region");
+  const keep = sel.value;
+  sel.replaceChildren(el("option", { value: "", text: "All regions" }), ...regions.map(r => el("option", { value: r, text: r })));
+  sel.value = regions.includes(keep) ? keep : "";
+  const keySel = document.getElementById("sort-key"), dirBtn = document.getElementById("sort-dir");
+  const sort = directSort;
+  if (family === 1 && sort.key === "x4") { sort.key = "fare"; keySel.value = "fare"; }
+  sort.onChange = key => {
+    // Clicking the current column reverses it; a new column starts low to high (A to Z, soonest first).
+    sort.dir = sort.key === key ? -sort.dir : 1;
+    sort.key = key;
+    drawDirect();
+  };
+  sort.onShowAll = () => { sort.showAll = true; drawDirect(); };
+  sort.onFavorite = () => drawDirect();
+  keySel.onchange = () => { sort.key = keySel.value; sort.dir = 1; drawDirect(); };
+  dirBtn.onclick = () => { sort.dir = -sort.dir; drawDirect(); };
+  const drawDirect = () => {
+    const pick = sel.value;
+    const list = pick ? direct.filter(r => regionOf(r, status) === pick)
+                      : direct.filter(r => regionOf(r, status) !== NOT_WATCHED);
+    keySel.value = sort.key;
+    const words = { dest: ["A to Z", "Z to A"], trip: ["Soonest first", "Latest first"],
+                    status: ["Closest first", "Farthest first"], discount: ["Biggest first", "Smallest first"] }[sort.key] || ["Low to high", "High to low"];
+    dirBtn.textContent = sort.dir > 0 ? `↑ ${words[0]}` : `↓ ${words[1]}`;
+    renderTable("direct", list, family, status, pick || sort.showAll ? 0 : DIRECT_ROWS, sort);
+    showFareRow = key => {
+      // "Trip details": make sure the row is shown, then scroll to it and highlight it.
+      if (!document.querySelector(`#direct tr[data-key="${CSS.escape(key)}"]`)) { sort.showAll = true; drawDirect(); }
+      if (!document.querySelector(`#direct tr[data-key="${CSS.escape(key)}"]`) && sel.value) { sel.value = ""; drawDirect(); }
+      const row = document.querySelector(`#direct tr[data-key="${CSS.escape(key)}"]`);
+      if (row) { row.scrollIntoView({ behavior: "smooth", block: "center" }); row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash"); }
+    };
+    renderMap(list, family, status, k => showFareRow(k));
+  };
+  sel.onchange = drawDirect;
+  drawDirect();
+  renderDeals(direct, family, status, k => showFareRow(k));
+  travelersSel.onchange = () => {
+    try { localStorage.setItem("travelers", travelersSel.value); } catch (e) {}
+    render({ status, rows: allRows });
+  };
+
+  // Small multiples: one panel per region.
+  const multi = document.getElementById("multiples");
+  multi.replaceChildren();
+  const byRegion = new Map();
+  for (const r of rows) {
+    const g = regionOf(r, status);
+    if (!byRegion.has(g)) byRegion.set(g, []);
+    byRegion.get(g).push(r);
+  }
+  const tableRows = [];
+  for (const g of [...byRegion.keys()].filter(g => g !== NOT_WATCHED).sort((a, b) => REGION_ORDER.indexOf(a) - REGION_ORDER.indexOf(b))) {
+    const { series, cities } = regionSeries(byRegion.get(g));
+    const total = new Set(byRegion.get(g).map(r => r.key)).size;
+    const last = series[series.length - 1];
+    const panel = el("div", { class: "card panel" },
+      el("h3", { text: g }),
+      el("div", { class: "small", text: last
+        ? `Typical ${Math.round(last.med)}% · cheapest ${last.city} ${Math.round(last.min)}%`
+        : `${total} ${total === 1 ? "city" : "cities"} · building history` }));
+    const c = el("div");
+    panel.append(c);
+    multi.append(panel);
+    if (last) regionChart(c, series, `${g}: typical city as a percent of its usual price`);
+    else c.append(el("div", { class: "empty", text: `Needs ${USUAL_MIN_DAYS} days of data per city.` }));
+    for (const p of series) tableRows.push([g, p.d, Math.round(p.med) + "%", `${p.city} ${Math.round(p.min)}%`]);
+  }
+  dataTable(document.getElementById("region-table"), ["Region", "Day", "Typical city (% of usual)", "Cheapest city (% of usual)"], tableRows);
+
+  // Destination picker.
+  const destSel = document.getElementById("dest");
+  const keys = [...new Set(rows.map(r => r.key))];
+  const labelOf = k => { const [, city, country] = k.split("|"); return `${city}${country !== "United States" ? `, ${country}` : ""}`; };
+  keys.sort((a, b) => labelOf(a).localeCompare(labelOf(b)));
+  const keepDest = destSel.value;
+  destSel.replaceChildren(...keys.map(k => el("option", { value: k, text: labelOf(k) })));
+  const cheapestNow = direct[0]?.key;
+  destSel.value = keys.includes(keepDest) ? keepDest : (cheapestNow || keys[0] || "");
+  showDestChart = key => {
+    if (!keys.includes(key)) return;
+    destSel.value = key; drawDest();
+    document.getElementById("h-dest").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const drawDest = () => {
+    const k = destSel.value;
+    const mine = rows.filter(r => r.key === k);
+    const pts = dailyCheapest(mine).map(p => ({ ...p, note: null }));
+    const ceiling = mine.length ? mine[mine.length - 1].ceil : 0;
+    const box = document.getElementById("dest-chart");
+    document.getElementById("dest-sub").textContent = mine.length
+      ? `Cheapest fare seen each day · alert price ${money(ceiling)} · ${regionOf(mine[0], status)}` : "";
+    lineChart(box, pts, ceiling, { width: 720, height: 240, label: `${labelOf(k)}: cheapest fare per day` });
+    dataTable(document.getElementById("dest-table"), ["Day", "Cheapest", "Alert price"], pts.map(p => [p.d, money(p.v) + (p.est ? "*" : ""), money(ceiling)]));
+  };
+  destSel.onchange = drawDest;
+  if (keys.length) drawDest();
+}
+
+// ---------- theme toggle (remembered per browser) ----------
+(function theme() {
+  // Auto follows the device; Light and Dark stay put. The button shows the current setting.
+  const root = document.documentElement, btn = document.getElementById("theme");
+  const LABELS = { auto: "Theme: Auto", light: "Theme: Light", dark: "Theme: Dark" }, NEXT = { auto: "light", light: "dark", dark: "auto" };
+  let mode = "auto";
+  try { const saved = localStorage.getItem("theme"); if (saved === "light" || saved === "dark") mode = saved; } catch (e) {}
+  const apply = () => {
+    if (mode === "auto") delete root.dataset.theme; else root.dataset.theme = mode;
+    btn.textContent = LABELS[mode];
+    btn.setAttribute("aria-label", `Theme: ${mode}. Switch to ${NEXT[mode]}.`);
+  };
+  apply();
+  btn.addEventListener("click", () => {
+    mode = NEXT[mode];
+    try { if (mode === "auto") localStorage.removeItem("theme"); else localStorage.setItem("theme", mode); } catch (e) {}
+    apply();
+  });
+})();
+
+let data = null;
+const directSort = { key: "status", dir: 1, showAll: false };
+load().then(d => {
+  data = d;
+  if (!d.rows.length && !d.status) {
+    const p = document.getElementById("problem");
+    p.hidden = false;
+    p.textContent = "No price history found yet. It appears after the watcher's first run.";
+  }
+  render(d);
+}).catch(err => {
+  const p = document.getElementById("problem");
+  p.hidden = false;
+  p.textContent = `Couldn't load the data: ${err.message}`;
+});
+</script>
+</body>
+</html>
