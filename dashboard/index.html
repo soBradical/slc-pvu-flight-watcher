@@ -28,6 +28,10 @@
   --warning-ink: #8a5a00;
   --critical: #dc3c3d;
   --critical-ink: #b42526;
+  --over: #d9822b;
+  --over-ink: #a8500c;
+  --btn: #1a5fae;
+  --btn-ink: #ffffff;
   --chip: #f1f1f1;
   --drop-bg: #e3f0fd;
   --drop-ink: #1a5fae;
@@ -59,6 +63,10 @@
     --warning-ink: #fbb315;
     --critical: #dc3c3d;
     --critical-ink: #f07a7b;
+    --over: #d9822b;
+    --over-ink: #eda46c;
+    --btn: #7cc0ff;
+    --btn-ink: #0b0b0b;
     --chip: #262626;
     --drop-bg: #13283d;
     --drop-ink: #7cc0ff;
@@ -90,6 +98,10 @@
   --warning-ink: #fbb315;
   --critical: #dc3c3d;
   --critical-ink: #f07a7b;
+  --over: #d9822b;
+  --over-ink: #eda46c;
+  --btn: #7cc0ff;
+  --btn-ink: #0b0b0b;
   --chip: #262626;
   --drop-bg: #13283d;
   --drop-ink: #7cc0ff;
@@ -169,6 +181,7 @@ details.schedule .note { padding: 8px 14px; border-top: 1px solid var(--grid); }
 .badge.good { color: var(--good-ink); } .badge.good .dot { background: var(--good); }
 .badge.warning { color: var(--warning-ink); } .badge.warning .dot { background: var(--warning); }
 .badge.critical { color: var(--critical-ink); } .badge.critical .dot { background: var(--critical); }
+.badge.over { color: var(--over-ink); } .badge.over .dot { background: var(--over); }
 .badge.neutral { color: var(--ink-2); } .badge.neutral .dot { background: var(--axis); }
 .checks { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; }
 .checks li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
@@ -180,10 +193,12 @@ details.schedule .note { padding: 8px 14px; border-top: 1px solid var(--grid); }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
 .filters label { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
 .filters .filter { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.filters select { max-width: 100%; }
 @media (max-width: 680px) {
   /* Two rows on a phone: travelers and region, then sort. */
   .filters .filter:nth-child(3) { flex: 1 1 100%; } .filters .filter:nth-child(3) select { flex: 1 1 auto; min-width: 0; }
   .filters .filter:nth-child(2) { flex: 1 1 auto; } .filters .filter:nth-child(2) select { flex: 1 1 auto; min-width: 0; }
+  .filters .filter:nth-child(3) { flex-wrap: wrap; }
   #sort-dir { white-space: nowrap; }
 }
 
@@ -226,6 +241,7 @@ tr.close td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
   td[data-k="vs"] > div { display: inline; }
   td[data-k="vs"] > div + div::before { content: " · "; }
   td[data-k="link"] { grid-area: link; }
+  td[data-k="today"] { grid-area: x4; text-align: right; font-size: 13px; }
   td[data-k="status"], td[data-k="trip"], td[data-k="x4"], td[data-k="vs"] { font-size: 13px; }
   td[data-k="x4"]::before { content: attr(data-mult) " "; color: var(--ink-2); }
   td[data-k="link"] { text-align: right; }
@@ -233,6 +249,32 @@ tr.close td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
   tr.close { box-shadow: inset 3px 0 0 var(--warning); }
   tr.deal td:first-child, tr.close td:first-child { box-shadow: none; }
 }
+
+
+/* Deals right now */
+.deal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+.deal-card { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; box-shadow: inset 3px 0 0 var(--good); min-width: 0; }
+.deal-card .name { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.deal-card .big { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.deal-card .big .per { font-size: 13px; font-weight: 400; color: var(--ink-2); margin-left: 6px; }
+.deal-card .save { color: var(--good-ink); font-size: 13px; font-weight: 600; }
+.deal-card .ctx { font-size: 12px; color: var(--ink-2); }
+.deal-card .tags { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.deal-card .tags .pill { margin-top: 0; }
+.pill.new { background: var(--chip); color: var(--ink-2); }
+a.btn { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: auto; border-radius: 8px;
+  background: var(--btn); color: var(--btn-ink); font-weight: 600; text-decoration: none; }
+a.btn:hover { filter: brightness(1.08); }
+.deal-card .btn { margin-top: 8px; }
+.good-num { color: var(--good-ink); }
+.almost { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 12px; font-size: 13px; color: var(--ink-2); }
+.almost button { font-size: 13px; padding: 4px 10px; border-radius: 999px; min-height: 32px; }
+.almost button:hover { border-color: var(--axis); }
+.deal-more { margin-top: 10px; }
+.deal-more button { min-height: 44px; }
+@media (max-width: 680px) { .almost button { min-height: 44px; } }
+td[data-k="today"] .small { white-space: normal; }
+.muted-new { color: var(--low-ink); }
 
 /* Map */
 details.mapbox { margin: 0 0 10px; }
@@ -316,8 +358,8 @@ tr.flash td { animation: flash 2s ease-out; }
 .tip strong { font-size: 14px; display: block; }
 .big-chart { padding: 14px 14px 8px; }
 .empty { padding: 18px 14px; color: var(--ink-2); font-size: 14px; }
-table.alerts th:nth-child(1) { width: 26%; } table.alerts th:nth-child(2) { width: 12%; }
-table.alerts th:nth-child(3) { width: 16%; } table.alerts th:nth-child(4) { width: 20%; }
+table.alerts th:nth-child(1) { width: 21%; } table.alerts th:nth-child(2) { width: 10%; }
+table.alerts th:nth-child(3) { width: 15%; } table.alerts th:nth-child(4) { width: 14%; } table.alerts th:nth-child(5) { width: 19%; }
 ul.alerts { list-style: none; margin: 0; padding: 4px 0; }
 ul.alerts li { padding: 8px 14px; border-top: 1px solid var(--grid); display: flex; align-items: baseline; gap: 10px; }
 ul.alerts .who { font-weight: 650; flex: 1; min-width: 0; }
@@ -360,13 +402,22 @@ footer { margin-top: 40px; font-size: 12px; color: var(--ink-2); }
 
 
 
+  <section aria-labelledby="h-deals" id="deals-now">
+    <h2 id="h-deals" style="margin-top:8px">Deals right now</h2>
+    <p class="sub" id="deals-sub">Under the alert price, and at least 10% below usual once there's history.</p>
+    <div id="deals-grid" class="deal-grid"></div>
+    <div id="deals-more" class="deal-more"></div>
+    <div id="deals-almost" class="almost"></div>
+  </section>
+
   <section aria-labelledby="h-direct">
-    <h2 id="h-direct" style="margin-top:8px">Fares from SLC &amp; PVU</h2>
+    <h2 id="h-direct">Fares from SLC &amp; PVU</h2>
     <p class="sub">The latest round-trip fare to each destination, per person with a carry-on.</p>
     <details class="how"><summary>How to read these fares</summary><ul class="small">
       <li><b>Deal:</b> under the alert price for that kind of trip and, once a place has a week of prices, 10% or more below its usual. These alert.</li>
       <li><b>Usual price:</b> under the alert price, but about what it always costs, so no alert.</li>
       <li><b>Close:</b> over the alert price by 15% or less.</li>
+      <li><b>Over:</b> more than 15% over the alert price.</li>
       <li><b>Bargain:</b> Google says the fare is far below its usual price (65% or more), even though it is over the alert price.</li>
       <li><b>vs. usual:</b> the fare compared with its median over the 30 days before.</li>
       <li><b>↓ Price drop:</b> 10% or more below usual.</li>
@@ -945,18 +996,25 @@ function cityLink(r) {
 }
 let showDestChart = () => {};
 let showFareRow = () => {};
-function statusCell(r, status) {
+// Every fare has exactly one status: deal, bargain, usual, close or over. The fare table, the map
+// rows, the "Deals right now" cards and the alerts all read it from here.
+function fareStatus(r, status) {
   const gap = r.total - r.ceil;
   const bargain = status?.exceptional_discount_pct ?? 65;
-  if (gap > 0 && Number(r.discount_pct) >= bargain) return badge("good", `Bargain · ${r.discount_pct}% off`);
-  if (gap <= 0 && usualPrice(r)) return el("span", { class: "muted", text: "Usual price" });
+  if (gap > 0 && Number(r.discount_pct) >= bargain) return { kind: "bargain", gap };
+  if (gap <= 0 && usualPrice(r)) return { kind: "usual", gap };
   // "Under" is measured from the "alerts at" line shown below it (10% under usual, when that is lower).
-  if (gap <= 0) {
-    const under = Math.max(0, alertAt(r, status) - r.total);
-    return badge("good", under === 0 ? "Deal · at the alert price" : `Deal · ${money(under)} under`);
-  }
-  if (gap <= r.ceil * CLOSE_PCT) return badge("warning", `Close · ${money(gap)} over`);
-  return el("span", { class: "muted", text: `${money(gap)} over` });
+  if (gap <= 0) return { kind: "deal", gap, under: Math.max(0, alertAt(r, status) - r.total) };
+  if (gap <= r.ceil * CLOSE_PCT) return { kind: "close", gap };
+  return { kind: "over", gap };
+}
+function statusCell(r, status) {
+  const st = fareStatus(r, status);
+  if (st.kind === "bargain") return badge("good", `Bargain · ${r.discount_pct}% off`);
+  if (st.kind === "usual") return badge("neutral", "Usual price");
+  if (st.kind === "deal") return badge("good", st.under === 0 ? "Deal · at the alert price" : `Deal · ${money(st.under)} under`);
+  if (st.kind === "close") return badge("warning", `Close · ${money(st.gap)} over`);
+  return badge("over", `Over · ${money(st.gap)} over`);
 }
 // Sort keys for the fare tables. Ties fall back to "closest to a deal", then destination.
 const SORTS = {
@@ -1026,7 +1084,7 @@ function vsInfo(r) {
 const signedPct = p => (p === 0 ? "±0%" : `${p > 0 ? "+" : "−"}${Math.abs(p)}%`);
 function vsCell(r) {
   const v = vsInfo(r);
-  if (!v) return el("td", { class: "r num", "data-k": "vs", title: `Not enough history yet (needs ${USUAL_MIN_DAYS} days)` }, el("div", { class: "small", text: "—" }));
+  if (!v) return el("td", { class: "r num", "data-k": "vs", title: `A usual price appears after ${USUAL_MIN_DAYS} days of data.` }, el("div", { class: "small muted-new", text: "New, no history yet" }));
   const title = v.google ? `Google's usual price for this trip: ${money(v.usual)}`
     : `Usual ${money(v.usual)}: median of ${v.u.days} days in the last ${USUAL_DAYS}. Lowest in ${LOW_DAYS} days: ${money(v.u.low)} on ${fmtDay(v.u.lowDay)}.`;
   return el("td", { class: "r num", "data-k": "vs", title },
@@ -1080,9 +1138,8 @@ function renderTable(boxId, list, family, status, limit, sort) {
   const body = el("tbody");
   const shown = limit ? list.slice(0, limit) : list;
   for (const r of shown) {
-    const gap = r.total - r.ceil;
-    const isBargain = gap > 0 && Number(r.discount_pct) >= (status?.exceptional_discount_pct ?? 65);
-    const tr = el("tr", { class: isDeal(r) || isBargain ? "deal" : gap > 0 && gap <= r.ceil * CLOSE_PCT ? "close" : null, "data-key": r.key });
+    const kind = fareStatus(r, status).kind;
+    const tr = el("tr", { class: kind === "deal" || kind === "bargain" ? "deal" : kind === "close" ? "close" : null, "data-key": r.key });
     const check = checkFor(r, status);
     const from = check?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU";
     const route = r.airport ? `${from} - ${r.airport}` : from;
@@ -1675,6 +1732,77 @@ function alertContext(a, rows) {
   const usual = n >= USUAL_MIN_DAYS ? (n % 2 ? v[(n - 1) / 2] : Math.round((v[n / 2 - 1] + v[n / 2]) / 2)) : null;
   return { seen, usual, days: n };
 }
+// ---------- deals right now ----------
+// Cards for every fare whose status is Deal (or Bargain), best first, and "Almost there" links for
+// the Close ones. Built from the same fareStatus() as the fare table, never hardcoded.
+let dealsExpanded = false;
+const fromAirport = (r, status) => checkFor(r, status)?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU";
+function dealCard(r, family, status) {
+  const st = fareStatus(r, status), v = vsInfo(r), usual = USUAL[r.key];
+  const place = r.country !== "United States" ? r.country : regionOf(r, status);
+  const tags = [];
+  const pb = priceBadge(r);
+  if (pb) tags.push(...pb.childNodes);
+  if (!usual && !(Number(r.usual_price) > 0)) tags.push(el("span", { class: "pill new", text: "New city" }));
+  let save;
+  if (st.kind === "bargain") save = `Bargain: ${r.discount_pct}% below Google's usual price`;
+  else if (v && v.pct < 0) save = `${Math.abs(v.pct)}% below usual (${money(v.usual)}) · ${money(st.under)} under`;
+  else save = st.under === 0 ? `At the alert price · alerts at ${money(alertAt(r, status))}` : `${money(st.under)} under · alerts at ${money(alertAt(r, status))}`;
+  const ctx = !v ? "Usual price builds after 7 days of data." : v.google ? "Usual price from Google, not yet our own history." : null;
+  const from = fromAirport(r, status);
+  const check = checkedFold(checkFor(r, status), status);
+  return el("div", { class: "card deal-card" },
+    el("div", {}, el("div", { class: "name", text: shownPlace(r) }), el("div", { class: "small", text: [r.airport, place].filter(Boolean).join(" · ") })),
+    tags.length ? el("div", { class: "tags" }, ...tags) : null,
+    el("div", { class: "big" }, priceText(r), el("span", { class: "per", text: "per person" })),
+    family > 1 ? el("div", { class: "small num", text: `${money(r.total * family)} for ${family}` }) : null,
+    el("div", { class: "save", text: save }),
+    el("div", { class: "small", text: `${fmtTrip(r.start_date, r.end_date)} · ${tripDetail(r)}` }),
+    check,
+    isEstimate(r) ? el("div", { class: "ctx", text: `* includes an estimated ${money(r.bag)} bag fee` }) : null,
+    ctx ? el("div", { class: "ctx", text: ctx }) : null,
+    el("a", { class: "btn", href: flightsLink(r, family, from), target: "_blank", rel: "noopener noreferrer",
+      "aria-label": `Check ${r.city}, ${fmtTrip(r.start_date, r.end_date)}, on Google Flights (opens in a new tab)`, text: "Check on Google Flights" }));
+}
+function renderDeals(direct, family, status, onPick) {
+  const grid = document.getElementById("deals-grid"), more = document.getElementById("deals-more"), almost = document.getElementById("deals-almost");
+  const head = document.getElementById("h-deals");
+  grid.replaceChildren(); more.replaceChildren(); almost.replaceChildren();
+  const list = direct.filter(r => regionOf(r, status) !== NOT_WATCHED);
+  const deals = list.filter(r => ["deal", "bargain"].includes(fareStatus(r, status).kind))
+    .sort((a, b) => (fareStatus(b, status).under ?? 0) - (fareStatus(a, status).under ?? 0) || a.total - b.total);
+  const close = list.filter(r => fareStatus(r, status).kind === "close").sort((a, b) => (a.total - a.ceil) - (b.total - b.ceil));
+  head.replaceChildren(...(deals.length ? [el("span", { class: "good-num", text: String(deals.length) }), ` deal${deals.length === 1 ? "" : "s"} right now`] : ["No deals right now"]));
+  const phone = window.matchMedia("(max-width: 680px)").matches;
+  const shown = phone && !dealsExpanded ? deals.slice(0, 2) : deals;
+  for (const r of shown) grid.append(dealCard(r, family, status));
+  if (shown.length < deals.length) {
+    const rest = deals.slice(shown.length), names = rest.map(r => r.city);
+    const btn = el("button", { type: "button", text: `See ${rest.length} more deal${rest.length === 1 ? "" : "s"}: ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}` });
+    btn.addEventListener("click", () => { dealsExpanded = true; renderDeals(direct, family, status, onPick); });
+    more.append(btn);
+  }
+  if (close.length) {
+    almost.append(el("span", { text: "Almost there:" }));
+    for (const r of close.slice(0, 6)) {
+      const b = el("button", { type: "button", title: `${r.city} in the fare table`, text: `${r.city} ${money(r.total)} · ${money(r.total - r.ceil)} over` });
+      b.addEventListener("click", () => onPick(r.key));
+      almost.append(b);
+    }
+    if (close.length > 6) almost.append(el("span", { text: `+${close.length - 6} more in the table` }));
+  }
+}
+
+// What the same place costs now, next to what it cost when the alert went out.
+function todayCell(a, row, seen) {
+  if (!row) return el("td", { class: "r num", "data-k": "today" }, el("div", { class: "small", text: "No longer tracked" }));
+  const diff = row.total - a.price;
+  const main = diff <= 0 ? el("div", { class: "good-num", text: `${priceText(row)} · still live` })
+    : el("div", { class: "muted", text: `${priceText(row)} · gone, up ${money(diff)}` });
+  const moved = seen && (seen.start_date !== row.start_date || seen.end_date !== row.end_date);
+  return el("td", { class: "r num", "data-k": "today", title: "The cheapest fare to this place in the latest scan" }, main,
+    moved ? el("div", { class: "small", text: `${fmtTrip(row.start_date, row.end_date)} now` }) : null);
+}
 function renderAlerts(status, direct = [], rows = [], showAll = false) {
   const box = document.getElementById("alerts");
   box.replaceChildren();
@@ -1684,7 +1812,7 @@ function renderAlerts(status, direct = [], rows = [], showAll = false) {
   const rowFor = city => direct.find(r => r.city === city || shownName(r) === city || shownName(r).split(" / ").includes(city));
   const table = el("table", { class: "alerts" });
   // Same columns, in the same order, as the fare table above.
-  table.append(el("thead", {}, el("tr", {}, el("th", { text: "Destination" }), el("th", { class: "r", text: "Alerted at" }),
+  table.append(el("thead", {}, el("tr", {}, el("th", { text: "Destination" }), el("th", { class: "r", text: "Alerted at" }), el("th", { class: "r", text: "Today" }),
     el("th", { class: "r", text: "vs. usual at the time" }), el("th", { text: "Status" }), el("th", { text: "Trip" }))));
   const body = el("tbody");
   for (const a of showAll ? list : list.slice(0, ALERT_ROWS)) {
@@ -1703,6 +1831,7 @@ function renderAlerts(status, direct = [], rows = [], showAll = false) {
     body.append(el("tr", { class: under != null && under >= 0 ? "deal" : null },
       el("td", { "data-k": "dest" }, el("div", { class: "city" }, who), seen ? el("div", { class: "small", text: regionOf(seen, status) }) : null),
       el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city", text: money(a.price) })),
+      todayCell(a, row, seen),
       el("td", { class: "r num", "data-k": "vs", title: usual ? `Usual ${money(usual)}: median of ${days} days before the alert`
           : google ? `Google's usual price for this trip when the alert was sent: ${money(google)}` : `Not enough history yet when it was sent (${days} of ${USUAL_MIN_DAYS} days)` },
         pct == null ? el("div", { class: "small", text: "usual: too new" }) : el("div", { class: "vs", text: signedPct(pct) }),
@@ -1784,6 +1913,7 @@ function render({ status, rows: allRows }) {
   };
   sel.onchange = drawDirect;
   drawDirect();
+  renderDeals(direct, family, status, k => showFareRow(k));
   travelersSel.onchange = () => {
     try { localStorage.setItem("travelers", travelersSel.value); } catch (e) {}
     render({ status, rows: allRows });
