@@ -1220,7 +1220,11 @@ function renderMap(list, family, status, showInTable) {
   const pins = list.map(r => ({ r, at: places[`${r.city}|${r.country}`] || AIRPORTS[r.airport]?.slice(0, 2) })).filter(p => p.at);
   const missing = list.length - pins.length;
   const kind = r => (isDeal(r) ? "deal" : r.total > r.ceil && r.total - r.ceil <= r.ceil * CLOSE_PCT ? "close" : "over");
-  const rank = p => (FAVORITES.has(p.r.key) ? 0 : 100) + { deal: 0, close: 10, over: 20 }[kind(p.r)] + p.r.total / p.r.ceil;
+  // Well-known places get a grey price label before the other grey pins do, so the map always has
+  // familiar reference prices. Deals, close fares and starred places still come first.
+  const ANCHORS = new Set(["New York", "Los Angeles", "Chicago", "Miami", "Orlando", "Las Vegas", "Seattle", "Boston", "Washington, D.C.",
+    "Philadelphia", "Austin", "Honolulu", "San Juan", "Nassau", "Cancún", "Punta Cana", "Aruba", "Toronto"]);
+  const rank = p => (FAVORITES.has(p.r.key) ? 0 : 100) + { deal: 0, close: 10, over: ANCHORS.has(p.r.city) ? 12 : 20 }[kind(p.r)] + Math.min(p.r.total / p.r.ceil, 5) / (ANCHORS.has(p.r.city) && kind(p.r) === "over" ? 10 : 1);
   const draw = () => {
     if (!details.open) return;
     box.replaceChildren();
