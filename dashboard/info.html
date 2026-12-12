@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>About · Flight Deal Watcher</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23257de0' d='M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z'/%3E%3C/svg%3E">
+<style>
+/* About page for the dashboard. Same colors and components as index.html. No external
+   scripts, fonts or trackers. */
+:root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.10);
+  --series: #257de0;
+  --series-wash: rgba(37, 125, 224, 0.10);
+  --deal-zone: rgba(10, 172, 35, 0.08);
+  --good: #0aac23;
+  --good-ink: #006c10;
+  --warning: #fbb315;
+  --warning-ink: #8a5a00;
+  --critical: #dc3c3d;
+  --critical-ink: #b42526;
+  --chip: #f1f1f1;
+  --drop-bg: #e3f0fd;
+  --drop-ink: #1a5fae;
+  --low-bg: #ece8fb;
+  --low-ink: #5b46b8;
+  --map-water: #e3ebf2;
+  --map-land: #f1f1f1;
+  --map-us: #ffffff;
+  --map-line: #dedede;
+  --map-line2: #c2c2c2;
+  --map-pin: #8c8c8c;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface: #191919;
+    --ink: #efefef;
+    --ink-2: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255, 255, 255, 0.10);
+    --series: #338ced;
+    --series-wash: rgba(51, 140, 237, 0.14);
+    --deal-zone: rgba(10, 172, 35, 0.12);
+    --good: #0aac23;
+    --good-ink: #53c556;
+    --warning: #fbb315;
+    --warning-ink: #fbb315;
+    --critical: #dc3c3d;
+    --critical-ink: #f07a7b;
+    --chip: #262626;
+    --drop-bg: #13283d;
+    --drop-ink: #7cc0ff;
+    --low-bg: #241d40;
+    --low-ink: #b9a8ff;
+    --map-water: #0f1418;
+    --map-land: #1c1d1f;
+    --map-us: #232427;
+    --map-line: #34363a;
+    --map-line2: #55585e;
+    --map-pin: #7a7d82;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --surface: #191919;
+  --ink: #efefef;
+  --ink-2: #9c9c9c;
+  --grid: #303030;
+  --axis: #474747;
+  --border: rgba(255, 255, 255, 0.10);
+  --series: #338ced;
+  --series-wash: rgba(51, 140, 237, 0.14);
+  --deal-zone: rgba(10, 172, 35, 0.12);
+  --good: #0aac23;
+  --good-ink: #53c556;
+  --warning: #fbb315;
+  --warning-ink: #fbb315;
+  --critical: #dc3c3d;
+  --critical-ink: #f07a7b;
+  --chip: #262626;
+  --drop-bg: #13283d;
+  --drop-ink: #7cc0ff;
+  --low-bg: #241d40;
+  --low-ink: #b9a8ff;
+  --map-water: #0f1418;
+  --map-land: #1c1d1f;
+  --map-us: #232427;
+  --map-line: #34363a;
+  --map-line2: #55585e;
+  --map-pin: #7a7d82;
+}
+
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.wrap { max-width: 880px; margin: 0 auto; padding: 20px 16px 48px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 16px; }
+h1 { font-size: 22px; margin: 0; font-weight: 650; }
+h2 { font-size: 17px; margin: 32px 0 4px; font-weight: 650; }
+h2 + .sub { margin: 0 0 12px; }
+.sub { color: var(--ink-2); font-size: 13px; }
+.small { font-size: 12px; color: var(--ink-2); }
+.muted { color: var(--ink-2); }
+.num { font-variant-numeric: tabular-nums; }
+a { color: var(--series); }
+.status-pill { display: inline-flex; align-items: center; gap: 6px; align-self: center; line-height: 18px; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+  text-decoration: none; border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); white-space: nowrap; }
+.status-pill:hover { color: var(--ink); }
+button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.prose p { margin: 0 0 10px; }
+.steps, .list { margin: 0; padding-left: 20px; }
+.steps li, .list li { margin: 6px 0; }
+.card.pad { padding: 4px 16px 4px 12px; }
+.card.pad .list, .card.pad .steps { padding-left: 22px; }
+
+/* The example row: the dashboard's own table styles. */
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+td.r, th.r { text-align: center; }
+.city { font-weight: 600; }
+tr.close td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.badge .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.badge.good { color: var(--good-ink); } .badge.good .dot { background: var(--good); }
+.badge.warning { color: var(--warning-ink); } .badge.warning .dot { background: var(--warning); }
+.pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; line-height: 16px; white-space: nowrap; }
+.pill.drop { background: var(--drop-bg); color: var(--drop-ink); }
+.pill.low { background: var(--low-bg); color: var(--low-ink); }
+details.checked { margin-top: 3px; }
+details.checked > summary { font-size: 12px; color: var(--good-ink); }
+@media (max-width: 680px) {
+  table, thead, tbody, tr, td { display: block; }
+  thead { display: none; }
+  tr { padding: 10px 14px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px;
+       grid-template-areas: "dest fare" "status vs" "trip trip"; }
+  td { border: 0; padding: 0; }
+  td.r { text-align: right; }
+  td[data-k="dest"] { grid-area: dest; } td[data-k="fare"] { grid-area: fare; }
+  td[data-k="status"] { grid-area: status; } td[data-k="vs"] { grid-area: vs; } td[data-k="trip"] { grid-area: trip; }
+  td[data-k="status"], td[data-k="trip"], td[data-k="vs"] { font-size: 13px; }
+  td[data-k="vs"] > div { display: inline; } td[data-k="vs"] > div + div::before { content: " · "; }
+  tr.close { box-shadow: inset 3px 0 0 var(--warning); }
+  tr.close td:first-child { box-shadow: none; }
+}
+
+.gloss { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 10px 0; }
+.gloss dt { font-weight: 600; }
+.gloss dd { margin: 0; color: var(--ink-2); }
+@media (max-width: 560px) { .gloss { grid-template-columns: 1fr; gap: 0; } .gloss dd { margin: 0 0 8px; } }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; margin: 12px 0; }
+.split .card { margin: 0; }
+.shot { margin: 0; }
+.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; }
+.shot figcaption { font-size: 12px; color: var(--ink-2); margin-top: 4px; }
+@media (max-width: 760px) { .split { grid-template-columns: 1fr; } .shot { max-width: 420px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Flight Deal Watcher</h1>
+    <a class="status-pill" href="index.html">&larr; Back to the fares</a>
+    <span style="flex:1"></span>
+    <button id="theme" type="button">Theme: Auto</button>
+  </header>
+
+  <h2 id="what" style="margin-top:8px">What you're looking at</h2>
+  <p class="sub">How to read the fares, what to keep in mind, and how to find more dates.</p>
+  <div class="prose">
+    <p>Round-trip fares from Salt Lake City (SLC) and Provo (PVU), about a week long, priced with a carry-on bag. Choose the number of travelers above the table and every total updates. Trips have at most 1 stop and a flight out of about 11 hours or less.</p>
+    <p>Abroad, it follows warm beach destinations (Mexico, the Caribbean, Central America) and Canada. Europe and other long-haul places aren't tracked.</p>
+  </div>
+
+  <h2 id="row">How to read a row</h2>
+  <div class="card table-wrap">
+    <table>
+      <thead><tr><th>Destination</th><th class="r">Per person</th><th class="r">vs. usual</th><th>Status</th><th>Trip</th></tr></thead>
+      <tbody><tr class="close">
+        <td data-k="dest"><div class="city">Minneapolis, MN</div><div class="small">SLC - MSP &middot; Central US</div></td>
+        <td class="r num" data-k="fare"><div class="city">$254*</div><div class="small">incl. est. $80 bag</div></td>
+        <td class="r num" data-k="vs"><div>&minus;6%</div><div class="small">usual $269</div></td>
+        <td data-k="status"><span class="badge warning"><span class="dot"></span>Close &middot; $19 over</span><div class="small">alerts at $235</div></td>
+        <td data-k="trip"><div>Dec 31 &ndash; Jan 9</div><div class="small">1 stop &middot; 2h 30m out</div>
+          <div class="small" style="color:var(--good-ink)">&#10003; Checked $254 with a carry-on (est.)</div></td>
+      </tr></tbody>
+    </table>
+  </div>
+  <div class="card pad" style="margin-top:10px"><ul class="list">
+    <li><b>Per person:</b> round trip, carry-on included. A <b>*</b> means part of the price is an estimate, usually the bag fee.</li>
+    <li><b>vs. usual:</b> how the fare compares with what that place normally costs, its typical lowest fare over the past 30 days. It appears after about a week of data.</li>
+    <li><b>alerts at:</b> the most a fare can cost and still be a deal. It's the limit set for that kind of trip, or 10% under the place's usual price, whichever is lower.</li>
+    <li><b>Status:</b> <span class="badge good"><span class="dot"></span>Deal</span> is at or under that limit. <span class="badge warning"><span class="dot"></span>Close</span> is over it by 15% or less. <b>Usual price</b> is under the limit but about what the place always costs.</li>
+    <li><span class="pill drop">&darr; Price drop</span> is 10% or more under usual. <span class="pill low">&#9733; Lowest seen</span> is the cheapest in the last 90 days.</li>
+    <li><b>&#10003; Checked:</b> the exact trip was priced again, with both flights. Tap it to see them. Only some fares get a check.</li>
+  </ul></div>
+
+  <h2 id="limits">What to keep in mind</h2>
+  <p class="sub">The watcher is free to run, which sets some limits.</p>
+  <div class="card pad"><ol class="steps">
+    <li><b>250 searches a month.</b> That's the budget for everything. It can't search every place every day, so some places and dates are checked only now and then.</li>
+    <li><b>One date range per place.</b> Each search gives a single trip for a destination, picked by Google. Cheaper dates may exist that the table doesn't show, so look at other dates before you decide a place is too expensive.</li>
+    <li><b>About 6 months ahead.</b> Searching further would use more of the 250.</li>
+    <li><b>Prices are for one traveler.</b> Airlines sell only a few seats at their lowest fare, so the same trip can cost more per person when you book for four.</li>
+    <li><b>Prices are from the last scan,</b> not live. They can change before you open the link, and Google Flights may show a different price.</li>
+    <li><b>Some prices are estimates (*).</b> When a search can't price the carry-on, a typical bag fee for that airline is added. It can be off by about $10.</li>
+    <li><b>Trips with two airlines</b> can show a price without a bag until the trip is checked.</li>
+    <li><b>Long layovers are left out of checks and links.</b> A trip with a layover over 4 hours isn't checked or shown in the Google Flights link, even if it's cheaper.</li>
+  </ol></div>
+
+  <h2 id="dates">How to look at more dates</h2>
+  <p class="sub">Looking at other dates in Google Flights doesn't use any of the watcher's searches. The picture shows the San Juan trip.</p>
+  <div class="split">
+    <div class="card pad"><ol class="steps">
+      <li>On any row, click <b>Google Flights &#8599;</b>. It opens that trip with the dates, airports, travelers and filters already set.</li>
+      <li>Click the date at the top. A calendar opens with a price under each day, and the cheapest are underlined in green. Click a start date, then a return date, then <b>Done</b>.</li>
+      <li>For a bigger view, use the buttons under the list of flights. <b>Date grid</b> shows prices for every start and return date together, and <b>Price graph</b> shows a bar for each start date.</li>
+      <li>The stop and layover filters stay on. Google Flights shows the total for all travelers, so divide by the number of travelers to compare with the table.</li>
+      <li>Before booking, check the flight back and the bag price. The table doesn't know the flight back until a trip is checked.</li>
+    </ol></div>
+    <figure class="shot"><img src="img/gf-calendar.jpg" width="602" height="448" loading="lazy" alt="Google Flights calendar for May and June 2027 with a price under each day">
+      <figcaption>The calendar after clicking the date (San Juan, 4 travelers).</figcaption></figure>
+  </div>
+
+  <h2 id="sources">Where the prices come from</h2>
+  <p class="sub">Every fare is a Google Flights price. The watcher runs several kinds of search.</p>
+  <div class="card pad"><ul class="list">
+    <li><b>Everywhere:</b> the cheapest trips from SLC and PVU to anywhere. The core of the table.</li>
+    <li><b>Provo only:</b> the same from PVU alone, which sometimes finds different airlines.</li>
+    <li><b>Regions:</b> Mexico, the Caribbean, Alaska and Hawaii are searched on their own so more places show up.</li>
+    <li><b>One month:</b> the same search for a single month, which finds fares the main search skips.</li>
+    <li><b>Google's deals list:</b> it can't include a bag price, so its fares show an estimate (*).</li>
+    <li><b>Checks:</b> when a fare looks like a deal, the exact trip is priced again with both flights.</li>
+  </ul></div>
+  <p class="small">A scan runs about once or twice a day, and some searches run on certain days only. <a href="index.html#h-health">Watcher health</a> shows when the last scan ran and how many searches are left this month.</p>
+
+  <h2 id="glossary">Glossary</h2>
+  <div class="card pad"><dl class="gloss">
+    <dt>Usual price</dt><dd>A place's typical lowest fare over the past 30 days (the middle value of each day's cheapest fare).</dd>
+    <dt>Alerts at</dt><dd>The most a fare can cost and still count as a deal.</dd>
+    <dt>Checked</dt><dd>The exact trip priced again, with both flights and a carry-on.</dd>
+    <dt>Estimate (*)</dt><dd>A price with a typical bag fee added.</dd>
+  </dl></div>
+</div>
+<script>
+// Theme toggle, remembered per browser (same as the dashboard).
+(function theme() {
+  const root = document.documentElement, btn = document.getElementById("theme");
+  const LABELS = { auto: "Theme: Auto", light: "Theme: Light", dark: "Theme: Dark" }, NEXT = { auto: "light", light: "dark", dark: "auto" };
+  let mode = "auto";
+  try { const saved = localStorage.getItem("theme"); if (saved === "light" || saved === "dark") mode = saved; } catch (e) {}
+  const apply = () => {
+    if (mode === "auto") delete root.dataset.theme; else root.dataset.theme = mode;
+    btn.textContent = LABELS[mode];
+    btn.setAttribute("aria-label", `Theme: ${mode}. Switch to ${NEXT[mode]}.`);
+  };
+  apply();
+  btn.addEventListener("click", () => {
+    mode = NEXT[mode];
+    try { if (mode === "auto") localStorage.removeItem("theme"); else localStorage.setItem("theme", mode); } catch (e) {}
+    apply();
+  });
+})();
+</script>
+</body>
+</html>
