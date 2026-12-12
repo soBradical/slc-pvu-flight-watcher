@@ -151,7 +151,14 @@ item to that day's entry once it's done.
 ## 2026-12-12
 
 ### Added
+- **Deals right now cards and Today column (dashboard only):** a new section above the fares shows every Deal or Bargain as a card (price, saving, dates, Google Flights link), with "Almost there" buttons for Close fares and a "No deals right now" state; phones show two cards and a "See more" button. Recent alerts gained a Today column ("$X, still live" or "gone, up $Y"). Why: the deals were buried in a 3,000-row table, and an old alert gave no way to tell if it was still available. Nothing in alert logic, thresholds or stored data changed.
 - **Info page and "About" link:** `dashboard/info.html` explains the dashboard: how to read a row (with a Minneapolis example), what to keep in mind (250 searches a month, one date range per place, about 6 months ahead, prices for one traveler, estimates, mixed-airline fares, long layovers), how to look at more dates in Google Flights (calendar, Date grid, Price graph), where the prices come from, and a glossary. The dashboard header has an "About" link to it and "How to read these fares" ends with "More in the guide". One picture, `dashboard/img/gf-calendar.jpg`. Why: the limits kept needing explaining one at a time (San Juan's $384 fare on dates the table never shows, the Minneapolis price without its bag), and Google's own calendar finds other dates without using any watcher searches. Checked in a browser at desktop and phone widths, light and dark. Keep it current: the 250-search line and the schedule line when the free plan starts on Jan 8, and the picture if Google changes its calendar. Found while writing it: Google Flights prices four travelers, and San Juan was $456 a person for four against the watcher's $384 for one (see the Jan 1 checklist).
+
+### Changed
+- **Status words on the dashboard:** fares more than 15% over the alert price now say "Over" (a new grey badge) instead of sharing a label with Close, a fare under the alert price but within 10% of usual says "Usual price" in neutral grey, and a row with no usual price yet says "New, no history yet" instead of a blank. Why: one word covered several different situations. The rules for alerts are unchanged.
+
+### Fixed
+- **Phone page scrolled sideways:** the "One destination over time" dropdown was 21px wider than a 375px screen. Selects in the filter bar are now capped at the screen width.
 
 ## 2026-12-11
 
