@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-12T18:47:38+00:00",
- "credits_left": 800,
+ "last_run": "2026-12-12T21:47:29+00:00",
+ "credits_left": 796,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -15,7 +15,7 @@
   },
   "PVU": {
    "status": "ok",
-   "results": 86
+   "results": 87
   },
   "SLC-Hawaii": {
    "status": "ok",
@@ -24,7 +24,7 @@
   "Month": {
    "status": "ok",
    "results": 87,
-   "month": 4
+   "month": 5
   },
   "Mexico": {
    "status": "skipped"
@@ -335,6 +335,11 @@
    "city": "Philadelphia",
    "price": 269,
    "usual": 249
+  },
+  {
+   "city": "Montreal",
+   "price": 339,
+   "usual": 341
   },
   {
    "city": "San Diego",
