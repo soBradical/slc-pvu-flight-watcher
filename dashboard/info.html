@@ -205,8 +205,8 @@ details.checked > summary { font-size: 12px; color: var(--good-ink); }
   <div class="card pad" style="margin-top:10px"><ul class="list">
     <li><b>Per person:</b> round trip, carry-on included. A <b>*</b> means part of the price is an estimate, usually the bag fee.</li>
     <li><b>vs. usual:</b> how the fare compares with what that place normally costs, its typical lowest fare over the past 30 days. It appears after about a week of data.</li>
-    <li><b>alerts at:</b> the most a fare can cost and still be a deal. It's the limit set for that kind of trip, or 10% under the place's usual price, whichever is lower.</li>
-    <li><b>Status:</b> <span class="badge good"><span class="dot"></span>Deal</span> is at or under that limit. <span class="badge warning"><span class="dot"></span>Close</span> is over it by 15% or less. <b>Usual price</b> is under the limit but about what the place always costs.</li>
+    <li><b>alert price:</b> the most a fare to that kind of place is allowed to cost to count as a deal. <b>alerts at:</b> the alert price, or 10% under the place's usual price, whichever is lower. A fare has to be at or under it to be a deal.</li>
+    <li><b>Status:</b> <span class="badge good"><span class="dot"></span>Deal</span> is at or under the "alerts at" line. <b>Usual price</b> is under the alert price but not 10% below the place's usual, so it's about normal for that place. <span class="badge warning"><span class="dot"></span>Close</span> is over the alert price by 15% or less. <b>Bargain</b> means Google says the fare is far below its usual price (65% or more), even though it's over the alert price.</li>
     <li><span class="pill drop">&darr; Price drop</span> is 10% or more under usual. <span class="pill low">&#9733; Lowest seen</span> is the cheapest in the last 90 days.</li>
     <li><b>&#10003; Checked:</b> the exact trip was priced again, with both flights. Tap it to see them. Only some fares get a check.</li>
   </ul></div>
@@ -253,7 +253,8 @@ details.checked > summary { font-size: 12px; color: var(--good-ink); }
   <h2 id="glossary">Glossary</h2>
   <div class="card pad"><dl class="gloss">
     <dt>Usual price</dt><dd>A place's typical lowest fare over the past 30 days (the middle value of each day's cheapest fare).</dd>
-    <dt>Alerts at</dt><dd>The most a fare can cost and still count as a deal.</dd>
+    <dt>Alert price</dt><dd>The most a fare to that kind of place can cost and still count as a deal.</dd>
+    <dt>Alerts at</dt><dd>The alert price, or 10% under the place's usual price if that is lower. A fare at or under it is a deal.</dd>
     <dt>Checked</dt><dd>The exact trip priced again, with both flights and a carry-on.</dd>
     <dt>Estimate (*)</dt><dd>A price with a typical bag fee added.</dd>
   </dl></div>
