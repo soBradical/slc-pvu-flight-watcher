@@ -94,6 +94,7 @@ tr.close td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
 .badge.good { color: var(--good-ink); } .badge.good .dot { background: var(--good); }
 .badge.warning { color: var(--warning-ink); } .badge.warning .dot { background: var(--warning); }
 .badge.over { color: var(--over-ink); } .badge.over .dot { background: var(--over); }
+.badge.neutral { color: var(--usual); } .badge.neutral .dot { background: var(--usual); }
 .pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; line-height: 16px; white-space: nowrap; }
 .pill.drop { background: var(--drop-bg); color: var(--drop-ink); }
 .pill.low { background: var(--low-bg); color: var(--low-ink); }
@@ -169,7 +170,7 @@ details.checked > summary { font-size: 12px; color: var(--good-ink); }
     <li><b>Status:</b> every fare has one label, from cheapest to priciest:
       <ol class="ladder">
         <li><span class="badge good"><span class="dot"></span>Deal</span>: at or under the alerts-at price. Sends an alert.</li>
-        <li><b>Usual price:</b> above that, but still under the place's alert price. About what it normally costs.</li>
+        <li><span class="badge neutral"><span class="dot"></span>Usual price</span>: above that, but still under the place's alert price. About what it normally costs.</li>
         <li><span class="badge warning"><span class="dot"></span>Close</span>: over the alert price, but no more than 15% above the alerts-at price.</li>
         <li><span class="badge over"><span class="dot"></span>Over</span>: more than 15% above the alerts-at price.</li>
       </ol>
