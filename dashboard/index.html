@@ -437,7 +437,14 @@ tr.close td:first-child { box-shadow: inset 3px 0 0 var(--close); }
 /* Map */
 details.mapbox { margin: 0; overflow: clip; border-radius: 14px; background: var(--map-bg); }
 details.mapbox > summary { padding: 10px 14px; background: var(--surface); }
-.map-bar { padding: 10px 14px; background: var(--surface); }
+.map-bar { padding: 6px 14px 6px 0; background: var(--surface); }
+.map-per { margin-left: auto; }
+/* "Map", the toggle and the note share one line: the bar sits over the summary's row, and the map and legend run full width below */
+details.mapbox { position: relative; }
+details.mapbox[open] > summary { padding: 18px 14px; }
+details.mapbox[open] .map-bar { position: absolute; top: 0; left: 84px; right: 0; padding: 6px 14px 6px 0; background: transparent; }
+@media (max-width: 680px) { details.mapbox[open] > summary { padding: 10px 14px 0; background: var(--surface); }
+  details.mapbox[open] .map-bar { position: static; padding: 6px 14px 10px; background: var(--surface); } }
 .seg { border-radius: 10px; }
 .seg button { min-height: 40px; border-radius: 0; padding: 6px 14px; font-size: 13px; color: var(--muted); background: transparent; border: 0; font-weight: 500; }
 .seg button[aria-pressed="true"] { background: var(--border); color: var(--seg-ink); font-weight: 600; }
@@ -1335,7 +1342,7 @@ function mapBase() {
   const g = MAP_GEO, P = g.paths, [ax, ay, aw, ah] = g.boxes.ak, [hx, hy, hw, hh] = g.boxes.hi;
   return `<rect class="water" width="${g.W}" height="${g.H}"/><path class="land" d="${P.land}"/><path class="usa" d="${P.usa}"/>` +
     `<path class="states" d="${P.states}"/><path class="borders" d="${P.borders}"/>` +
-    `<rect class="inset" x="${ax}" y="${ay}" width="${aw}" height="${ah}" rx="6"/><path class="usa" d="${P.ak}"/>` +
+    `<rect class="inset" x="${ax}" y="${ay}" width="${aw}" height="${ah}" rx="6"/>${P.akland ? `<path class="land" d="${P.akland}"/>` : ""}<path class="usa" d="${P.ak}"/>` +
     `<rect class="inset" x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="6"/><path class="usa" d="${P.hi}"/>`;
 }
 function mapOpenDefault() {
@@ -1373,13 +1380,12 @@ function renderMap(list, family, status, showInTable) {
     box.replaceChildren();
     const dot = c => el("i", { style: `background:var(${c})` });
     box.append(el("div", { class: "map-bar" },
-      el("span", { text: "Per person, round trip" }),
       el("span", { class: "seg", role: "group", "aria-label": "Which fares to show on the map" },
         ...[[false, "Deals & close only"], [true, "Show all prices"]].map(([v, t]) => {
           const b = el("button", { type: "button", text: t, "aria-pressed": String(showAll === v) });
           b.addEventListener("click", () => { showAll = v; try { localStorage.setItem("mapAll", v ? "1" : "0"); } catch (e) {} draw(); });
           return b; })),
-      ));
+      el("span", { class: "map-per", text: "Per person, round trip" })));
     const legend = el("div", { class: "map-legend" }, el("span", {}, dot("--deal"), "Deal"), el("span", {}, dot("--close"), "Close"),
       el("span", {}, dot("--bar-neutral"), "Not a deal"), el("span", { style: "color:var(--drop)", text: "↓ price drop" }),
       el("span", {}, el("i", { style: "background:var(--drop);box-shadow:0 0 0 3px color-mix(in srgb, var(--drop) 25%, transparent)" }), "Home"));
