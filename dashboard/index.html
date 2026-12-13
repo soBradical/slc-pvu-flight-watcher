@@ -209,7 +209,7 @@ a.btn:hover { filter: brightness(1.08); }
 .deal-card > :empty { display: none; }
 /* Card rows line up across a row of cards: the grid owns the rows, each card spans 7 of them */
 @supports (grid-template-rows: subgrid) {
-  @media (min-width: 681px) {
+  @media (min-width: 540px) {
     .deal-card { display: grid; grid-row: span 7; grid-template-rows: subgrid; row-gap: 12px; }
     .deal-card > :empty { display: block; }
     .deal-card .btn { margin-top: 0; align-self: end; }
@@ -222,6 +222,7 @@ a.btn:hover { filter: brightness(1.08); }
 .deal-more { margin-top: 10px; }
 .deal-more button { min-height: 44px; }
 @media (max-width: 680px) { .almost button { min-height: 44px; } }
+@media (max-width: 539px) { .deal-more button { width: 100%; } }
 td[data-k="today"] .small { white-space: normal; }
 td.today { text-align: left; min-width: 150px; white-space: nowrap; }
 td.today .t1 { font-weight: 600; color: var(--text); }
@@ -380,7 +381,9 @@ select { padding-right: 10px; }
 .status-pill:not(.plain) { padding: 8px 14px; font-size: 13px; }
 
 /* Deals right now */
-.deal-grid { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-top: 14px; }
+.deal-grid { grid-template-columns: 1fr; gap: 16px; margin-top: 14px; }
+@media (min-width: 540px) { .deal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1020px) { .deal-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .deal-card { padding: 20px; gap: 12px; box-shadow: none; border: 1px solid var(--deal-border); background: var(--surface); }
 .deal-card .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .deal-card .name { font-size: 18px; font-weight: 700; line-height: 1.25; }
@@ -879,7 +882,7 @@ const DEFAULT_SCHEDULE = {
   "Alaska": { days: ["Thu"], from: "2026-12-27", once: true },
 };
 const isProblem = v => v.status === "failed" || v.status === "empty";
-// The header's status pill: "All OK · 130 credits", or what needs a look. It links to Watcher health.
+// The header's status pill: "All OK · 130 credits", or what needs a look. It links to System status.
 // Visitors see "Prices as of …". The owner's devices (open the page once with #owner at the end of the
 // address) also see the health pill. Display only: status.json is public either way.
 const IS_OWNER = (() => {
@@ -904,7 +907,7 @@ function renderPill(status, newest) {
     : left != null && left < 50 ? ["warning", "Credits getting low"]
     : ["good", "All OK"];
   pill.classList.add(kind);
-  pill.title = `Last run ${utahTime(status.last_run)} (Utah time). Details in Watcher health.`;
+  pill.title = `Last run ${utahTime(status.last_run)} (Utah time). Details in System status.`;
   pill.replaceChildren(...[el("span", { class: "dot" }), text, left != null ? el("span", { class: "credits", text: `· ${left} credits` }) : null].filter(Boolean));
 }
 function renderHealth(status) {
@@ -1351,7 +1354,7 @@ function mapBase() {
 }
 function mapOpenDefault() {
   try { const v = localStorage.getItem("mapOpen"); if (v === "1" || v === "0") return v === "1"; } catch (e) {}
-  return !window.matchMedia("(max-width: 680px)").matches;  // open on a computer, closed on a phone
+  return !window.matchMedia("(max-width: 539px)").matches;  // open on a computer, closed on a phone
 }
 const MAP_VIEW = { x: 0, y: 0, w: 0 };  // the part of the map in view (kept while the page is open)
 function renderMap(list, family, status, showInTable) {
@@ -1393,7 +1396,9 @@ function renderMap(list, family, status, showInTable) {
   const rank = p => (FAVORITES.has(p.r.key) ? 0 : 100) + { deal: 0, close: 10, over: ANCHORS.has(p.r.city) ? 12 : 20 }[kind(p.r)] + Math.min(p.r.total / p.r.ceil, 5) / (ANCHORS.has(p.r.city) && kind(p.r) === "over" ? 10 : 1);
   // "All prices" keeps the grey pins; "Deals & close" hides them (starred places stay).
   let showAll = true;
-  try { showAll = localStorage.getItem("mapAll") !== "0"; } catch (e) {}
+  // Computers start on every price; phones start on deals and close only. A saved choice wins.
+  showAll = !window.matchMedia("(max-width: 539px)").matches;
+  try { const saved = localStorage.getItem("mapAll"); if (saved === "0" || saved === "1") showAll = saved === "1"; } catch (e) {}
   const draw = () => {
     if (details.hidden) return;
     box.replaceChildren();
@@ -1971,7 +1976,7 @@ function renderDeals(direct, family, status, onPick) {
     .sort((a, b) => (fareStatus(b, status).under ?? 0) - (fareStatus(a, status).under ?? 0) || a.total - b.total);
   const close = list.filter(r => fareStatus(r, status).kind === "close").sort((a, b) => (a.total - a.ceil) - (b.total - b.ceil));
   head.replaceChildren(...(deals.length ? [el("span", { class: "good-num", text: String(deals.length) }), ` deal${deals.length === 1 ? "" : "s"} right now`] : ["No deals right now"]));
-  const phone = window.matchMedia("(max-width: 680px)").matches;
+  const phone = window.matchMedia("(max-width: 539px)").matches;
   const shown = phone && !dealsExpanded ? deals.slice(0, 2) : deals;
   for (const r of shown) grid.append(dealCard(r, family, status));
   if (shown.length < deals.length) {
@@ -2064,7 +2069,8 @@ function renderAlerts(status, direct = [], rows = []) {
       el("td", { "data-k": "status" }, seen ? alertStatusCell(a, seen) : el("span", { class: "small", text: "—" })),
       el("td", { "data-k": "trip" }, el("div", { text: seen ? fmtTrip(seen.start_date, seen.end_date) : "" }),
         el("div", { class: "small" }, `Sent ${sent}`,
-          ...(now !== "gone" && a.url ? [" · ", el("a", { href: a.url, target: "_blank", rel: "noopener", text: "Check ↗" })] : []))));
+          ...(now !== "gone" && a.url ? [" · ", el("a", { href: a.url, target: "_blank", rel: "noopener", text: "Google Flights ↗",
+            "aria-label": `${a.city} on Google Flights (opens in a new tab)` })] : []))));
   };
   const fullRow = (cls, child) => el("tr", { class: cls }, el("td", { colspan: "5" }, child));
   for (const it of live) body.append(alertRow(it));
@@ -2213,7 +2219,12 @@ function render({ status, rows: allRows }) {
   const labelOf = k => { const [, city, country] = k.split("|"); return `${city}${country !== "United States" ? `, ${country}` : ""}`; };
   keys.sort((a, b) => labelOf(a).localeCompare(labelOf(b)));
   const keepDest = destSel.value;
-  destSel.replaceChildren(...keys.map(k => el("option", { value: k, text: labelOf(k) })));
+  // Watched places (the same set as All fares) first; anything else the history still holds goes in its own group.
+  const watched = new Set(direct.filter(r => regionOf(r, status) !== NOT_WATCHED).map(r => r.key));
+  const opt = k => el("option", { value: k, text: labelOf(k) });
+  const old = keys.filter(k => !watched.has(k));
+  destSel.replaceChildren(...keys.filter(k => watched.has(k)).map(opt),
+    ...(old.length ? [el("optgroup", { label: "No longer watched" }, ...old.map(opt))] : []));
   const cheapestNow = direct[0]?.key;
   destSel.value = keys.includes(keepDest) ? keepDest : (cheapestNow || keys[0] || "");
   showDestChart = key => {
