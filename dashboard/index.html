@@ -556,7 +556,7 @@ details.sysbox > summary { font-weight: 600; }
 
   <section aria-labelledby="h-deals" id="deals-now">
     <h2 id="h-deals" style="margin-top:8px">Deals right now</h2>
-    <p class="sub" id="deals-sub">At or under the "alerts at" price: each place's alert price, or 10% under its usual price if lower. Bargains are included.</p>
+    <p class="sub" id="deals-sub">At or under the "alerts at" price shown on each card. Bargains are included.</p>
     <div id="deals-grid" class="deal-grid"></div>
     <div id="deals-more" class="deal-more"></div>
     <div id="deals-almost" class="almost"></div>
@@ -574,11 +574,12 @@ details.sysbox > summary { font-weight: 600; }
     <h2 id="h-direct">All fares</h2>
     <p class="sub">From SLC &amp; PVU. The latest round-trip fare to each destination, per person with a carry-on.</p>
     <details class="how"><summary>How to read these fares</summary><ul class="small">
-      <li><b>Deal:</b> at or under the alerts-at price (the alert price for that kind of trip, or 10% under the place's usual if lower). Sends an alert.</li>
-      <li><b>Usual price:</b> above that, but still under the place's alert price. About what it normally costs.</li>
-      <li><b>Close:</b> over the alert price, but no more than 15% above the alerts-at price. Some places have none.</li>
-      <li><b>Over:</b> more than 15% above the alerts-at price.</li>
-      <li><b>Bargain:</b> Google says the fare is far below its usual price (65% or more), even though it is over the alert price.</li>
+      <li>Each fare gets a label showing how it compares with the "alerts at" price printed under it. Labels are checked in this order. A fare gets the first one that fits.</li>
+      <li><b>Deal:</b> at or under that price. You get an alert.</li>
+      <li><b>Normal price:</b> a bit above it, but about what that place usually costs. No alert.</li>
+      <li><b>Close:</b> over it, but not by much (no more than 15% above).</li>
+      <li><b>Over:</b> more than 15% above.</li>
+      <li><b>Bargain:</b> Google marks the fare as a big discount (65% or more below normal), so it is listed with the deals even when it is over its "alerts at" price.</li>
       <li><b>vs. usual:</b> the fare compared with its median over the 30 days before.</li>
       <li><b>↓ Price drop:</b> 10% or more below usual.</li>
       <li><b>★ Lowest seen:</b> the cheapest in the last 90 days.</li>
@@ -918,15 +919,15 @@ function renderPill(status, newest) {
   if (!status) { pill.replaceChildren(newest ? `Prices as of ${utahTime(newest)}` : "No data yet"); return; }
   const hours = (Date.now() - new Date(status.last_run)) / 3.6e6, left = status.credits_left;
   const bad = (status.searches && Object.values(status.searches).some(v => v.status === "failed")) || status.errors?.length;
-  const [kind, text] = status.out_of_credits || (left != null && left < 20) ? ["critical", "Out of credits soon"]
+  const [kind, text] = status.out_of_credits || (left != null && left < 20) ? ["critical", "Searches running low"]
     : hours >= 26 ? ["critical", "Watcher overdue"]
     : bad ? ["critical", "Search problem"]
     : hours >= 14 ? ["warning", "Running late"]
-    : left != null && left < 50 ? ["warning", "Credits getting low"]
+    : left != null && left < 50 ? ["warning", "Searches getting low"]
     : ["good", "All OK"];
   pill.classList.add(kind);
   pill.title = `Last run ${utahTime(status.last_run)} (Utah time). Details in System status.`;
-  pill.replaceChildren(...[el("span", { class: "dot" }), text, left != null ? el("span", { class: "credits", text: `· ${left} credits` }) : null].filter(Boolean));
+  pill.replaceChildren(...[el("span", { class: "dot" }), text, left != null ? el("span", { class: "credits", text: `· ${left} searches` }) : null].filter(Boolean));
 }
 function renderHealth(status) {
   const box = document.getElementById("health");
@@ -959,7 +960,7 @@ function renderHealth(status) {
   const renews = status.plan?.renews;
   meter.firstChild.style.width = `${Math.max(0, Math.min(100, ((left ?? 0) / perMonth) * 100))}%`;
   box.append(el("div", { class: "card tile" },
-    el("div", { class: "label", text: "SerpAPI credits" }),
+    el("div", { class: "label", text: "SerpAPI searches" }),
     el("div", { class: "value" }, left == null ? "Unknown" : String(left),
       left == null ? null : el("span", { class: "of", text: `of ${perMonth} / mo` })),
     meter,
@@ -982,7 +983,7 @@ function renderHealth(status) {
   const fares = ran.reduce((n, k) => n + (Number(s[k].results) || 0), 0);
   const nextKeys = runs[0] ? keys.filter(k => runsOn(sched[k], runs[0])) : [];
   const word = n => (problems.length === 1 ? "problem" : "problems");
-  const summary = status.out_of_credits ? badge("critical", "Paused: out of credits")
+  const summary = status.out_of_credits ? badge("critical", "Paused: out of searches")
     : problems.length ? badge(problems.some(p => p.critical) ? "critical" : "warning",
         `${problems[0].name} ${problems[0].what}${problems.length > 1 ? ` +${problems.length - 1} more` : ""}`)
     : badge("good", `${okCount} of ${total} ran`);
@@ -990,8 +991,8 @@ function renderHealth(status) {
     el("div", { class: "label", text: "Searches" }),
     el("div", { class: "value", text: status.out_of_credits ? "Paused" : problems.length ? `${problems.length} ${word()}` : "All OK" }),
     el("div", { class: "detail" }, summary, problems.length ? ` · ${okCount} of ${total} ran` : ` · ${fares} fares`),
-    el("div", { class: "detail", text: status.out_of_credits ? "Searches resume when credits renew"
-      : nextKeys.length ? `Next run: ${nextKeys.map(k => SEARCH_NAMES[k].replace(" (trial)", "")).join(", ")} · ${nextKeys.length} credit${nextKeys.length === 1 ? "" : "s"}` : "" })));
+    el("div", { class: "detail", text: status.out_of_credits ? "Searches resume when the monthly searches renew"
+      : nextKeys.length ? `Next run: ${nextKeys.map(k => SEARCH_NAMES[k].replace(" (trial)", "")).join(", ")} · ${nextKeys.length} search${nextKeys.length === 1 ? "" : "es"}` : "" })));
 
   // The schedule: closed unless something is wrong (or you left it open)
   const table = el("table");
@@ -1188,7 +1189,7 @@ function fareStatus(r, status) {
 function statusCell(r, status) {
   const st = fareStatus(r, status);
   if (st.kind === "bargain") return badge("good", `Bargain · ${r.discount_pct}% off`);
-  if (st.kind === "usual") return badge("neutral", "Usual price");
+  if (st.kind === "usual") return badge("neutral", "Normal price");
   if (st.kind === "deal") return badge("good", st.under === 0 ? "Deal · at the alert price" : `Deal · ${money(st.under)} under`);
   if (st.kind === "close") return badge("warning", `Close · ${money(st.over)} over`);
   return badge("over", `Over · ${money(st.over)} over`);
@@ -1332,7 +1333,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
       vsCell(r),
       family > 1 ? el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family} Travelers`, text: money(r.total * family) }) : null,
       el("td", { "data-k": "status" }, el("div", {}, statusCell(r, status)), el("div", { class: "small num", text: `alerts at ${money(alertAt(r, status))}`,
-          title: "The most this fare can cost and still alert: the alert price, or 10% under this city's usual price if that is lower." })),
+          title: "The most this fare can cost and still alert: set for this kind of place, or 10% under this city's usual price if that is lower." })),
       el("td", { "data-k": "trip" }, el("div", { text: fmtTrip(r.start_date, r.end_date) }),
         el("div", { class: "small", text: tripDetail(r) }),
         checkedFold(checkFor(r, status), status)),
