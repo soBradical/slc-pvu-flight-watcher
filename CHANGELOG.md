@@ -73,6 +73,9 @@ item to that day's entry once it's done.
 
 **Alert prices and alerts**
 
+- [ ] **If the alert rules change, update the info page examples.** `info.html` hard-codes "Example: Tampa on
+  Dec 12" (alerts at $278, alert price $290, limit $319) and the Atlanta note ($231 alerts-at, $270 alert
+  price), plus the sample row. Change them together with the 15% close rule, the 10% under usual, or the alert prices.
 - [ ] **Alert prices:** recheck every alert price, including `CITY_CEILINGS` (Dec 8), against
   `data/history/prices-*.csv`. Philadelphia and Pittsburgh: their $249 fares sit under Google's
   typical range ($275 and $285 and up) but were held back as everyday prices.
