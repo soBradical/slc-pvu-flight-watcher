@@ -276,8 +276,6 @@ tr.flash td { animation: flash 2s ease-out; }
 @keyframes flash { from { background: var(--series-wash); } to { background: transparent; } }
 
 /* Charts */
-.building { grid-column: 1 / -1; padding: 10px 14px; font-size: 13px; color: var(--ink-2); }
-.multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
 .panel { padding: 12px 12px 6px; min-width: 0; }
 .panel h3 { font-size: 14px; margin: 0; font-weight: 600; }
 .panel .small { margin-bottom: 4px; }
@@ -433,16 +431,31 @@ svg.map .home text { fill: var(--drop); }
 .map-note { background: var(--surface); border-top: 1px solid var(--border); }
 
 /* Prices by region */
-#region-toggle { margin-top: 12px; }
-.region-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 10px; }
-.region-row { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; }
+.region-list { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: clip; }
+.region-list:empty { display: none; }
+.region-item + .region-item { border-top: 1px solid var(--divider); }
+button.region-row { display: grid; grid-template-columns: minmax(130px, 190px) 1fr 56px minmax(150px, 230px); gap: 16px; align-items: center; width: 100%; min-height: 56px;
+  padding: 10px 16px; background: transparent; border: 0; border-radius: 0; text-align: left; font-weight: 400; color: var(--text); cursor: pointer; }
+button.region-row:hover { background: var(--surface-2); }
+button.region-row[aria-expanded="true"] { background: var(--surface-2); }
 .region-row .rname { font-weight: 600; }
-.region-row .rpct { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
-.region-row .track { grid-column: 1 / -1; height: 8px; border-radius: 999px; background: var(--divider); overflow: hidden; }
-.region-row .track > span { display: block; height: 100%; border-radius: 999px; }
-.region-row .cheap { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
-@media (max-width: 420px) { .region-list { grid-template-columns: 1fr; } }
-.multiples { margin-top: 14px; } .multiples[hidden] { display: none; }
+.region-row .rpct { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.region-row .rpct.over { color: var(--over); } .region-row .rpct.deal { color: var(--deal); }
+.region-row .cheap { font-size: 13px; color: var(--muted); }
+.spark { position: relative; display: block; height: 32px; min-width: 0; }
+.spark svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.spark .band { fill: var(--deal); opacity: .15; }
+.spark polyline { fill: none; stroke: var(--series); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.spark i { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--series); }
+.region-panel { padding: 4px 16px 16px; background: var(--surface-2); border-top: 1px solid var(--divider); }
+.region-panel[hidden] { display: none; }
+.region-panel .chart { max-width: 420px; }
+.region-panel h3 { margin: 12px 0 6px; font-size: 16px; }
+@media (max-width: 539px) {
+  button.region-row { grid-template-columns: 1fr auto; gap: 8px 12px; padding: 12px 14px; }
+  .region-row .spark { grid-column: 1 / -1; grid-row: 2; height: 28px; }
+  .region-row .cheap { grid-column: 1 / -1; grid-row: 3; }
+}
 
 /* Footer */
 footer { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--divider); font-size: 13px; color: var(--muted); }
@@ -534,11 +547,9 @@ footer .note { margin: 0; }
 
   <section aria-labelledby="h-regions">
     <h2 id="h-regions">Prices by region</h2>
-    <p class="sub">Each line is the typical city in the region as a percent of its own usual price, so one always-cheap city can't take over. The shaded band reaches down to the cheapest city that day. The green zone is 10% or more under usual, where an alert can fire (a fare also has to be under its alert price). A city needs 7 days of data to have a usual. Click a destination's name in the fare table to see its prices over time below.</p>
+    <p class="sub">Typical city vs its own usual price over the last 30 days. Below 90% (green band) is alert territory. Tap a region for the full chart.</p>
     <div class="region-list" id="region-list"></div>
     <p class="sub" id="region-note"></p>
-    <button type="button" id="region-toggle" aria-expanded="false" aria-controls="multiples">Show 30-day charts</button>
-    <div class="multiples" id="multiples" hidden></div>
     <details id="region-table"><summary>Show as a table</summary></details>
   </section>
 
@@ -1098,7 +1109,7 @@ function statusCell(r, status) {
   if (st.kind === "usual") return badge("neutral", "Usual price");
   if (st.kind === "deal") return badge("good", st.under === 0 ? "Deal · at the alert price" : `Deal · ${money(st.under)} under`);
   if (st.kind === "close") return badge("warning", `Close · ${money(st.gap)} over`);
-  return badge("over", `Over · ${money(st.gap)} above alert`);
+  return badge("over", `Over · ${money(st.gap)} over`);
 }
 // Sort keys for the fare tables. Ties fall back to "closest to a deal", then destination.
 const SORTS = {
@@ -2020,9 +2031,7 @@ function render({ status, rows: allRows }) {
     render({ status, rows: allRows });
   };
 
-  // Small multiples: one panel per region.
-  const multi = document.getElementById("multiples");
-  multi.replaceChildren();
+  // Prices by region: one sparkline row per region; a row opens that region's full chart below it.
   const byRegion = new Map();
   for (const r of rows) {
     const g = regionOf(r, status);
@@ -2031,26 +2040,41 @@ function render({ status, rows: allRows }) {
   }
   const tableRows = [], building = [], rlist = document.getElementById("region-list");
   rlist.replaceChildren();
+  const SPARK_LO = 75, SPARK_HI = 125;   // the same scale on every row, so rows compare
+  const sparkline = (series, aria) => {
+    const n = series.length, X = i => (n > 1 ? i / (n - 1) : 1) * 97 + 0.5;
+    const Y = v => (Math.min(SPARK_HI, Math.max(SPARK_LO, v)) - SPARK_HI) / (SPARK_LO - SPARK_HI) * 100;   // percent from the top
+    const pts = series.map((p, i) => `${X(i).toFixed(2)},${Y(p.med).toFixed(2)}`).join(" ");
+    const wrap = el("span", { class: "spark", role: "img", "aria-label": aria });
+    wrap.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect class="band" x="0" y="${Y(90).toFixed(2)}" width="100" height="${(100 - Y(90)).toFixed(2)}"/><polyline points="${pts}"/></svg>`;
+    wrap.append(el("i", { style: `left:${X(n - 1)}%;top:${Y(series[n - 1].med)}%` }));
+    return wrap;
+  };
+  let openItem = null;
   for (const g of [...byRegion.keys()].filter(g => g !== NOT_WATCHED).sort((a, b) => REGION_ORDER.indexOf(a) - REGION_ORDER.indexOf(b))) {
-    const { series, cities } = regionSeries(byRegion.get(g));
-    const total = new Set(byRegion.get(g).map(r => r.key)).size;
+    const { series } = regionSeries(byRegion.get(g));
     const last = series[series.length - 1];
-    if (!last) { building.push(g); continue; }  // named in one line below, not a blank panel
-    const med = Math.round(last.med), shade = med > 102 ? "var(--over)" : med >= 90 ? "var(--bar-neutral)" : "var(--deal)";
-    rlist.append(el("div", { class: "region-row", title: `Typical city: ${med}% of its usual price` },
-      el("div", { class: "rname", text: g }), el("div", { class: "rpct", text: `${med}%` }),
-      el("div", { class: "track", "aria-hidden": "true" }, el("span", { style: `width:${Math.max(2, Math.min(100, med / 1.5))}%;background:${shade}` })),
-      el("div", { class: "cheap", text: `Cheapest: ${last.city} at ${Math.round(last.min)}%` })));
-    const panel = el("div", { class: "card panel" },
-      el("h3", { text: g }),
-      el("div", { class: "small", text: last
-        ? `Typical ${Math.round(last.med)}% · cheapest ${last.city} ${Math.round(last.min)}%`
-        : `${total} ${total === 1 ? "city" : "cities"} · building history` }));
-    const c = el("div");
-    panel.append(c);
-    multi.append(panel);
-    if (last) regionChart(c, series, `${g}: typical city as a percent of its usual price`);
-    else c.append(el("div", { class: "empty", text: `Needs ${USUAL_MIN_DAYS} days of data per city.` }));
+    if (!last) { building.push(g); continue; }  // named in one line below
+    const med = Math.round(last.med), first = series[0].med;
+    const trend = last.med - first > 2 ? "trending up" : last.med - first < -2 ? "trending down" : "flat";
+    const tone = med > 102 ? "over" : med < 90 ? "deal" : "";
+    const id = `region-${rlist.children.length}`;
+    const chart = el("div");
+    const panel = el("div", { class: "region-panel", id, hidden: "" }, el("h3", { text: g }), chart);
+    const row = el("button", { type: "button", class: "region-row", "aria-expanded": "false", "aria-controls": id },
+      el("span", { class: "rname", text: g }),
+      sparkline(series, `${g}, ${med}% of usual, ${trend}`),
+      el("span", { class: `rpct ${tone}`, text: `${med}%` }),
+      el("span", { class: "cheap", text: `Cheapest: ${last.city} ${Math.round(last.min)}%` }));
+    const item = el("div", { class: "region-item" }, row, panel);
+    let drawn = false;
+    row.addEventListener("click", () => {
+      const open = panel.hidden;
+      if (openItem && openItem !== item) { openItem.querySelector(".region-panel").hidden = true; openItem.querySelector(".region-row").setAttribute("aria-expanded", "false"); }
+      panel.hidden = !open; row.setAttribute("aria-expanded", String(open)); openItem = open ? item : null;
+      if (open && !drawn) { regionChart(chart, series, `${g}: typical city as a percent of its usual price`); drawn = true; }
+    });
+    rlist.append(item);
     for (const p of series) tableRows.push([g, p.d, Math.round(p.med) + "%", `${p.city} ${Math.round(p.min)}%`]);
   }
   const names = building.length > 1 ? `${building.slice(0, -1).join(", ")}${building.length > 2 ? "," : ""} and ${building[building.length - 1]}` : building[0];
@@ -2089,11 +2113,6 @@ function render({ status, rows: allRows }) {
 // ---------- theme toggle (remembered per browser) ----------
 (function theme() {
   // Auto follows the device; Light and Dark stay put. The button shows the current setting.
-  const rt = document.getElementById("region-toggle");
-  rt.addEventListener("click", () => {
-    const m = document.getElementById("multiples"), open = m.hidden;
-    m.hidden = !open; rt.setAttribute("aria-expanded", String(open)); rt.textContent = open ? "Hide 30-day charts" : "Show 30-day charts";
-  });
   const root = document.documentElement, btn = document.getElementById("theme");
   const LABELS = { auto: "Theme: Auto", light: "Theme: Light", dark: "Theme: Dark" }, NEXT = { auto: "light", light: "dark", dark: "auto" };
   let mode = "auto";
