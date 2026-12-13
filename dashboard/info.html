@@ -5,117 +5,60 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>About · Flight Deal Watcher</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23257de0' d='M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z'/%3E%3C/svg%3E">
 <style>
-/* About page for the dashboard. Same colors and components as index.html. No external
-   scripts, fonts or trackers. */
+/* About page for the dashboard. Same colors and components as index.html. No scripts or
+   trackers; the only outside request is the Inter font from Google Fonts. */
 :root {
   color-scheme: light;
-  --page: #f9f9f9;
-  --surface: #ffffff;
-  --ink: #191919;
-  --ink-2: #666666;
-  --grid: #e7e7e7;
-  --axis: #c2c2c2;
-  --border: rgba(11, 11, 11, 0.10);
-  --series: #257de0;
-  --series-wash: rgba(37, 125, 224, 0.10);
-  --deal-zone: rgba(10, 172, 35, 0.08);
-  --good: #0aac23;
-  --good-ink: #006c10;
-  --warning: #fbb315;
-  --warning-ink: #8a5a00;
-  --over: #d9822b;
-  --over-ink: #a8500c;
-  --critical: #dc3c3d;
-  --critical-ink: #b42526;
-  --chip: #f1f1f1;
-  --drop-bg: #e3f0fd;
-  --drop-ink: #1a5fae;
-  --low-bg: #ece8fb;
-  --low-ink: #5b46b8;
-  --map-water: #e3ebf2;
-  --map-land: #f1f1f1;
-  --map-us: #ffffff;
-  --map-line: #dedede;
-  --map-line2: #c2c2c2;
-  --map-pin: #8c8c8c;
+  --bg: #f6f7f8; --surface: #ffffff; --surface-2: #f0f1f3; --border: #dcdee3; --divider: #e6e8eb;
+  --text: #16181c; --muted: #5b616b; --link: #1f5fbf; --link-hover: #174a96;
+  --deal: #1f7a44; --deal-border: #9fd3b2; --deal-bg: #e8f6ee; --deal-btn: #23864b; --deal-btn-hover: #1c6f3e;
+  --close: #8a5a00; --close-bg: #fff6e0; --close-border: #e8c77a;
+  --drop: #1f5fbf; --drop-bg: #e6efff; --new: #5b3fb8; --new-bg: #ece7ff;
+  --over: #b2502c; --usual: #6b717b; --bar-neutral: #a7acb5; --dot: #c3c7ce; --map-bg: #eef0f2; --map-land: #e2e5e9;
+  --critical: #dc3c3d; --critical-ink: #b42526; --seg-ink: #16181c;
+  /* Older names used through the stylesheet, mapped onto the tokens above. */
+  --page: var(--bg); --ink: var(--text); --ink-2: var(--muted); --grid: var(--divider); --axis: var(--bar-neutral);
+  --series: var(--link); --series-wash: color-mix(in srgb, var(--link) 14%, transparent); --deal-zone: color-mix(in srgb, var(--deal) 12%, transparent);
+  --good: var(--deal); --good-ink: var(--deal); --warning: var(--close); --warning-ink: var(--close); --over-ink: var(--over);
+  --btn: var(--deal-btn); --btn-ink: #ffffff; --chip: var(--surface-2); --drop-ink: var(--drop); --low-bg: var(--new-bg); --low-ink: var(--new);
+  --map-water: var(--map-bg); --map-world: color-mix(in srgb, var(--map-land) 60%, var(--map-bg)); --map-us: var(--map-land);
+  --map-line: var(--border); --map-line2: var(--dot); --map-pin: var(--bar-neutral);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --page: #0b0b0b;
-    --surface: #191919;
-    --ink: #efefef;
-    --ink-2: #9c9c9c;
-    --grid: #303030;
-    --axis: #474747;
-    --border: rgba(255, 255, 255, 0.10);
-    --series: #338ced;
-    --series-wash: rgba(51, 140, 237, 0.14);
-    --deal-zone: rgba(10, 172, 35, 0.12);
-    --good: #0aac23;
-    --good-ink: #53c556;
-    --warning: #fbb315;
-    --warning-ink: #fbb315;
-    --over: #d9822b;
-    --over-ink: #eda46c;
-    --critical: #dc3c3d;
-    --critical-ink: #f07a7b;
-    --chip: #262626;
-    --drop-bg: #13283d;
-    --drop-ink: #7cc0ff;
-    --low-bg: #241d40;
-    --low-ink: #b9a8ff;
-    --map-water: #0f1418;
-    --map-land: #1c1d1f;
-    --map-us: #232427;
-    --map-line: #34363a;
-    --map-line2: #55585e;
-    --map-pin: #7a7d82;
+    --bg: #0e0f11; --surface: #15171a; --surface-2: #16181c; --border: #2a2c31; --divider: #24262b;
+    --text: #e8e9ec; --muted: #a3a7b0; --link: #7fb2ff; --link-hover: #a9cbff;
+    --deal: #4cc27a; --deal-border: #2f6b46; --deal-bg: #12261a; --deal-btn: #23864b; --deal-btn-hover: #1c7a43;
+    --close: #f2b84b; --close-bg: #1e1a10; --close-border: #5a4a1f;
+    --drop: #8fc1ff; --drop-bg: #1b2a40; --new: #c9b8ff; --new-bg: #2a2440;
+    --over: #e08a6b; --usual: #b4b8c0; --bar-neutral: #7a7f89; --dot: #3a3e46; --map-bg: #121417; --map-land: #191c21;
+    --critical: #dc3c3d; --critical-ink: #f07a7b; --seg-ink: #ffffff;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #0b0b0b;
-  --surface: #191919;
-  --ink: #efefef;
-  --ink-2: #9c9c9c;
-  --grid: #303030;
-  --axis: #474747;
-  --border: rgba(255, 255, 255, 0.10);
-  --series: #338ced;
-  --series-wash: rgba(51, 140, 237, 0.14);
-  --deal-zone: rgba(10, 172, 35, 0.12);
-  --good: #0aac23;
-  --good-ink: #53c556;
-  --warning: #fbb315;
-  --warning-ink: #fbb315;
-  --over: #d9822b;
-  --over-ink: #eda46c;
-  --critical: #dc3c3d;
-  --critical-ink: #f07a7b;
-  --chip: #262626;
-  --drop-bg: #13283d;
-  --drop-ink: #7cc0ff;
-  --low-bg: #241d40;
-  --low-ink: #b9a8ff;
-  --map-water: #0f1418;
-  --map-land: #1c1d1f;
-  --map-us: #232427;
-  --map-line: #34363a;
-  --map-line2: #55585e;
-  --map-pin: #7a7d82;
+  --bg: #0e0f11; --surface: #15171a; --surface-2: #16181c; --border: #2a2c31; --divider: #24262b;
+  --text: #e8e9ec; --muted: #a3a7b0; --link: #7fb2ff; --link-hover: #a9cbff;
+  --deal: #4cc27a; --deal-border: #2f6b46; --deal-bg: #12261a; --deal-btn: #23864b; --deal-btn-hover: #1c7a43;
+  --close: #f2b84b; --close-bg: #1e1a10; --close-border: #5a4a1f;
+  --drop: #8fc1ff; --drop-bg: #1b2a40; --new: #c9b8ff; --new-bg: #2a2440;
+  --over: #e08a6b; --usual: #b4b8c0; --bar-neutral: #7a7f89; --dot: #3a3e46; --map-bg: #121417; --map-land: #191c21;
+  --critical: #dc3c3d; --critical-ink: #f07a7b; --seg-ink: #ffffff;
 }
-
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-.wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 Inter, system-ui, sans-serif; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 32px 24px 64px; }
 header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 16px; }
-h1 { font-size: 22px; margin: 0; font-weight: 650; }
-h2 { font-size: 17px; margin: 32px 0 4px; font-weight: 650; }
+h1 { font-size: 28px; margin: 0; font-weight: 800; letter-spacing: -0.02em; }
+h2 { font-size: 22px; margin: 40px 0 4px; font-weight: 700; }
 h2 + .sub { margin: 0 0 12px; }
 .sub { color: var(--ink-2); font-size: 13px; }
 .small { font-size: 12px; color: var(--ink-2); }
