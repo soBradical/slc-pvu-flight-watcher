@@ -10,6 +10,7 @@ on:
         options:
           - "Normal scan (2 credits, more on Deals, Mexico or one-month days)"
           - "Test notification (0 credits)"
+          - "Clean up alerts list (0 credits)"
           - "Bags test (2 credits)"
           - "Deal check (3 credits)"
           - "Price research (1 credit per airport)"
@@ -55,6 +56,8 @@ jobs:
           case "$MODE" in
             "Test notification"*)
               python deal_watcher.py --test-push ;;
+            "Clean up alerts"*)
+              python deal_watcher.py --prune-alerts ;;
             "Bags test"*)
               python deal_watcher.py --bags-test ;;
             "Price research"*)
