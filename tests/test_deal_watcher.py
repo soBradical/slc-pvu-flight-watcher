@@ -298,6 +298,23 @@ class TestDryRun(InTempDir):
 
 
 # ---------------------------------------------------------------------------
+class TestPruneAlerts(InTempDir):
+    def test_removes_only_alerts_over_the_alert_line(self):
+        m = load()
+        m.DRY_RUN = False
+        conn = m.init_db()
+        conn.execute("INSERT OR REPLACE INTO places VALUES ('Las Vegas', 'United States', 36.1, -115.1)")
+        conn.execute("INSERT OR REPLACE INTO places VALUES ('Orlando', 'United States', 28.5, -81.3)")
+        line = m.alert_line("Las Vegas", "United States")
+        for city, price in (("Las Vegas", line + 20), ("Las Vegas", line), ("Orlando", 1), ("Nowhere", 9999)):
+            m.log_alert(conn, f"${price}: {city}", city, price, "https://example.com")
+        removed = m.prune_alerts(conn)
+        self.assertEqual(len(removed), 1)
+        left = sorted((c, p) for c, p in conn.execute("SELECT city, price FROM alerts"))
+        self.assertEqual(left, [("Las Vegas", line), ("Nowhere", 9999), ("Orlando", 1)])
+
+
+# ---------------------------------------------------------------------------
 class TestLiveRun(InTempDir):
     def test_alerts_once_then_dedupes_and_logs_history(self):
         pushes = []
@@ -1586,11 +1603,12 @@ class TestWorkflowMenu(unittest.TestCase):
         return r.returncode, r.stdout.strip()
 
     def test_menu(self):
-        normal, test, bags, check, research, area, search, sweep = self.mode["options"]
+        normal, test, cleanup, bags, check, research, area, search, sweep = self.mode["options"]
         self.assertIn(self.mode["default"], self.mode["options"])
         self.assertEqual(self.sh(""), (0, "RUN"), "scheduled runs have no inputs")
         self.assertEqual(self.sh(normal), (0, "RUN"))
         self.assertEqual(self.sh(test), (0, "RUN --test-push"))
+        self.assertEqual(self.sh(cleanup), (0, "RUN --prune-alerts"))
         self.assertEqual(self.sh(bags, "LIH 2027-01-07 2027-01-13"), (0, "RUN --bags-test"))
         self.assertEqual(self.sh(check, "DFW 2027-01-30 2027-02-08"), (0, "RUN --deal-check DFW 2027-01-30 2027-02-08"))
         self.assertEqual(self.sh(check)[0], 1)
