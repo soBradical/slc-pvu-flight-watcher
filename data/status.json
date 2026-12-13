@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-13T18:48:04+00:00",
- "credits_left": 772,
+ "last_run": "2026-12-13T21:47:48+00:00",
+ "credits_left": 768,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -23,8 +23,8 @@
   },
   "Month": {
    "status": "ok",
-   "results": 86,
-   "month": 2
+   "results": 87,
+   "month": 3
   },
   "Mexico": {
    "status": "skipped"
@@ -282,29 +282,14 @@
    "usual": 102
   },
   {
-   "city": "Austin",
-   "price": 229,
-   "usual": 252
-  },
-  {
    "city": "San Diego",
    "price": 197,
    "usual": 197
   },
   {
-   "city": "San Francisco",
-   "price": 199,
-   "usual": 195
-  },
-  {
-   "city": "Phoenix",
-   "price": 130,
-   "usual": 119
-  },
-  {
-   "city": "Montreal",
-   "price": 339,
-   "usual": 341
+   "city": "Austin",
+   "price": 249,
+   "usual": 252
   }
  ],
  "deal_checks": {
@@ -1645,13 +1630,13 @@
    34.055,
    -118.243
   ],
-  "Seattle|United States": [
-   47.606,
-   -122.333
-  ],
   "San Diego|United States": [
    32.716,
    -117.161
+  ],
+  "Seattle|United States": [
+   47.606,
+   -122.333
   ],
   "Denver|United States": [
    39.739,
@@ -1665,13 +1650,17 @@
    42.356,
    -71.057
   ],
+  "New Orleans|United States": [
+   29.951,
+   -90.076
+  ],
   "New York|United States": [
    40.713,
    -74.006
   ],
-  "New Orleans|United States": [
-   29.951,
-   -90.076
+  "Atlanta|United States": [
+   33.75,
+   -84.389
   ],
   "Chicago|United States": [
    41.883,
@@ -1680,10 +1669,6 @@
   "Portland|United States": [
    45.515,
    -122.678
-  ],
-  "Atlanta|United States": [
-   33.75,
-   -84.389
   ],
   "Washington, D.C.|United States": [
    38.907,
@@ -1701,13 +1686,13 @@
    43.655,
    -79.388
   ],
-  "Philadelphia|United States": [
-   39.953,
-   -75.165
-  ],
   "Austin|United States": [
    30.267,
    -97.743
+  ],
+  "Philadelphia|United States": [
+   39.953,
+   -75.165
   ],
   "Nashville|United States": [
    36.163,
@@ -1721,13 +1706,13 @@
    29.76,
    -95.37
   ],
-  "Dallas|United States": [
-   32.777,
-   -96.797
-  ],
   "Charleston|United States": [
    32.783,
    -79.932
+  ],
+  "Dallas|United States": [
+   32.777,
+   -96.797
   ],
   "San Antonio|United States": [
    29.425,
