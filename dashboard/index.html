@@ -476,7 +476,7 @@ button.region-row[aria-expanded="true"] { background: var(--surface-2); }
   .region-row .cheap { grid-column: 1 / -1; grid-row: 3; }
 }
 
-td[data-k="fare"] .small { font-weight: 400; }
+td[data-k="fare"] .small { font-weight: 400; white-space: nowrap; }
 @media (max-width: 680px) { table.alerts tr.expander, table.alerts tr.none { display: block; padding: 0; box-shadow: none !important; } }
 
 /* Footer */
@@ -1988,9 +1988,9 @@ function renderAlerts(status, direct = [], rows = []) {
     return el("tr", { class: `s-${now}${now === "gone" ? " expired" : ""}` },
       el("td", { "data-k": "dest" }, el("div", { class: "city" }, who), seen ? el("div", { class: "small", text: regionOf(seen, status) }) : null),
       el("td", { class: "r num", "data-k": "fare", title: usual ? `Usual ${money(usual)}: median of ${days} days before the alert`
-          : google ? `Google's usual price for this trip when the alert was sent: ${money(google)}` : `Not enough history yet when it was sent (${days} of ${USUAL_MIN_DAYS} days)` },
+          : google ? `Compared with Google's usual price for this route (${money(google)})` : `Not enough history yet when it was sent (${days} of ${USUAL_MIN_DAYS} days)` },
         el("div", { class: "city", text: money(a.price) }),
-        el("div", { class: "small", text: pct == null ? "usual: too new" : `${signedPct(pct)} vs ${google ? "Google usual" : "usual"}` })),
+        pct == null ? null : el("div", { class: "small vs", text: `${signedPct(pct)} vs usual` })),
       todayCell(a, row, seen),
       el("td", { "data-k": "status" }, seen ? alertStatusCell(a, seen) : el("span", { class: "small", text: "—" })),
       el("td", { "data-k": "trip" }, el("div", { text: seen ? fmtTrip(seen.start_date, seen.end_date) : "" }),
