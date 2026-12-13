@@ -124,6 +124,11 @@ details.checked > summary { font-size: 12px; color: var(--good-ink); }
 .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; }
 .shot figcaption { font-size: 12px; color: var(--ink-2); margin-top: 4px; }
 @media (max-width: 760px) { .split { grid-template-columns: 1fr; } .shot { max-width: 420px; } }
+.ladder { margin: 6px 0 8px; padding-left: 20px; } .ladder li { margin: 3px 0; }
+.ladder-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 3px; margin: 10px 0 6px; max-width: 520px; }
+.ladder-bar .seg { height: 10px; border-radius: 3px; } .ladder-bar .seg:first-child { border-radius: 5px 3px 3px 5px; } .ladder-bar .seg:nth-child(4) { border-radius: 3px 5px 5px 3px; }
+.ladder-bar .seg.deal { background: var(--deal); } .ladder-bar .seg.usual { background: var(--bar-neutral); } .ladder-bar .seg.close { background: var(--close); } .ladder-bar .seg.over { background: var(--over); }
+.ladder-bar .cap { font-size: 12px; color: var(--ink-2); line-height: 1.3; }
 </style>
 </head>
 <body>
@@ -148,21 +153,33 @@ details.checked > summary { font-size: 12px; color: var(--good-ink); }
     <table>
       <thead><tr><th>Destination</th><th class="r">Per person</th><th class="r">vs. usual</th><th>Status</th><th>Trip</th></tr></thead>
       <tbody><tr class="close">
-        <td data-k="dest"><div class="city">Minneapolis, MN</div><div class="small">SLC - MSP &middot; Central US</div></td>
-        <td class="r num" data-k="fare"><div class="city">$254*</div><div class="small">incl. est. $80 bag</div></td>
-        <td class="r num" data-k="vs"><div>&minus;6%</div><div class="small">our usual $269</div></td>
-        <td data-k="status"><span class="badge warning"><span class="dot"></span>Close &middot; $19 over</span><div class="small">alerts at $235</div></td>
-        <td data-k="trip"><div>Dec 31 &ndash; Jan 9</div><div class="small">1 stop &middot; 2h 30m out</div>
-          <div class="small" style="color:var(--good-ink)">&#10003; Checked $254 with a carry-on (est.)</div></td>
+        <td data-k="dest"><div class="city">Tampa, FL</div><div class="small">SLC - TPA &middot; Florida &amp; Gulf</div></td>
+        <td class="r num" data-k="fare"><div class="city">$299</div></td>
+        <td class="r num" data-k="vs"><div>&minus;3%</div><div class="small">our usual $309</div></td>
+        <td data-k="status"><span class="badge warning"><span class="dot"></span>Close &middot; $21 over</span><div class="small">alerts at $278</div></td>
+        <td data-k="trip"><div>Jan 17 &ndash; Jan 26</div><div class="small">Delta &middot; nonstop &middot; 4h 05m out</div></td>
       </tr></tbody>
     </table>
   </div>
-  <p class="small" style="margin:8px 0 0">A simplified example: the fares page also has a &#9734; star to follow a place and a Google Flights &#8599; link on each row.</p>
+  <p class="small" style="margin:8px 0 0">A simplified example (Tampa on Dec 12): the fares page also has a &#9734; star to follow a place and a Google Flights &#8599; link on each row.</p>
   <div class="card pad" style="margin-top:10px"><ul class="list">
     <li><b>Per person:</b> round trip, carry-on included. A <b>*</b> means part of the price is an estimate, usually the bag fee.</li>
     <li><b>vs. usual:</b> how the fare compares with what that place normally costs, its typical lowest fare over the past 30 days. It appears after about a week of data.</li>
     <li><b>alert price:</b> the most a fare to that kind of place is allowed to cost to count as a deal. <b>alerts at:</b> the alert price, or 10% under the place's usual price, whichever is lower.</li>
-    <li><b>Status:</b> <span class="badge good"><span class="dot"></span>Deal</span> is at or under the "alerts at" price, and sends an alert. <b>Usual price</b> is under the alert price but not 10% below the place's usual, so it's about normal for that place. <span class="badge warning"><span class="dot"></span>Close</span> is over the alert price, but within 15% of the alerts-at price. <b>Bargain</b> means Google says the fare is far below its usual price (65% or more), even though it's over the alert price. <span class="badge over"><span class="dot"></span>Over</span> is more than 15% over the alerts-at price. The amount in each label ("$19 over") counts from the alerts-at price shown under it.</li>
+    <li><b>Status:</b> every fare has one label, from cheapest to priciest:
+      <ol class="ladder">
+        <li><span class="badge good"><span class="dot"></span>Deal</span>: at or under the alerts-at price. Sends an alert.</li>
+        <li><b>Usual price:</b> above that, but still under the place's alert price. About what it normally costs.</li>
+        <li><span class="badge warning"><span class="dot"></span>Close</span>: over the alert price, but no more than 15% above the alerts-at price.</li>
+        <li><span class="badge over"><span class="dot"></span>Over</span>: more than 15% above the alerts-at price.</li>
+      </ol>
+      Some places have no Close band. When the alert price is already more than 15% above the alerts-at price (like Atlanta: $231 alerts-at, $270 alert price), fares go straight from Usual price to Over. The amount in each label ("$21 over") counts from the alerts-at price shown under it.</li>
+    <li><b>Bargain</b> sits outside this ladder: Google says the fare is far below its usual price (65% or more), even though it's over the alert price.</li>
+    <li><b>Example: Tampa on Dec 12.</b> It alerts at $278, its alert price is $290, and 15% above $278 is $319. A fare of $299 is over the alert price but under $319, so it is Close, $21 over.
+      <div class="ladder-bar" role="img" aria-label="Tampa: Deal up to $278, Usual price up to $290, Close up to $319, Over above $319">
+        <span class="seg deal"></span><span class="seg usual"></span><span class="seg close"></span><span class="seg over"></span>
+        <span class="cap">Deal<br>to $278</span><span class="cap">Usual<br>to $290</span><span class="cap">Close<br>to $319</span><span class="cap">Over<br>above $319</span>
+      </div></li>
     <li><b>Deals right now:</b> the cards at the top show every fare that is a Deal or a Bargain at the moment, biggest saving first. "Almost there" lists fares that are Close. <b>New, no history yet</b> in the vs. usual column means that place has under a week of data.</li>
     <li><b>Map:</b> grey dots (labeled "Not a deal" in the map key) are fares that aren't deals. Use "Deals &amp; close only" above the map to hide them.</li>
     <li><b>Today</b> (in Recent alerts): what an alerted fare costs now: Still available, &#9650; higher (still a deal or close), or Expired once it is more than 15% over the alerts-at price. &ldquo;No price now&rdquo; means the latest scan has no fare for that place. Today is the cheapest fare to that place in the latest scan, which can be for different dates than the alerted trip.</li>
