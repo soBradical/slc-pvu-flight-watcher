@@ -563,8 +563,8 @@ details.sysbox > summary { font-weight: 600; }
   </section>
 
   <section aria-labelledby="h-map">
-    <h2 id="h-map" class="with-toggle">Where the deals are
-      <button type="button" id="map-toggle" class="chev-btn" aria-expanded="true" aria-controls="mapbox" aria-label="Hide the map"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
+    <h2 id="h-map" class="with-toggle">Price map
+      <button type="button" id="map-toggle" class="chev-btn" aria-expanded="true" aria-controls="mapbox" aria-label="Hide the price map"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
     <p class="sub" id="map-sub">Per person, round trip. Tap a city for its fare and booking link.</p>
     <button type="button" id="map-hidden" class="map-hidden" aria-controls="mapbox" aria-expanded="false" hidden></button>
     <div class="card mapbox" id="mapbox"><div id="map"></div></div>
@@ -1393,7 +1393,7 @@ function renderMap(list, family, status, showInTable) {
     details._set = (on, save) => {
       details.hidden = !on;
       const sub = document.getElementById("map-sub"); if (sub) sub.hidden = !on;   // the subheading goes with the map
-      toggleBtn.setAttribute("aria-expanded", String(on)); toggleBtn.setAttribute("aria-label", on ? "Hide the map" : "Show the map");
+      toggleBtn.setAttribute("aria-expanded", String(on)); toggleBtn.setAttribute("aria-label", on ? "Hide the price map" : "Show the price map");
       hiddenBtn.setAttribute("aria-expanded", String(on)); hiddenBtn.hidden = on;
       if (save) { try { localStorage.setItem("mapOpen", on ? "1" : "0"); } catch (e) {} }
       if (on) details._draw?.();
