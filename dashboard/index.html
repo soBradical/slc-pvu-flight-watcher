@@ -527,7 +527,11 @@ footer .note { margin: 0; }
 .star.on { color: #a86f00; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .star.on { color: #e0a100; } }
 :root[data-theme="dark"] .star.on { color: #e0a100; }
-.map-bar button, #map-hidden { min-height: 44px; }
+.map-bar button { min-height: 44px; }
+/* The hidden-map line sits exactly like a subheading; its tap area grows without moving it. */
+#map-hidden { position: relative; min-height: 0; padding: 0; margin: 0 0 12px; line-height: inherit; }
+#map-hidden::after { content: ""; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; transform: translateY(-50%); }
+h2.with-toggle .chev-btn { min-height: 0; margin: -3px 0; }
 details.sysbox > summary { font-weight: 600; }
 .deal-card .btn, .deal-card a.btn { font-size: 14px; font-weight: 500; }
 </style>
