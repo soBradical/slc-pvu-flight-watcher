@@ -1090,8 +1090,13 @@ function airportFromAirline(r, status) {
   const names = r.airline.toLowerCase().split(/,\s*(?:and\s+)?|\s+and\s+/).map(x => x.trim()).filter(Boolean);
   if (!names.length || names.includes("multiple airlines")) return "";
   const labels = new Set(names.map(n => Object.entries(map).find(([k]) => n.startsWith(k))?.[1] || "SLC"));
-  return labels.size === 1 && !labels.has("SLC/PVU") ? [...labels][0] : "";
+  if (labels.size === 1 && !labels.has("SLC/PVU")) return [...labels][0];
+  // American-only fares leave from either airport, but not always: it leaves Provo only for Dallas/Fort Worth
+  // (to April 5, 2027) and Phoenix (to January 5, 2027), so a later trip, or a nonstop anywhere else, is from Salt Lake.
+  if (labels.size === 1 && (r.start_date > AMERICAN_LEAVES_PVU || (r.stops === "0" && !["DFW", "PHX"].includes(r.airport)))) return "SLC";
+  return "";
 }
+const AMERICAN_LEAVES_PVU = "2027-04-05";
 let FASTEST_OUT = {};
 // Deal checks (status.json) are keyed "SLC/PVU|City|start|end", like the watcher's deal keys.
 function checkFor(r, status) {
@@ -1300,7 +1305,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
     const from = check?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU";
     const place = placeLine(r, status, true);
     tr.append(...[
-      el("td", { "data-k": "dest" }, el("div", { class: "city" }, starButton(r, boxId, sort), cityLink(r)), el("div", { class: "small", text: place })),
+      el("td", { "data-k": "dest" }, el("div", { class: "city" }, starButton(r, boxId, sort), cityLink(r)), el("div", { class: "small", text: place, title: from === "SLC/PVU" ? "Searched from both Salt Lake and Provo; Google didn't say which airport this fare leaves from." : null })),
       el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city", text: priceText(r) }),
         r.bag ? el("div", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null,
         priceBadge(r)),
@@ -1999,7 +2004,8 @@ function renderDeals(direct, family, status, onPick) {
 // "SJU · Puerto Rico": the destination airport, then the country or territory (once), or the region for US cities.
 function placeLine(r, status, withRoute = false) {
   const country = r.country !== "United States" ? r.country : null;
-  const first = withRoute ? (r.airport ? `${fromAirport(r, status)} - ${r.airport}` : fromAirport(r, status)) : r.airport;
+  const from = fromAirport(r, status).replace("SLC/PVU", "SLC or PVU");
+  const first = withRoute ? (r.airport ? `${from} - ${r.airport}` : from) : r.airport;
   return [first, country || regionOf(r, status)].filter(Boolean).join(" · ");  // abroad: the country once; in the US: the region
 }
 // What the same place costs now, next to what it cost when the alert went out.
