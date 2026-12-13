@@ -2020,8 +2020,9 @@ function todayCell(a, row, seen) {
   const diff = row.total - a.price;
   td.append(el("div", { class: "t1", text: priceText(row) }));
   td.append(diff <= 0 ? el("div", { class: "t2 deal", text: "● Still available" })
-    : row.total <= row.ceil ? el("div", { class: "t2 close", text: `▲ ${money(diff)} higher` })
-    : el("div", { class: "t2 over", text: `Price rose · ▲ ${money(diff)}` }));
+    : row.total <= row.ceil ? el("div", { class: "t2 deal", text: `▲ ${money(diff)} higher` })                          // still a deal
+    : row.total - row.ceil <= row.ceil * CLOSE_PCT ? el("div", { class: "t2 close", text: `▲ ${money(diff)} higher` })   // close
+    : el("div", { class: "t2 over", text: `Expired · ▲ ${money(diff)}` }));                                             // the same fares as the "expired alerts" row
   if (seen && (seen.start_date !== row.start_date || seen.end_date !== row.end_date))
     td.append(el("div", { class: "t3", text: `now ${fmtTrip(row.start_date, row.end_date)}` }));
   return td;
@@ -2113,7 +2114,7 @@ function render({ status, rows: allRows }) {
   const regions = [...new Set(direct.map(r => regionOf(r, status)))].sort((a, b) => REGION_ORDER.indexOf(a) - REGION_ORDER.indexOf(b));
   const sel = document.getElementById("region");
   const keep = sel.value;
-  sel.replaceChildren(el("option", { value: "", text: "All regions" }), ...regions.map(r => el("option", { value: r, text: r })));
+  sel.replaceChildren(el("option", { value: "", text: "All regions" }), ...regions.map(r => el("option", { value: r, text: r === NOT_WATCHED ? "Tracked, never alerts" : r })));
   sel.value = regions.includes(keep) ? keep : "";
   const keySel = document.getElementById("sort-key"), dirBtn = document.getElementById("sort-dir");
   const sort = directSort;
@@ -2224,7 +2225,7 @@ function render({ status, rows: allRows }) {
   const opt = k => el("option", { value: k, text: labelOf(k) });
   const old = keys.filter(k => !watched.has(k));
   destSel.replaceChildren(...keys.filter(k => watched.has(k)).map(opt),
-    ...(old.length ? [el("optgroup", { label: "No longer watched" }, ...old.map(opt))] : []));
+    ...(old.length ? [el("optgroup", { label: "Other places in the history" }, ...old.map(opt))] : []));
   const cheapestNow = direct[0]?.key;
   destSel.value = keys.includes(keepDest) ? keepDest : (cheapestNow || keys[0] || "");
   showDestChart = key => {
