@@ -165,20 +165,6 @@
  },
  "recent_alerts": [
   {
-   "sent_at": "2026-12-11T02:18:38.027087+00:00",
-   "title": "$269 RT/person: SLC -> Nashville (BNA)",
-   "city": "Nashville",
-   "price": 269,
-   "url": "https://www.google.com/travel/flights/search?tfs=GiMSCjIwMjctMDMtMDEoAWDIBmoFEgNTTENyBRIDQk5BkAHwARojEgoyMDI3LTAzLTA5KAFgyAZqBRIDQk5BcgUSA1NMQ5AB8AFCBAEBAQFIAZgBAQ&hl=en&gl=us&curr=USD"
-  },
-  {
-   "sent_at": "2026-12-11T02:18:31.951719+00:00",
-   "title": "$254 RT/person: SLC -> Minneapolis (MSP) (up from $174)",
-   "city": "Minneapolis",
-   "price": 254,
-   "url": "https://www.google.com/travel/flights/search?tfs=GiMSCjIwMjYtMTItMzEoAWDIBmoFEgNTTENyBRIDTVNQkAHwARojEgoyMDI3LTAxLTA5KAFgyAZqBRIDTVNQcgUSA1NMQ5AB8AFCBAEBAQFIAZgBAQ&hl=en&gl=us&curr=USD"
-  },
-  {
    "sent_at": "2026-12-10T02:18:46.516093+00:00",
    "title": "$257 RT/person: SLC -> Gulfport (GPT)",
    "city": "Gulfport",
@@ -246,62 +232,6 @@
    "title": "$399: Kauai",
    "city": "Kauai",
    "price": 399,
-   "url": null
-  },
-  {
-   "sent_at": "2026-11-30T16:17:22.384716+00:00",
-   "title": "$249: Pittsburgh",
-   "city": "Pittsburgh",
-   "price": 249,
-   "url": null
-  },
-  {
-   "sent_at": "2026-11-30T02:18:24.431224+00:00",
-   "title": "$130: Phoenix",
-   "city": "Phoenix",
-   "price": 130,
-   "url": null
-  },
-  {
-   "sent_at": "2026-11-30T02:18:15.609480+00:00",
-   "title": "$257: Detroit",
-   "city": "Detroit",
-   "price": 257,
-   "url": null
-  },
-  {
-   "sent_at": "2026-11-30T02:18:07.722957+00:00",
-   "title": "$257: Atlanta",
-   "city": "Atlanta",
-   "price": 257,
-   "url": null
-  },
-  {
-   "sent_at": "2026-11-30T02:17:57.560955+00:00",
-   "title": "$249: Pittsburgh",
-   "city": "Pittsburgh",
-   "price": 249,
-   "url": null
-  },
-  {
-   "sent_at": "2026-11-30T02:17:45.594026+00:00",
-   "title": "$249: Philadelphia",
-   "city": "Philadelphia",
-   "price": 249,
-   "url": null
-  },
-  {
-   "sent_at": "2026-11-30T02:17:36.816271+00:00",
-   "title": "$102: Las Vegas",
-   "city": "Las Vegas",
-   "price": 102,
-   "url": null
-  },
-  {
-   "sent_at": "2026-11-28T16:01:55.707702+00:00",
-   "title": "$189: Dallas",
-   "city": "Dallas",
-   "price": 189,
    "url": null
   }
  ],
