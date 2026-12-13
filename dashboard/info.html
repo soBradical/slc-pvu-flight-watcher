@@ -56,19 +56,23 @@
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 Inter, system-ui, sans-serif; }
 .wrap { max-width: 1200px; margin: 0 auto; padding: 32px 24px 64px; }
-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 16px; }
-h1 { font-size: 28px; margin: 0; font-weight: 800; letter-spacing: -0.02em; }
-h2 { font-size: 22px; margin: 40px 0 4px; font-weight: 700; }
+@media (max-width: 680px) { .wrap { padding: 24px 18px 56px; } }
+header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 16px; margin-bottom: 16px; }
+header .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+h1 { font-size: 28px; margin: 0; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+h2 { font-size: 22px; margin: 40px 0 4px; font-weight: 700; line-height: 1.25; }
 h2 + .sub { margin: 0 0 12px; }
 .sub { color: var(--ink-2); font-size: 13px; }
 .small { font-size: 12px; color: var(--ink-2); }
 .muted { color: var(--ink-2); }
 .num { font-variant-numeric: tabular-nums; }
 a { color: var(--series); }
-.status-pill { display: inline-flex; align-items: center; gap: 6px; align-self: center; line-height: 18px; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
-  text-decoration: none; border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); white-space: nowrap; }
-.status-pill:hover { color: var(--ink); }
-button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+/* Buttons and links styled as buttons: the same as the fares page. */
+button { font: inherit; font-weight: 500; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; min-height: 44px; padding: 8px 14px; cursor: pointer; }
+.btn2 { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text); font-weight: 500; text-decoration: none; }
+.btn2:hover { color: var(--text); border-color: var(--bar-neutral); }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
 .prose p { margin: 0 0 10px; }
 .steps, .list { margin: 0; padding-left: 20px; }
@@ -126,9 +130,10 @@ details.checked > summary { font-size: 12px; color: var(--good-ink); }
 <div class="wrap">
   <header>
     <h1>Flight Deal Watcher</h1>
-    <a class="status-pill" href="index.html">&larr; Back to the fares</a>
-    <span style="flex:1"></span>
-    <button id="theme" type="button">Theme: Auto</button>
+    <div class="actions">
+      <a class="btn2" href="index.html">&larr; Back to the fares</a>
+      <button id="theme" type="button">Theme: Auto</button>
+    </div>
   </header>
 
   <h2 id="what" style="margin-top:8px">What you're looking at</h2>
