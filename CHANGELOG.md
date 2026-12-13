@@ -148,6 +148,15 @@ item to that day's entry once it's done.
   alert, from the deal-check budget).
 - **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
 
+## 2026-12-13
+
+### Changed
+- **Deals right now grid has fixed breakpoints:** four cards across at 1020px and wider, two from 540px to 1019px, one below 540px. It used to size by card width, which showed three cards and one orphan at about 1009px. The phone behavior (first two cards, then a full-width "See N more deals" button) and the aligned card rows now switch at 540px too.
+- **Map on phones:** it starts closed in a new browser as before, and when opened on a phone it starts on "Deals & close only" (computers still start on "Show all prices"). A choice made with the toggle is remembered and wins on any screen size.
+- **Link labels:** the link in Recent alerts now reads "Google Flights ↗" like the one in All fares (it said "Check ↗"). The card button stays "Check on Google Flights".
+- **"One destination over time" list:** it lists the places that are currently watched (the same set as All fares) first, then everything else the history still holds under "No longer watched".
+- **Wording:** the info page now sends people to "System status (at the bottom of the fares page)" instead of "Watcher health", its Today description names the labels the dashboard really shows (Still available, ▲ higher, Price rose, No price now), and its sample row says "our usual $269" like the table. The status pill's hover text also says System status.
+
 ## 2026-12-12
 
 ### Added
