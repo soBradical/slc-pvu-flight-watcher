@@ -519,6 +519,16 @@ footer { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--divide
 footer details.sysbox { margin: 0 0 16px; border-radius: 10px; }
 details.sysbox > summary { padding: 14px 16px; color: var(--text); }
 footer .note { margin: 0; }
+
+/* Consistency pass (Dec 13): taller hit areas without changing the layout, a darker star, one summary weight. */
+.star, .city-link, th .sort, details.checked > summary, details.how > summary, .status-pill.plain, .chev-btn, details.sysbox > summary { position: relative; }
+.star::after, .city-link::after, th .sort::after, details.checked > summary::after, details.how > summary::after, .status-pill.plain::after, .chev-btn::after { content: ""; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; transform: translateY(-50%); }
+.star.on { color: #a86f00; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .star.on { color: #e0a100; } }
+:root[data-theme="dark"] .star.on { color: #e0a100; }
+.map-bar button, #map-hidden { min-height: 44px; }
+details.sysbox > summary { font-weight: 600; }
+.deal-card .btn, .deal-card a.btn { font-size: 14px; font-weight: 500; }
 </style>
 
 </head>
@@ -541,7 +551,7 @@ footer .note { margin: 0; }
 
   <section aria-labelledby="h-deals" id="deals-now">
     <h2 id="h-deals" style="margin-top:8px">Deals right now</h2>
-    <p class="sub" id="deals-sub">Under the alert price, and at least 10% below usual once there's history.</p>
+    <p class="sub" id="deals-sub">At or under the "alerts at" price: each place's alert price, or 10% under its usual price if lower. Bargains are included.</p>
     <div id="deals-grid" class="deal-grid"></div>
     <div id="deals-more" class="deal-more"></div>
     <div id="deals-almost" class="almost"></div>
@@ -559,10 +569,10 @@ footer .note { margin: 0; }
     <h2 id="h-direct">All fares</h2>
     <p class="sub">From SLC &amp; PVU. The latest round-trip fare to each destination, per person with a carry-on.</p>
     <details class="how"><summary>How to read these fares</summary><ul class="small">
-      <li><b>Deal:</b> under the alert price for that kind of trip and, once a place has a week of prices, 10% or more below its usual. These alert.</li>
-      <li><b>Usual price:</b> under the alert price, but about what it always costs, so no alert.</li>
-      <li><b>Close:</b> over the alert price by 15% or less.</li>
-      <li><b>Over:</b> more than 15% over the alert price.</li>
+      <li><b>Deal:</b> at or under the "alerts at" price: the alert price for that kind of trip, or 10% under the place's usual price if that is lower. These send an alert.</li>
+      <li><b>Usual price:</b> under the alert price, but not 10% below the place's usual, so no alert.</li>
+      <li><b>Close:</b> over the alert price, but within 15% of the alerts-at price.</li>
+      <li><b>Over:</b> more than 15% over the alerts-at price.</li>
       <li><b>Bargain:</b> Google says the fare is far below its usual price (65% or more), even though it is over the alert price.</li>
       <li><b>vs. usual:</b> the fare compared with its median over the 30 days before.</li>
       <li><b>↓ Price drop:</b> 10% or more below usual.</li>
@@ -638,7 +648,7 @@ footer .note { margin: 0; }
 
 <script>
 "use strict";
-const CLOSE_PCT = 0.15;          // within 15% of the alert price counts as "close"
+const CLOSE_PCT = 0.15;          // within 15% of the "alerts at" price counts as "close"
 const FRESH_HOURS = 72;          // fares older than this (vs the newest data) drop off the tables
 const DIRECT_ROWS = 25;          // rows shown before "Show all"
 const UTAH = "America/Denver";
@@ -1166,16 +1176,17 @@ function fareStatus(r, status) {
   if (gap <= 0 && usualPrice(r)) return { kind: "usual", gap };
   // "Under" is measured from the "alerts at" line shown below it (10% under usual, when that is lower).
   if (gap <= 0) return { kind: "deal", gap, under: Math.max(0, alertAt(r, status) - r.total) };
-  if (gap <= r.ceil * CLOSE_PCT) return { kind: "close", gap };
-  return { kind: "over", gap };
+  // "Over" amounts and the 15% cutoff both count from the "alerts at" line, so a label always agrees with its number.
+  const over = overLine(r, status);
+  return { kind: isClose(r, status) ? "close" : "over", gap, over };
 }
 function statusCell(r, status) {
   const st = fareStatus(r, status);
   if (st.kind === "bargain") return badge("good", `Bargain · ${r.discount_pct}% off`);
   if (st.kind === "usual") return badge("neutral", "Usual price");
   if (st.kind === "deal") return badge("good", st.under === 0 ? "Deal · at the alert price" : `Deal · ${money(st.under)} under`);
-  if (st.kind === "close") return badge("warning", `Close · ${money(st.gap)} over`);
-  return badge("over", `Over · ${money(st.gap)} over`);
+  if (st.kind === "close") return badge("warning", `Close · ${money(st.over)} over`);
+  return badge("over", `Over · ${money(st.over)} over`);
 }
 // Sort keys for the fare tables. Ties fall back to "closest to a deal", then destination.
 const SORTS = {
@@ -1184,7 +1195,7 @@ const SORTS = {
   x4: r => r.total,
   ceiling: r => r.ceil,
   vs: r => vsInfo(r)?.pct ?? Infinity,  // biggest drop first; no usual price yet goes last
-  status: r => (usualPrice(r) ? 1 + CLOSE_PCT + r.total / r.ceil / 1000 : r.total / r.ceil),  // usual prices after "close"
+  status: r => (usualPrice(r) ? 1 + CLOSE_PCT + r.total / r.ceil / 1000 : r.total / (ALERT_LINES[r.key] ?? r.ceil)),  // usual prices after "close"
   trip: r => r.start_date,
   discount: r => -(Number(r.discount_pct) || 0),  // biggest discount first
 };
@@ -1231,10 +1242,14 @@ function computeUsual(rows) {
 // A deal, as the watcher decides alerts: under the ceiling and, once the place has a usual price
 // of its own, ALERT_DROP% or more under it (status.alert_min_drop_pct; 0 = the ceiling alone).
 let ALERT_DROP = DROP_PCT;
+let ALERT_LINES = {};   // status.alert_lines, for the status sort
 const usualPrice = r => { const u = USUAL[r.key]; return u && ALERT_DROP && r.total <= r.ceil && r.total > u.median * (1 - ALERT_DROP / 100) ? u : null; };
 const isDeal = r => r.total <= r.ceil && !usualPrice(r);
 // What the watcher says this city alerts at (status.alert_lines); the alert price until it says.
 const alertAt = (r, status) => status?.alert_lines?.[r.key] ?? r.ceil;
+// How far over the "alerts at" line a fare is; Close is within CLOSE_PCT of that line, Over is more than that.
+const overLine = (r, status) => r.total - alertAt(r, status);
+const isClose = (r, status) => r.total > r.ceil && overLine(r, status) <= alertAt(r, status) * CLOSE_PCT;
 // The fare compared with its usual price. Deals fares use Google's usual price when we have none of our own.
 function vsInfo(r) {
   const u = USUAL[r.key];
@@ -1393,7 +1408,7 @@ function renderMap(list, family, status, showInTable) {
   const places = status?.places || {};
   const pins = list.map(r => ({ r, at: places[`${r.city}|${r.country}`] || AIRPORTS[r.airport]?.slice(0, 2) })).filter(p => p.at);
   const missing = list.length - pins.length;
-  const kind = r => (isDeal(r) ? "deal" : r.total > r.ceil && r.total - r.ceil <= r.ceil * CLOSE_PCT ? "close" : "over");
+  const kind = r => (isDeal(r) ? "deal" : isClose(r, status) ? "close" : "over");
   // Well-known places get a grey price label before the other grey pins do, so the map always has
   // familiar reference prices. Deals, close fares and starred places still come first.
   const ANCHORS = new Set(["New York", "Los Angeles", "Chicago", "Miami", "Orlando", "Las Vegas", "Seattle", "Boston", "Washington, D.C.",
@@ -1979,7 +1994,7 @@ function renderDeals(direct, family, status, onPick) {
   const list = direct.filter(r => regionOf(r, status) !== NOT_WATCHED);
   const deals = list.filter(r => ["deal", "bargain"].includes(fareStatus(r, status).kind))
     .sort((a, b) => (fareStatus(b, status).under ?? 0) - (fareStatus(a, status).under ?? 0) || a.total - b.total);
-  const close = list.filter(r => fareStatus(r, status).kind === "close").sort((a, b) => (a.total - a.ceil) - (b.total - b.ceil));
+  const close = list.filter(r => fareStatus(r, status).kind === "close").sort((a, b) => overLine(a, status) - overLine(b, status));
   head.replaceChildren(...(deals.length ? [el("span", { class: "good-num", text: String(deals.length) }), ` deal${deals.length === 1 ? "" : "s"} right now`] : ["No deals right now"]));
   const phone = window.matchMedia("(max-width: 539px)").matches;
   const shown = phone && !dealsExpanded ? deals.slice(0, 2) : deals;
@@ -1993,7 +2008,7 @@ function renderDeals(direct, family, status, onPick) {
   if (close.length) {
     almost.append(el("span", { text: "Almost there:" }));
     for (const r of close.slice(0, 6)) {
-      const b = el("button", { type: "button", class: "chip", title: `${r.city} in the fare table` }, `${r.city} ${money(r.total)} `, el("span", { class: "over", text: `· ${money(r.total - r.ceil)} over` }));
+      const b = el("button", { type: "button", class: "chip", title: `${r.city} in the fare table` }, `${r.city} ${money(r.total)} `, el("span", { class: "over", text: `· ${money(overLine(r, status))} over` }));
       b.addEventListener("click", () => onPick(r.key));
       almost.append(b);
     }
@@ -2012,12 +2027,12 @@ function placeLine(r, status, withRoute = false) {
 // How an alert looks today: "live" (today's fare still meets the alert price), "near" (within the Close
 // rule) or "gone" (over it, or no current fare). Today's fare is the cheapest in the latest scan, which may be
 // a different date window from the alerted trip.
-function alertNow(a, row) {
+function alertNow(a, row, status) {
   if (!row) return "gone";
   if (row.total <= row.ceil) return "live";
-  return row.total - row.ceil <= row.ceil * CLOSE_PCT ? "near" : "gone";
+  return isClose(row, status) ? "near" : "gone";
 }
-function todayCell(a, row, seen) {
+function todayCell(a, row, seen, status) {
   const td = el("td", { class: "num today", "data-k": "today", title: "The cheapest fare to this place in the latest scan" });
   if (!row) {
     td.append(el("div", { class: "t1", text: "—" }), el("div", { class: "t2 muted", text: "No price now" }));
@@ -2027,7 +2042,7 @@ function todayCell(a, row, seen) {
   td.append(el("div", { class: "t1", text: priceText(row) }));
   td.append(diff <= 0 ? el("div", { class: "t2 deal", text: "● Still available" })
     : row.total <= row.ceil ? el("div", { class: "t2 deal", text: `▲ ${money(diff)} higher` })                          // still a deal
-    : row.total - row.ceil <= row.ceil * CLOSE_PCT ? el("div", { class: "t2 close", text: `▲ ${money(diff)} higher` })   // close
+    : isClose(row, status) ? el("div", { class: "t2 close", text: `▲ ${money(diff)} higher` })   // close
     : el("div", { class: "t2 over", text: `Expired · ▲ ${money(diff)}` }));                                             // the same fares as the "expired alerts" row
   if (seen && (seen.start_date !== row.start_date || seen.end_date !== row.end_date))
     td.append(el("div", { class: "t3", text: `now ${fmtTrip(row.start_date, row.end_date)}` }));
@@ -2048,7 +2063,7 @@ function renderAlerts(status, direct = [], rows = []) {
   // The fare row for an alert's city, if it's still in the table (a merged row matches either city).
   const rowFor = city => direct.find(r => r.city === city || shownName(r) === city || shownName(r).split(" / ").includes(city));
   const cityOf = a => a.city || a.title.replace(/^.*->\s*/, "").replace(/\s*\([A-Z]{3}\).*$/, "");
-  const items = all.map(a => { const city = cityOf(a), row = rowFor(city); return { a, city, row, now: alertNow(a, row) }; })
+  const items = all.map(a => { const city = cityOf(a), row = rowFor(city); return { a, city, row, now: alertNow(a, row, status) }; })
     .sort((x, y) => (x.a.sent_at < y.a.sent_at ? 1 : -1));
   const live = items.filter(it => it.now !== "gone"), expired = items.filter(it => it.now === "gone");
   const table = el("table", { class: "alerts" });
@@ -2072,7 +2087,7 @@ function renderAlerts(status, direct = [], rows = []) {
           : google ? `Compared with Google's usual price for this route (${money(google)})` : `Not enough history yet when it was sent (${days} of ${USUAL_MIN_DAYS} days)` },
         el("div", { class: "city", text: money(a.price) }),
         pct == null ? null : el("div", { class: "small vs", text: `${signedPct(pct)} vs usual` })),
-      todayCell(a, row, seen),
+      todayCell(a, row, seen, status),
       el("td", { "data-k": "status" }, seen ? alertStatusCell(a, seen) : el("span", { class: "small", text: "—" })),
       el("td", { "data-k": "trip" }, el("div", { text: seen ? fmtTrip(seen.start_date, seen.end_date) : "" }),
         el("div", { class: "small" }, `Sent ${sent}`,
@@ -2099,6 +2114,7 @@ function render({ status, rows: allRows }) {
   USUAL = computeUsual(rows);
   if (status?.link_filters) LINK_FILTERS = { ...LINK_FILTERS, ...status.link_filters };
   ALERT_DROP = status?.alert_min_drop_pct ?? DROP_PCT;
+  ALERT_LINES = status?.alert_lines || {};
   FASTEST_OUT = {};
   for (const r of rows) {
     const m = Number(r.flight_duration_min);
