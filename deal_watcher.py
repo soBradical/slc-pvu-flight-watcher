@@ -378,6 +378,43 @@ def recent_alerts(conn: sqlite3.Connection, limit: int = 20) -> list[dict]:
     return [{"sent_at": a, "title": t, "city": c, "price": p, "url": u} for a, t, c, p, u in rows]
 
 
+def prune_alerts(conn: sqlite3.Connection) -> list[str]:
+    """One-off cleanup of the Recent alerts list: remove alerts whose price is over today's alert line
+    ("alerts at") for that destination, such as alerts sent while the rules were still being set up.
+    An alert whose destination isn't in the places table is kept. Returns the removed titles."""
+    removed = []
+    for rowid, title, city, price in conn.execute("SELECT rowid, title, city, price FROM alerts").fetchall():
+        countries = [c for (c,) in conn.execute("SELECT country FROM places WHERE city = ?", (city,))]
+        if not countries or not isinstance(price, (int, float)):
+            continue  # not in the places table (Akron and Gulfport aren't, though they are tracked): keep
+        if all(price > alert_line(city, c) for c in countries):
+            why = f"over its alert line of ${min(alert_line(city, c) for c in countries)}"
+        else:
+            continue
+        removed.append(f"{title} ({why})")
+        if not DRY_RUN:
+            conn.execute("DELETE FROM alerts WHERE rowid = ?", (rowid,))
+    if not DRY_RUN:
+        conn.commit()
+    return removed
+
+
+def run_prune_alerts():
+    """--prune-alerts: clean the alerts list in deals.db and in status.json (uses no credits)."""
+    conn = init_db(DRY_RUN)
+    removed = prune_alerts(conn)
+    for line in removed:
+        print(("Would remove: " if DRY_RUN else "Removed: ") + line)
+    print(f"{'Would remove' if DRY_RUN else 'Removed'} {len(removed)} alert(s).")
+    if removed and not DRY_RUN and os.path.exists(STATUS_PATH):
+        with open(STATUS_PATH, encoding="utf-8") as fh:
+            status = json.load(fh)
+        status["recent_alerts"] = recent_alerts(conn)
+        with open(STATUS_PATH, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(status, indent=1, ensure_ascii=False) + "\n")
+    conn.close()
+
+
 def country_name(country: str) -> str:
     """Google writes some countries with "&" ("St. Kitts & Nevis", "Turks & Caicos Islands");
     the lists here use "and"."""
@@ -2728,6 +2765,11 @@ def main() -> int:
         help="compare Explore prices with and without 1 carry-on bag (uses 2 SerpAPI credits)",
     )
     parser.add_argument(
+        "--prune-alerts", action="store_true",
+        help="remove alerts from the Recent alerts list whose price is over today's alert line "
+             "(uses no SerpAPI credits; add --dry-run to only list them)",
+    )
+    parser.add_argument(
         "--save-fixture", metavar="FILE",
         help="after an error-free live run, save the raw SerpAPI responses to FILE "
              "for later --fixture runs",
@@ -2753,6 +2795,9 @@ def main() -> int:
             print(f"Test push FAILED: {redact(str(exc))}")
             return 1
         print("Test push sent.")
+        return 0
+    if args.prune_alerts:
+        run_prune_alerts()
         return 0
     if args.area_test is not None:
         words = args.area_test or []
