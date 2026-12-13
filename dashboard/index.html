@@ -93,19 +93,18 @@ button { cursor: pointer; }
 .health { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 680px) { .health { grid-template-columns: 1fr 1fr; } .health .tile:nth-child(3) { grid-column: 1 / -1; } }
 @media (max-width: 340px) { .health { grid-template-columns: 1fr; } }
-details.schedule { margin-top: 10px; }
-details.schedule summary { padding: 10px 14px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
-details.schedule summary:hover { color: var(--ink); }
-details.schedule table { font-size: 13px; }
-details.schedule th, details.schedule td { padding: 6px 14px; }
-details.schedule td.muted { white-space: nowrap; }
-details.schedule .note { padding: 8px 14px; border-top: 1px solid var(--grid); }
+div.schedule { margin-top: 10px; }
+h3.sched-title { margin: 0; padding: 10px 14px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+div.schedule table { font-size: 13px; }
+div.schedule th, div.schedule td { padding: 6px 14px; }
+div.schedule td.muted { white-space: nowrap; }
+div.schedule .note { padding: 8px 14px; border-top: 1px solid var(--grid); }
 @media (max-width: 680px) {
   /* The schedule stays a table on phones (fare tables turn into cards); "Runs" is dropped to fit. */
-  details.schedule table { display: table; } details.schedule thead { display: table-header-group; }
-  details.schedule tbody { display: table-row-group; } details.schedule tr { display: table-row; padding: 0; }
-  details.schedule td, details.schedule th { display: table-cell; padding: 6px 10px; border-bottom: 1px solid var(--grid); }
-  details.schedule .runs { display: none; }
+  div.schedule table { display: table; } div.schedule thead { display: table-header-group; }
+  div.schedule tbody { display: table-row-group; } div.schedule tr { display: table-row; padding: 0; }
+  div.schedule td, div.schedule th { display: table-cell; padding: 6px 10px; border-bottom: 1px solid var(--grid); }
+  div.schedule .runs { display: none; }
 }
 .tile { padding: 12px 14px; min-width: 0; }
 .tile .label { font-size: 13px; color: var(--ink-2); }
@@ -896,6 +895,10 @@ function renderPill(status, newest) {
   const pill = document.getElementById("updated");
   pill.className = "status-pill";
   pill.addEventListener("click", e => { e.preventDefault(); const d = document.getElementById("system"); d.open = true; d.scrollIntoView({ block: "start" }); });
+  // A link to #h-health (the info page has one) opens System status too.
+  const openSystem = () => { if (["#h-health", "#system"].includes(location.hash)) { const d = document.getElementById("system"); d.open = true; d.scrollIntoView({ block: "start" }); } };
+  if (!renderPill.hashSet) { renderPill.hashSet = true; window.addEventListener("hashchange", openSystem); }
+  openSystem();
   if (!IS_OWNER) { const t = newest || status?.last_run; pill.classList.add("plain"); pill.replaceChildren(t ? `Prices as of ${utahTime(t)}` : "No data yet"); pill.title = "System status is at the bottom of the page."; return; }
   if (!status) { pill.replaceChildren(newest ? `Prices as of ${utahTime(newest)}` : "No data yet"); return; }
   const hours = (Date.now() - new Date(status.last_run)) / 3.6e6, left = status.credits_left;
@@ -991,15 +994,12 @@ function renderHealth(status) {
       el("td", { class: "muted", text: runs[0] ? whenText(runs[0].t).replace(/^./, c => c.toUpperCase()) : "—" })));
   }
   table.append(body);
-  let open = false;
-  try { open = localStorage.getItem("scheduleOpen") === "1"; } catch (e) {}
-  const details = el("details", { class: "card schedule" }, el("summary", { text: "Search schedule" }), el("div", { class: "table-wrap" }, table));
+  // Always shown: the System status fold above is the only one to open.
+  const details = el("div", { class: "card schedule" }, el("h3", { class: "sched-title", text: "Search schedule" }), el("div", { class: "table-wrap" }, table));
   if (status.carry_on_estimated_until) {
     details.append(el("div", { class: "note small",
       text: `* Carry-on pricing isn't working for the everywhere search, so it uses estimated fees until ${fmtDay(status.carry_on_estimated_until)}.` }));
   }
-  details.open = open || problems.length > 0;
-  details.addEventListener("toggle", () => { try { localStorage.setItem("scheduleOpen", details.open ? "1" : "0"); } catch (e) {} });
   document.getElementById("schedule").append(details);
 
   const errBox = document.getElementById("errors");
