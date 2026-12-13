@@ -126,10 +126,6 @@ details.checked > summary { font-size: 12px; color: var(--good-ink); }
 .shot figcaption { font-size: 12px; color: var(--ink-2); margin-top: 4px; }
 @media (max-width: 760px) { .split { grid-template-columns: 1fr; } .shot { max-width: 420px; } }
 .ladder { margin: 6px 0 8px; padding-left: 20px; } .ladder li { margin: 3px 0; }
-.ladder-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 3px; margin: 10px 0 6px; max-width: 520px; }
-.ladder-bar .seg { height: 10px; border-radius: 3px; } .ladder-bar .seg:first-child { border-radius: 5px 3px 3px 5px; } .ladder-bar .seg:nth-child(4) { border-radius: 3px 5px 5px 3px; }
-.ladder-bar .seg.deal { background: var(--deal); } .ladder-bar .seg.usual { background: var(--bar-neutral); } .ladder-bar .seg.close { background: var(--close); } .ladder-bar .seg.over { background: var(--over); }
-.ladder-bar .cap { font-size: 12px; color: var(--ink-2); line-height: 1.3; }
 </style>
 </head>
 <body>
@@ -166,26 +162,21 @@ details.checked > summary { font-size: 12px; color: var(--good-ink); }
   <div class="card pad" style="margin-top:10px"><ul class="list">
     <li><b>Per person:</b> round trip, carry-on included. A <b>*</b> means part of the price is an estimate, usually the bag fee.</li>
     <li><b>vs. usual:</b> how the fare compares with what that place normally costs, its typical lowest fare over the past 30 days. It appears after about a week of data.</li>
-    <li><b>alert price:</b> the most a fare to that kind of place is allowed to cost to count as a deal. <b>alerts at:</b> the alert price, or 10% under the place's usual price, whichever is lower.</li>
-    <li><b>Status:</b> every fare has one label, from cheapest to priciest:
+    <li><b>alerts at:</b> the price a fare has to be at or under to count as a deal and send an alert. How it is set is in the glossary below.</li>
+    <li><b>Status:</b> each fare gets a label showing how it compares with the "alerts at" price printed under it. Labels are checked in this order. A fare gets the first one that fits.
       <ol class="ladder">
-        <li><span class="badge good"><span class="dot"></span>Deal</span>: at or under the alerts-at price. Sends an alert.</li>
-        <li><span class="badge neutral"><span class="dot"></span>Usual price</span>: above that, but still under the place's alert price. About what it normally costs.</li>
-        <li><span class="badge warning"><span class="dot"></span>Close</span>: over the alert price, but no more than 15% above the alerts-at price.</li>
-        <li><span class="badge over"><span class="dot"></span>Over</span>: more than 15% above the alerts-at price.</li>
-      </ol>
-      Some places have no Close band. When the alert price is already more than 15% above the alerts-at price (like Atlanta: $231 alerts-at, $270 alert price), fares go straight from Usual price to Over. The amount in each label ("$21 over") counts from the alerts-at price shown under it.</li>
-    <li><b>Bargain</b> sits outside this ladder: Google says the fare is far below its usual price (65% or more), even though it's over the alert price.</li>
-    <li><b>Example: Tampa on Dec 12.</b> It alerts at $278, its alert price is $290, and 15% above $278 is $319. A fare of $299 is over the alert price but under $319, so it is Close, $21 over.
-      <div class="ladder-bar" role="img" aria-label="Tampa: Deal up to $278, Usual price up to $290, Close up to $319, Over above $319">
-        <span class="seg deal"></span><span class="seg usual"></span><span class="seg close"></span><span class="seg over"></span>
-        <span class="cap">Deal<br>to $278</span><span class="cap">Usual<br>to $290</span><span class="cap">Close<br>to $319</span><span class="cap">Over<br>above $319</span>
-      </div></li>
-    <li><b>Deals right now:</b> the cards at the top show every fare that is a Deal or a Bargain at the moment, biggest saving first. "Almost there" lists fares that are Close. <b>New, no history yet</b> in the vs. usual column means that place has under a week of data.</li>
+        <li><span class="badge good"><span class="dot"></span>Deal</span>: at or under that price. You get an alert.</li>
+        <li><span class="badge neutral"><span class="dot"></span>Normal price</span>: a bit above it, but about what that place usually costs. No alert.</li>
+        <li><span class="badge warning"><span class="dot"></span>Close</span>: over it, but not by much (no more than 15% above).</li>
+        <li><span class="badge over"><span class="dot"></span>Over</span>: more than 15% above. The amount in the label ("$21 over") counts from the alerts-at price.</li>
+      </ol></li>
+    <li><b>Bargain:</b> Google marks the fare as a big discount (65% or more below normal), so it is listed with the deals even when it is over its "alerts at" price.</li>
+    <li><b>Deals right now:</b> the cards at the top show every fare that is a Deal or a Bargain at the moment, biggest saving first. "Almost there" lists fares that are Close. The <b>New, no history yet</b> note in the vs. usual column means we have watched that place for under a week.</li>
     <li><b>Price map:</b> grey dots (labeled "Not a deal" in the map key) are fares that aren't deals. Use "Deals &amp; close only" above the map to hide them.</li>
-    <li><b>Today</b> (in Recent alerts): what an alerted fare costs now: Still available, &#9650; higher (still a deal or close), or Expired once it is more than 15% over the alerts-at price. &ldquo;No price now&rdquo; means the latest scan has no fare for that place. Today is the cheapest fare to that place in the latest scan, which can be for different dates than the alerted trip.</li>
-    <li><span class="pill drop">&darr; Price drop</span> is 10% or more under usual. <span class="pill low">&#9733; Lowest seen</span> is the cheapest in the last 90 days.</li>
-    <li><b>&#10003; Checked:</b> the exact trip was priced again, with both flights. Tap it to see them. Only some fares get a check.</li>
+    <li><b>Today</b> (in Recent alerts) is the cheapest fare to that place in the latest scan, which can be for different dates than the alerted trip. It reads:
+      <ul class="ladder"><li><b>Still available:</b> it is still at or under the alerts-at price.</li><li><b>&#9650; higher:</b> it costs more now but is still a deal or close.</li><li><b>Expired:</b> it is now more than 15% over the alerts-at price.</li><li><b>No price now:</b> the latest scan has no fare for that place.</li></ul></li>
+    <li>Next to a fare, <span class="pill drop">&darr; Price drop</span> means it is 10% or more under usual, and <span class="pill low">&#9733; Lowest seen</span> means it is the cheapest in the last 90 days.</li>
+    <li><b>&#10003; Checked:</b> we looked up the exact trip, both flights, to confirm the price. Tap it to see them. Only some fares get one.</li>
   </ul></div>
 
   <h2 id="limits">What to keep in mind</h2>
@@ -194,10 +185,10 @@ details.checked > summary { font-size: 12px; color: var(--good-ink); }
     <li><b>A limited monthly search budget (250 on the free plan).</b> That's the budget for everything. It can't search every place every day, so some places and dates are checked only now and then.</li>
     <li><b>One date range per place.</b> Each search gives a single trip for a destination, picked by Google. Cheaper dates may exist that the table doesn't show, so look at other dates before you decide a place is too expensive.</li>
     <li><b>About 6 months ahead.</b> Searching further would use more of the budget.</li>
-    <li><b>Prices are for one traveler.</b> Airlines sell only a few seats at their lowest fare, so the same trip can cost more per person when you book for four.</li>
+    <li><b>Totals scale with the travelers you choose, but a group can pay more.</b> Airlines sell only a few seats at their lowest fare, so the same trip can cost more per person when you book for four.</li>
     <li><b>Prices are from the last scan,</b> not live. They can change before you open the link, and Google Flights may show a different price.</li>
     <li><b>Some prices are estimates (*).</b> When a search can't price the carry-on, a typical bag fee for that airline is added. It can be off by about $10.</li>
-    <li><b>Trips with two airlines</b> can show a price without a bag until the trip is checked.</li>
+    <li><b>If a trip uses two airlines,</b> the bag may not be in the price until we check it.</li>
     <li><b>Long layovers are left out of checks and links.</b> A trip with a layover over 4 hours isn't checked or shown in the Google Flights link, even if it's cheaper.</li>
   </ol></div>
 
@@ -223,16 +214,16 @@ details.checked > summary { font-size: 12px; color: var(--good-ink); }
     <li><b>Regions:</b> Mexico, the Caribbean, Alaska and Hawaii are searched on their own so more places show up.</li>
     <li><b>One month:</b> the same search for a single month, which finds fares the main search skips.</li>
     <li><b>Google's deals list:</b> it can't include a bag price, so its fares show an estimate (*).</li>
-    <li><b>Checks:</b> when a fare looks like a deal, the exact trip is priced again with both flights.</li>
+    <li><b>Checks:</b> when a fare looks like a deal, we search the exact trip again with both flights. These use searches too.</li>
   </ul></div>
-  <p class="sub">A scan runs about once or twice a day, and some searches run on certain days only. <a href="index.html#h-health">System status</a> (at the bottom of the fares page) shows when the last scan ran and how many credits (searches) are left this month.</p>
+  <p class="sub">A scan runs about once or twice a day, and some searches run on certain days only. <a href="index.html#h-health">System status</a> (at the bottom of the fares page) shows when the last scan ran and how many searches are left this month.</p>
 
   <h2 id="glossary">Glossary</h2>
   <div class="card pad"><dl class="gloss">
     <dt>Usual price</dt><dd>A place's typical lowest fare over the past 30 days (the middle value of each day's cheapest fare).</dd>
     <dt>Alert price</dt><dd>The most a fare to that kind of place can cost and still count as a deal.</dd>
-    <dt>Alerts at</dt><dd>The alert price, or 10% under the place's usual price if that is lower. A fare at or under it is a deal and sends an alert.</dd>
-    <dt>Checked</dt><dd>The exact trip priced again, with both flights and a carry-on.</dd>
+    <dt>Alerts at</dt><dd>The price a fare must be at or under to be a deal and send an alert. It is the most we would pay for that kind of place (the alert price), or 10% under the place's usual price if that is lower.</dd>
+    <dt>Checked</dt><dd>The exact trip looked up again, with both flights and a carry-on.</dd>
     <dt>Estimate (*)</dt><dd>A price with a typical bag fee added.</dd>
   </dl></div>
 </div>
