@@ -96,7 +96,7 @@ Alert prices are round-trip dollars per person, carry-on included. Edit them at 
 | `ALASKA_MAX` | $430 | Anchorage, Juneau and the other Alaska airports (`ALASKA_CITIES`) |
 | `PR_USVI_MAX` | $430 | Puerto Rico and the US Virgin Islands (`PR_USVI_CITIES`) |
 | `HAWAII_MAX` | $400 | Hawaii |
-| `MEXICO_BEACH_MAX` | $400 | Mexico. Only the beach towns alert (`MEXICO_BEACH_CITIES`); the rest of Mexico is logged under "Not watched" |
+| `MEXICO_BEACH_MAX` | $400 | Mexico. Only the beach towns alert (`MEXICO_BEACH_CITIES`); the rest of Mexico is logged under "Tracked, never alerts" (called "Not watched" in the code) |
 | `CARIBBEAN_MAX` | $500 | Caribbean islands and Central America |
 | `CANADA_MAX` | $340 | Canada (watched through `ALSO_WATCHED_ABROAD`) |
 | `EUROPE_SA_MAX` | $580 | Europe and South America |
@@ -206,7 +206,7 @@ Go to **Actions > Check SLC and PVU Flight Deals > Run workflow** and pick an op
 - **Map ("Where the deals are"):** the same fares as pins on a map of the US, Mexico and the Caribbean, colored by status. Tap a pin for its price and dates. Outlines are from Natural Earth (public domain), and no map service is used.
 - **vs. usual:** each fare compared with its median over the 30 days before, from the watcher's own history (after 7 days of data), the same usual price the alerts use. The **Price drop** badge means 10% or more below usual. The **Lowest seen** badge means the cheapest in 90 days and at least 5% below usual (after 14 days of data).
 - **Recent alerts:** the latest pushes, newest first. The watcher keeps the last 200 (`ALERTS_KEEP`). To remove alerts that wouldn't alert under today's rules, run the workflow with "Clean up alerts list" (`--prune-alerts`; add `--dry-run` to preview).
-- **Trends:** a sparkline row per region (the typical city as a percent of its own usual price, with the cheapest city; the green band is 10% or more under usual) that opens the full 30-day chart when tapped, and a price chart in dollars for any destination. A city needs 7 days of data to have a usual.
+- **Trends:** a sparkline row per region (the typical city as a percent of its own usual price, with the cheapest city; the green zone is 10% or more under usual) that opens the full 30-day chart when tapped, and a price chart in dollars for any destination. A city needs 7 days of data to have a usual.
 - **System status** (in the footer): the last and next run, credits left and when they reset, deal checks used, and each search's last result and next run.
 
 The pages load the Inter font from Google Fonts (the only outside request; they fall back to the system font without it) and nothing else. The dashboard loads the last 3 months of history (`HISTORY_MONTHS`) so it stays fast on a phone. Until the first run writes `data/status.json`, System status says "No status yet". The fare tables and charts work from the price history right away.
