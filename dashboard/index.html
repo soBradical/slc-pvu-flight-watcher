@@ -249,6 +249,7 @@ details.sysbox[open] > summary { margin-bottom: 4px; }
 details.sysbox > div { padding: 0 14px 14px; }
 .mapbox { margin: 0 0 10px; }
 .mapbox[hidden] { display: none; }
+#map-sub[hidden] { display: none; }
 .map-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 0 14px 8px; font-size: 12px; color: var(--ink-2); }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; padding: 4px 10px; font-size: 12px; color: var(--ink-2); background: transparent; }
@@ -560,7 +561,7 @@ details.sysbox > summary { font-weight: 600; }
   <section aria-labelledby="h-map">
     <h2 id="h-map" class="with-toggle">Where the deals are
       <button type="button" id="map-toggle" class="chev-btn" aria-expanded="true" aria-controls="mapbox" aria-label="Hide the map"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
-    <p class="sub">Per person, round trip. Tap a city for its fare and booking link.</p>
+    <p class="sub" id="map-sub">Per person, round trip. Tap a city for its fare and booking link.</p>
     <button type="button" id="map-hidden" class="map-hidden" aria-controls="mapbox" aria-expanded="false" hidden></button>
     <div class="card mapbox" id="mapbox"><div id="map"></div></div>
   </section>
@@ -1379,7 +1380,7 @@ function mapOpenDefault() {
 const MAP_VIEW = { x: 0, y: 0, w: 0 };  // the part of the map in view (kept while the page is open)
 function renderMap(list, family, status, showInTable) {
   const box = document.getElementById("map"), details = document.getElementById("mapbox");
-  if (!MAP_GEO || !box) { details?.remove(); document.getElementById("map-toggle")?.remove(); document.getElementById("map-hidden")?.remove(); return; }
+  if (!MAP_GEO || !box) { details?.remove(); document.getElementById("map-toggle")?.remove(); document.getElementById("map-hidden")?.remove(); document.getElementById("map-sub")?.remove(); return; }
   const toggleBtn = document.getElementById("map-toggle"), hiddenBtn = document.getElementById("map-hidden");
   const W = MAP_GEO.W, H = MAP_GEO.H;
   if (!MAP_VIEW.w) MAP_VIEW.w = W;
@@ -1387,6 +1388,7 @@ function renderMap(list, family, status, showInTable) {
     // One state, two controls: the chevron after the heading and the "Map hidden" line.
     details._set = (on, save) => {
       details.hidden = !on;
+      const sub = document.getElementById("map-sub"); if (sub) sub.hidden = !on;   // the subheading goes with the map
       toggleBtn.setAttribute("aria-expanded", String(on)); toggleBtn.setAttribute("aria-label", on ? "Hide the map" : "Show the map");
       hiddenBtn.setAttribute("aria-expanded", String(on)); hiddenBtn.hidden = on;
       if (save) { try { localStorage.setItem("mapOpen", on ? "1" : "0"); } catch (e) {} }
