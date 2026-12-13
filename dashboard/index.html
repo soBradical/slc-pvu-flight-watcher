@@ -225,8 +225,12 @@ table.alerts tr.s-near td:first-child { box-shadow: inset 3px 0 0 var(--close); 
 table.alerts tr.s-gone td:first-child { box-shadow: inset 3px 0 0 var(--border); }
 table.alerts tr.expired .city, table.alerts tr.expired .city-link, table.alerts tr.expired .t1, table.alerts tr.expired .vs,
 table.alerts tr.expired td[data-k="trip"] > div:first-child { color: var(--muted); }
-.hide-expired { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; font-size: 13px; color: var(--muted); cursor: pointer; }
-.hide-expired input { min-height: 0; width: 18px; height: 18px; padding: 0; accent-color: var(--deal-btn); }
+table.alerts tr.none td, table.alerts tr.expander td { padding: 0; box-shadow: none; }
+table.alerts tr.none .muted { padding: 12px 14px; color: var(--muted); }
+table.alerts tr.expander td { border-bottom: 0; }
+table.alerts button.expand { display: block; width: 100%; min-height: 44px; padding: 10px 14px; background: transparent; border: 0; border-radius: 0;
+  color: var(--muted); font-size: 14px; font-weight: 500; text-align: left; cursor: pointer; }
+table.alerts button.expand:hover { background: var(--surface-2); color: var(--text); }
 td.today .t3 { font-size: 12px; color: var(--muted); }
 .muted-new { color: var(--low-ink); }
 
@@ -314,8 +318,8 @@ tr.flash td { animation: flash 2s ease-out; }
 .tip strong { font-size: 14px; display: block; }
 .big-chart { padding: 14px 14px 8px; }
 .empty { padding: 18px 14px; color: var(--ink-2); font-size: 14px; }
-table.alerts th:nth-child(1) { width: 21%; } table.alerts th:nth-child(2) { width: 10%; }
-table.alerts th:nth-child(3) { width: 15%; } table.alerts th:nth-child(4) { width: 14%; } table.alerts th:nth-child(5) { width: 19%; }
+table.alerts th:nth-child(1) { width: 24%; } table.alerts th:nth-child(2) { width: 14%; }
+table.alerts th:nth-child(3) { width: 20%; } table.alerts th:nth-child(4) { width: 20%; }
 ul.alerts { list-style: none; margin: 0; padding: 4px 0; }
 ul.alerts li { padding: 8px 14px; border-top: 1px solid var(--grid); display: flex; align-items: baseline; gap: 10px; }
 ul.alerts .who { font-weight: 650; flex: 1; min-width: 0; }
@@ -471,6 +475,9 @@ button.region-row[aria-expanded="true"] { background: var(--surface-2); }
   .region-row .spark { grid-column: 1 / -1; grid-row: 2; height: 28px; }
   .region-row .cheap { grid-column: 1 / -1; grid-row: 3; }
 }
+
+td[data-k="fare"] .small { font-weight: 400; }
+@media (max-width: 680px) { table.alerts tr.expander, table.alerts tr.none { display: block; padding: 0; box-shadow: none !important; } }
 
 /* Footer */
 footer { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--divider); font-size: 13px; color: var(--muted); }
@@ -1951,8 +1958,8 @@ function alertStatusCell(a, seen) {
   if (gap <= 0) return badge("good", gap === 0 ? "Deal · at the alert price" : `Deal · ${money(-gap)} under`);
   return gap <= seen.ceil * CLOSE_PCT ? badge("warning", `Close · ${money(gap)} over`) : badge("over", `Over · ${money(gap)} over`);
 }
-let HIDE_EXPIRED = false;
-function renderAlerts(status, direct = [], rows = [], showAll = false) {
+let EXPIRED_OPEN = false;
+function renderAlerts(status, direct = [], rows = []) {
   const box = document.getElementById("alerts");
   box.replaceChildren();
   const all = status?.recent_alerts || [];
@@ -1960,19 +1967,14 @@ function renderAlerts(status, direct = [], rows = [], showAll = false) {
   // The fare row for an alert's city, if it's still in the table (a merged row matches either city).
   const rowFor = city => direct.find(r => r.city === city || shownName(r) === city || shownName(r).split(" / ").includes(city));
   const cityOf = a => a.city || a.title.replace(/^.*->\s*/, "").replace(/\s*\([A-Z]{3}\).*$/, "");
-  // Live alerts first, then newest first within each group.
-  let items = all.map(a => { const city = cityOf(a), row = rowFor(city); return { a, city, row, now: alertNow(a, row) }; });
-  items.sort((x, y) => (x.now === "live" ? 0 : 1) - (y.now === "live" ? 0 : 1) || (x.a.sent_at < y.a.sent_at ? 1 : -1));
-  if (HIDE_EXPIRED) items = items.filter(it => it.now === "live");
-  const hide = el("input", { type: "checkbox", id: "hide-expired" });
-  hide.checked = HIDE_EXPIRED;
-  hide.addEventListener("change", () => { HIDE_EXPIRED = hide.checked; renderAlerts(status, direct, rows, showAll); });
-  box.append(el("label", { class: "hide-expired", for: "hide-expired" }, hide, " Hide expired"));
+  const items = all.map(a => { const city = cityOf(a), row = rowFor(city); return { a, city, row, now: alertNow(a, row) }; })
+    .sort((x, y) => (x.a.sent_at < y.a.sent_at ? 1 : -1));
+  const live = items.filter(it => it.now !== "gone"), expired = items.filter(it => it.now === "gone");
   const table = el("table", { class: "alerts" });
   table.append(el("thead", {}, el("tr", {}, el("th", { text: "Destination" }), el("th", { class: "r", text: "Alerted at" }), el("th", { text: "Today" }),
-    el("th", { class: "r", text: "vs. usual at the time" }), el("th", { text: "At the time" }), el("th", { text: "Trip" }))));
+    el("th", { text: "At the time" }), el("th", { text: "Trip" }))));
   const body = el("tbody");
-  for (const { a, city, row, now } of showAll ? items : items.slice(0, ALERT_ROWS)) {
+  const alertRow = ({ a, city, row, now }) => {
     const { seen, usual, days } = alertContext({ ...a, city }, rows);
     let who;
     if (row) {
@@ -1983,27 +1985,30 @@ function renderAlerts(status, direct = [], rows = [], showAll = false) {
     // Without 7 days of our own history before the alert, a Deals fare uses Google's usual price, as in the fare table.
     const google = !usual && Number(seen?.usual_price) > 0 ? Number(seen.usual_price) : null;
     const base = usual || google, pct = base ? Math.round((a.price / base - 1) * 100) : null;
-    body.append(el("tr", { class: `s-${now}${now === "live" ? "" : " expired"}` },
+    return el("tr", { class: `s-${now}${now === "gone" ? " expired" : ""}` },
       el("td", { "data-k": "dest" }, el("div", { class: "city" }, who), seen ? el("div", { class: "small", text: regionOf(seen, status) }) : null),
-      el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city", text: money(a.price) })),
-      todayCell(a, row, seen),
-      el("td", { class: "r num", "data-k": "vs", title: usual ? `Usual ${money(usual)}: median of ${days} days before the alert`
+      el("td", { class: "r num", "data-k": "fare", title: usual ? `Usual ${money(usual)}: median of ${days} days before the alert`
           : google ? `Google's usual price for this trip when the alert was sent: ${money(google)}` : `Not enough history yet when it was sent (${days} of ${USUAL_MIN_DAYS} days)` },
-        pct == null ? el("div", { class: "small", text: "usual: too new" }) : el("div", { class: "vs", text: signedPct(pct) }),
-        base ? el("div", { class: "small", text: `${google ? "Google usual" : "usual"} ${money(base)}` }) : null),
+        el("div", { class: "city", text: money(a.price) }),
+        el("div", { class: "small", text: pct == null ? "usual: too new" : `${signedPct(pct)} vs ${google ? "Google usual" : "usual"}` })),
+      todayCell(a, row, seen),
       el("td", { "data-k": "status" }, seen ? alertStatusCell(a, seen) : el("span", { class: "small", text: "—" })),
       el("td", { "data-k": "trip" }, el("div", { text: seen ? fmtTrip(seen.start_date, seen.end_date) : "" }),
         el("div", { class: "small" }, `Sent ${sent}`,
-          ...(now === "live" && a.url ? [" · ", el("a", { href: a.url, target: "_blank", rel: "noopener", text: "Check ↗" })] : [])))));
+          ...(now !== "gone" && a.url ? [" · ", el("a", { href: a.url, target: "_blank", rel: "noopener", text: "Check ↗" })] : []))));
+  };
+  const fullRow = (cls, child) => el("tr", { class: cls }, el("td", { colspan: "5" }, child));
+  for (const it of live) body.append(alertRow(it));
+  if (!live.length) body.append(fullRow("none", el("div", { class: "muted", text: "No live alerts right now" })));
+  if (expired.length) {
+    const btn = el("button", { type: "button", class: "expand", "aria-expanded": String(EXPIRED_OPEN),
+      text: EXPIRED_OPEN ? `Hide ${expired.length} expired alert${expired.length === 1 ? "" : "s"} ▴` : `${expired.length} expired alert${expired.length === 1 ? "" : "s"} ▾` });
+    btn.addEventListener("click", () => { EXPIRED_OPEN = !EXPIRED_OPEN; renderAlerts(status, direct, rows); box.querySelector("button.expand")?.focus(); });
+    body.append(fullRow("expander", btn));
+    if (EXPIRED_OPEN) for (const it of expired) body.append(alertRow(it));
   }
   table.append(body);
-  if (!items.length) box.append(el("div", { class: "empty", text: "No live alerts right now." }));
-  else box.append(el("div", { class: "table-wrap" }, table));
-  if (!showAll && items.length > ALERT_ROWS) {
-    const btn = el("button", { type: "button", text: `Show all ${items.length}` });
-    btn.addEventListener("click", () => renderAlerts(status, direct, rows, true));
-    box.append(el("div", { class: "more" }, btn));
-  }
+  box.append(el("div", { class: "table-wrap" }, table));
 }
 function render({ status, rows: allRows }) {
   // The hub scan (LAX/SEA/SFO/PHX -> Hawaii) was removed on Dec 5, 2026; its old rows are hidden.
