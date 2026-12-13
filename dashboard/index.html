@@ -569,10 +569,10 @@ details.sysbox > summary { font-weight: 600; }
     <h2 id="h-direct">All fares</h2>
     <p class="sub">From SLC &amp; PVU. The latest round-trip fare to each destination, per person with a carry-on.</p>
     <details class="how"><summary>How to read these fares</summary><ul class="small">
-      <li><b>Deal:</b> at or under the "alerts at" price: the alert price for that kind of trip, or 10% under the place's usual price if that is lower. These send an alert.</li>
-      <li><b>Usual price:</b> under the alert price, but not 10% below the place's usual, so no alert.</li>
-      <li><b>Close:</b> over the alert price, but within 15% of the alerts-at price.</li>
-      <li><b>Over:</b> more than 15% over the alerts-at price.</li>
+      <li><b>Deal:</b> at or under the alerts-at price (the alert price for that kind of trip, or 10% under the place's usual if lower). Sends an alert.</li>
+      <li><b>Usual price:</b> above that, but still under the place's alert price. About what it normally costs.</li>
+      <li><b>Close:</b> over the alert price, but no more than 15% above the alerts-at price. Some places have none.</li>
+      <li><b>Over:</b> more than 15% above the alerts-at price.</li>
       <li><b>Bargain:</b> Google says the fare is far below its usual price (65% or more), even though it is over the alert price.</li>
       <li><b>vs. usual:</b> the fare compared with its median over the 30 days before.</li>
       <li><b>↓ Price drop:</b> 10% or more below usual.</li>
@@ -2249,10 +2249,14 @@ function render({ status, rows: allRows }) {
   destSel.replaceChildren(...keys.filter(k => watched.has(k)).map(opt),
     ...(old.length ? [el("optgroup", { label: "Other places in the history" }, ...old.map(opt))] : []));
   const cheapestNow = direct[0]?.key;
-  destSel.value = keys.includes(keepDest) ? keepDest : (cheapestNow || keys[0] || "");
+  // First visit: the watched place furthest below its usual price. After that, the last place picked here.
+  let saved = ""; try { saved = localStorage.getItem("destPick") || ""; } catch (e) {}
+  const biggestDrop = direct.filter(r => watched.has(r.key) && vsInfo(r) && ["deal", "bargain"].includes(fareStatus(r, status).kind)).sort((a, b) => vsInfo(a).pct - vsInfo(b).pct)[0]?.key;
+  destSel.value = keys.includes(keepDest) ? keepDest : keys.includes(saved) ? saved : (biggestDrop || cheapestNow || keys[0] || "");
+  const saveDest = () => { try { localStorage.setItem("destPick", destSel.value); } catch (e) {} };
   showDestChart = key => {
     if (!keys.includes(key)) return;
-    destSel.value = key; drawDest();
+    destSel.value = key; saveDest(); drawDest();
     document.getElementById("h-dest").scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const drawDest = () => {
@@ -2266,7 +2270,7 @@ function render({ status, rows: allRows }) {
     lineChart(box, pts, ceiling, { width: 720, height: 240, label: `${labelOf(k)}: cheapest fare per day` });
     dataTable(document.getElementById("dest-table"), ["Day", "Cheapest", "Alert price"], pts.map(p => [p.d, money(p.v) + (p.est ? "*" : ""), money(ceiling)]));
   };
-  destSel.onchange = drawDest;
+  destSel.onchange = () => { saveDest(); drawDest(); };
   if (keys.length) drawDest();
 }
 
