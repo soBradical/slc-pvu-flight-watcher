@@ -840,3 +840,4 @@ item to that day's entry once it's done.
   fee; it applies only when United is the only airline.
 - **Workflow safety:** the workflow saves `deals.db` even when a run has errors, pulls your web-editor commits
   before pushing, and never runs two scans at once.
+
