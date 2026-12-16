@@ -19,7 +19,7 @@
   --page: #F4F0E6; --surface: #FFFDF7; --rule: #D8D0BF; --ink: #211D16; --muted: #6B6355;
   --deal: #3E7C4F; --close: #9A6A00; --over: #C7512F; --link: #3D6E9E; --hl: #F2B705;
   /* text versions, nudged darker only where the spec color is under 4.5:1 on the surface */
-  --deal-ink: #3A744A; --close-ink: #946500; --over-ink: #BC4A29; --link-ink: #3D6E9E;
+  --deal-ink: #3A744A; --close-ink: #8F6200; --over-ink: #B54625; --link-ink: #3D6E9E;
   --soft: color-mix(in srgb, var(--rule) 45%, transparent);
   --water: #E3EAEE; --land: #FFFDF7; --land-line: #B9AF98; --pin-grey: #8A8068;
 }
@@ -76,7 +76,9 @@ h2 { font: 600 22px/1.25 "IBM Plex Sans", system-ui, sans-serif; margin: 40px 0 
 .ledger-ex td { padding: 10px 12px; vertical-align: top; }
 .ledger-ex .r { text-align: right; }
 .ledger-ex .city { font-weight: 600; }
-.ledger-ex .l-over { display: none; }
+.m-sample { display: none; padding: 12px 14px; }
+.m-sample .l1 { font-size: 17px; } .m-sample .l2 { color: var(--muted); font-size: 14px; } .m-sample .l3 { margin-top: 2px; }
+@media (max-width: 719px) { .ledger-ex table { display: none; } .m-sample { display: block; } }
 .st { display: inline-flex; align-items: baseline; gap: 7px; font-weight: 600; white-space: nowrap; }
 .st .mk { width: 9px; height: 9px; background: var(--muted); display: inline-block; }
 .st.warning { color: var(--close-ink); } .st.warning .mk { background: var(--close); }
@@ -125,7 +127,12 @@ footer { margin-top: 48px; padding-top: 12px; border-top: 3px double var(--ink);
       <td><span class="st warning"><i class="mk"></i>Close &middot; $21 over</span><div class="small mono">alerts at $278</div></td>
       <td><div class="mono">Jan 17&ndash;Jan 26</div><div class="small">Delta &middot; nonstop &middot; 4h 05m out</div></td>
     </tr></tbody>
-  </table></div>
+  </table>
+  <div class="m-sample">
+    <div class="l1"><b>Tampa, FL</b> &mdash; <span class="mono">$299</span></div>
+    <div class="l2">SLC &rarr; TPA &middot; Jan 17&ndash;Jan 26 &middot; Delta &middot; nonstop &middot; 4h 05m out</div>
+    <div class="l3"><b>Close:</b> $21 over the $278 alerts-at price; usual is $309.</div>
+  </div></div>
   <p class="small" style="max-width:68ch">A simplified example (Tampa on Dec 12). The fares page also has a star to follow a place and a Google Flights link on each row.</p>
   <div class="prose">
     <p>The price is per person, round trip, with a carry-on. A * means part of it is an estimate, usually the bag fee. "vs. usual" compares the fare with what that place normally costs, its typical lowest fare over the past 30 days; it appears after about a week of data, and until then the row says "New, no history yet".</p>
@@ -133,8 +140,8 @@ footer { margin-top: 48px; padding-top: 12px; border-top: 3px double var(--ink);
     <p>Each fare gets the first of these labels that fits. <b>Deal</b> means at or under the alerts-at price, and you get an alert. <b>Normal price</b> means a bit above it, but about what that place usually costs; no alert. <b>Close</b> means over it, but by no more than 15%. <b>Over</b> means more than 15% above it.</p>
     <p>A <b>Bargain</b> sits outside that list. Google marks the fare as a big discount (65% or more below normal), so it is shown with the deals even when it is over its alerts-at price.</p>
     <p>The cards at the top are every fare that is a Deal or a Bargain right now, biggest saving first. "Almost there" lists the fares that are Close. On the price map, grey dots are fares that aren't deals, and "Deals &amp; close only" hides them. The map shows one-person fares.</p>
-    <p>In Recent alerts, the Today column is the cheapest fare to that place in the latest scan, which can be for different dates than the trip that was alerted. "Still available" means it is still at or under the alerts-at price. "Higher" means it costs more now but is still a deal or close. "Expired" means it is now more than 15% over, and "No price now" means the latest scan found no fare for that place.</p>
-    <p>"Price drop" means a fare is 10% or more under usual, and "Lowest seen" means it is the cheapest in the last 90 days. "Checked" means I looked up the exact trip, both flights, to confirm the price; tap it to see them. Only some fares get one.</p>
+    <p>In Recent alerts, the Today column is the cheapest fare to that place in the latest scan, which can be for different dates than the trip that was alerted. It is judged by the same rules as the fares table. "Still available" means the fare is a Deal today. "Higher" means it costs more now and is Close, or still a Deal. "Expired" means it is no longer a Deal or Close; it may now be a Normal price or Over. "No price now" means the latest scan found no fare for that place.</p>
+    <p>"Price drop" means a fare is 10% or more under usual, and "Lowest seen" means it is the cheapest in the last 90 days. "Checked" means the watcher looked up the exact trip, both flights, to confirm the price; tap it to see them. Only some fares get one.</p>
   </div>
 
   <h2 id="limits">What to keep in mind</h2>
@@ -162,8 +169,7 @@ footer { margin-top: 48px; padding-top: 12px; border-top: 3px double var(--ink);
   <h2 id="glossary">Glossary</h2>
   <dl class="glossary">
     <dt>Usual price</dt><dd>A place's typical lowest fare over the past 30 days (the middle value of each day's cheapest fare).</dd>
-    <dt>Most I'd pay</dt><dd>The most a fare to that kind of place can cost and still count as a deal.</dd>
-    <dt>Alerts at</dt><dd>The price a fare must be at or under to be a deal and send an alert. It is the most I'd pay for that kind of place, or 10% under the place's usual price if that is lower.</dd>
+    <dt>Alerts at</dt><dd>The price a fare must be at or under to be a deal and send an alert. It is the most a fare to that kind of trip can cost and still count as a deal, or 10% under the place's usual price if that is lower.</dd>
     <dt>Checked</dt><dd>The exact trip looked up again, with both flights and a carry-on.</dd>
     <dt>Estimate (*)</dt><dd>A price with a typical bag fee added.</dd>
   </dl>
