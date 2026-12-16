@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-16T14:49:11+00:00",
- "credits_left": 687,
+ "last_run": "2026-12-16T16:19:06+00:00",
+ "credits_left": 680,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -11,48 +11,45 @@
  "searches": {
   "general": {
    "status": "ok",
-   "results": 87,
+   "results": 86,
    "carry_on": "estimated"
   },
   "PVU": {
-   "status": "ok",
-   "results": 87
+   "status": "empty",
+   "runs_in_a_row": 1
   },
   "SLC-Hawaii": {
-   "status": "ok",
-   "results": 11
+   "status": "empty",
+   "runs_in_a_row": 1
   },
   "Month": {
-   "status": "ok",
-   "results": 87,
-   "month": 2
+   "status": "failed"
   },
   "Mexico": {
    "status": "empty",
-   "runs_in_a_row": 1
+   "runs_in_a_row": 2
   },
   "Caribbean": {
-   "status": "empty",
-   "runs_in_a_row": 1
+   "status": "ok",
+   "results": 56
   },
   "Alaska": {
    "status": "empty",
-   "runs_in_a_row": 1
+   "runs_in_a_row": 2
   },
   "Deals": {
-   "status": "ok",
-   "results": 30,
-   "kept": 17,
-   "new": 13,
-   "with_usual": 17
+   "status": "skipped"
   }
  },
  "feeds": {
   "The Flight Deal": {
-   "status": "ok"
+   "status": "failing",
+   "runs_in_a_row": 1
   }
  },
- "errors": [],
+ "errors": [
+  "SerpAPI 'Month' call failed: The read operation timed out"
+ ],
  "carry_on_estimated_until": "2026-12-17",
  "deal_checks_used": 24,
  "deal_check_budget": 100,
@@ -284,7 +281,7 @@
   },
   {
    "city": "Montreal",
-   "price": 314,
+   "price": 324,
    "usual": 340
   },
   {
@@ -298,39 +295,14 @@
    "usual": 249
   },
   {
-   "city": "Las Vegas",
-   "price": 107,
-   "usual": 102
+   "city": "Saint Croix",
+   "price": 299,
+   "usual": 299
   },
   {
-   "city": "Phoenix",
-   "price": 125,
-   "usual": 120
-  },
-  {
-   "city": "Austin",
-   "price": 249,
-   "usual": 249
-  },
-  {
-   "city": "San Francisco",
-   "price": 211,
-   "usual": 194
-  },
-  {
-   "city": "Montreal",
-   "price": 339,
-   "usual": 340
-  },
-  {
-   "city": "Dallas",
-   "price": 195,
-   "usual": 199
-  },
-  {
-   "city": "Akron",
-   "price": 207,
-   "usual": 207
+   "city": "Saint Thomas",
+   "price": 424,
+   "usual": 313
   }
  ],
  "deal_checks": {
@@ -1611,122 +1583,6 @@
    25.79,
    -108.986
   ],
-  "Aruba|Aruba": [
-   12.521,
-   -69.968
-  ],
-  "Dominica|Dominica": [
-   15.415,
-   -61.371
-  ],
-  "Curaçao|Curaçao": [
-   12.17,
-   -68.99
-  ],
-  "San Juan|Puerto Rico": [
-   18.415,
-   -66.059
-  ],
-  "Punta Cana|Dominican Republic": [
-   18.56,
-   -68.373
-  ],
-  "Havana|Cuba": [
-   23.134,
-   -82.359
-  ],
-  "Nassau|Bahamas": [
-   25.044,
-   -77.35
-  ],
-  "Sint Maarten|Sint Maarten": [
-   18.042,
-   -63.055
-  ],
-  "Montego Bay|Jamaica": [
-   18.471,
-   -77.923
-  ],
-  "Bonaire|Caribbean Netherlands": [
-   12.202,
-   -68.262
-  ],
-  "Santo Domingo|Dominican Republic": [
-   18.463,
-   -69.936
-  ],
-  "Grand Cayman|Cayman Islands": [
-   19.322,
-   -81.241
-  ],
-  "Saint Thomas|U.S. Virgin Islands": [
-   18.338,
-   -64.894
-  ],
-  "Saint Croix|U.S. Virgin Islands": [
-   17.725,
-   -64.835
-  ],
-  "Ocho Rios|Jamaica": [
-   18.407,
-   -77.103
-  ],
-  "Saint Kitts|St. Kitts & Nevis": [
-   17.343,
-   -62.756
-  ],
-  "Puerto Plata|Dominican Republic": [
-   19.786,
-   -70.688
-  ],
-  "Bridgetown|Barbados": [
-   13.097,
-   -59.613
-  ],
-  "Tortola|British Virgin Islands": [
-   18.433,
-   -64.633
-  ],
-  "Kingston|Jamaica": [
-   18.018,
-   -76.81
-  ],
-  "Providenciales|Turks & Caicos Islands": [
-   21.774,
-   -72.272
-  ],
-  "Port of Spain|Trinidad & Tobago": [
-   10.654,
-   -61.51
-  ],
-  "Freeport|Bahamas": [
-   26.533,
-   -78.643
-  ],
-  "Santiago de los Caballeros|Dominican Republic": [
-   19.479,
-   -70.693
-  ],
-  "Camaguey|Cuba": [
-   21.393,
-   -77.905
-  ],
-  "Holguin|Cuba": [
-   20.887,
-   -76.26
-  ],
-  "Santa Clara|Cuba": [
-   22.424,
-   -79.942
-  ],
-  "Marsh Harbour|Bahamas": [
-   26.538,
-   -77.067
-  ],
-  "George Town|Bahamas": [
-   23.502,
-   -75.77
-  ],
   "Anchorage|United States": [
    61.218,
    -149.9
@@ -2014,6 +1870,122 @@
   "Grand Forks|United States": [
    47.925,
    -97.033
+  ],
+  "Aruba|Aruba": [
+   12.521,
+   -69.968
+  ],
+  "Dominica|Dominica": [
+   15.415,
+   -61.371
+  ],
+  "Curaçao|Curaçao": [
+   12.17,
+   -68.99
+  ],
+  "San Juan|Puerto Rico": [
+   18.415,
+   -66.059
+  ],
+  "Punta Cana|Dominican Republic": [
+   18.56,
+   -68.373
+  ],
+  "Havana|Cuba": [
+   23.134,
+   -82.359
+  ],
+  "Nassau|Bahamas": [
+   25.044,
+   -77.35
+  ],
+  "Sint Maarten|Sint Maarten": [
+   18.042,
+   -63.055
+  ],
+  "Montego Bay|Jamaica": [
+   18.471,
+   -77.923
+  ],
+  "Bonaire|Caribbean Netherlands": [
+   12.202,
+   -68.262
+  ],
+  "Santo Domingo|Dominican Republic": [
+   18.463,
+   -69.936
+  ],
+  "Grand Cayman|Cayman Islands": [
+   19.322,
+   -81.241
+  ],
+  "Saint Thomas|U.S. Virgin Islands": [
+   18.338,
+   -64.894
+  ],
+  "Saint Croix|U.S. Virgin Islands": [
+   17.725,
+   -64.835
+  ],
+  "Ocho Rios|Jamaica": [
+   18.407,
+   -77.103
+  ],
+  "Saint Kitts|St. Kitts & Nevis": [
+   17.343,
+   -62.756
+  ],
+  "Puerto Plata|Dominican Republic": [
+   19.786,
+   -70.688
+  ],
+  "Bridgetown|Barbados": [
+   13.097,
+   -59.613
+  ],
+  "Tortola|British Virgin Islands": [
+   18.433,
+   -64.633
+  ],
+  "Kingston|Jamaica": [
+   18.018,
+   -76.81
+  ],
+  "Providenciales|Turks & Caicos Islands": [
+   21.774,
+   -72.272
+  ],
+  "Port of Spain|Trinidad & Tobago": [
+   10.654,
+   -61.51
+  ],
+  "Freeport|Bahamas": [
+   26.533,
+   -78.643
+  ],
+  "Santiago de los Caballeros|Dominican Republic": [
+   19.479,
+   -70.693
+  ],
+  "Camaguey|Cuba": [
+   21.393,
+   -77.905
+  ],
+  "Holguin|Cuba": [
+   20.887,
+   -76.26
+  ],
+  "Santa Clara|Cuba": [
+   22.424,
+   -79.942
+  ],
+  "Marsh Harbour|Bahamas": [
+   26.538,
+   -77.067
+  ],
+  "George Town|Bahamas": [
+   23.502,
+   -75.77
   ]
  }
 }
