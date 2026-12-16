@@ -13,42 +13,45 @@
 /* Cheap flights out of Utah: a printed fare bulletin. Preview (v2) of dashboard/index.html.
    Reads ../../data/status.json and ../../data/history/prices-*.csv from the same Pages site.
    The only outside request is Google Fonts (Source Serif 4, IBM Plex Sans, IBM Plex Mono). */
+@media (max-width: 0px) {}
 :root {
   color-scheme: light;
-  --page: #F4F0E6; --surface: #FFFDF7; --rule: #D8D0BF; --ink: #211D16; --muted: #6B6355;
-  --deal: #3E7C4F; --close: #9A6A00; --over: #C7512F; --link: #3D6E9E; --hl: #F2B705;
-  /* text versions, nudged darker only where the spec color is under 4.5:1 on the surface */
-  --deal-ink: #3A744A; --close-ink: #8F6200; --over-ink: #B54625; --link-ink: #3D6E9E;
-  --soft: color-mix(in srgb, var(--rule) 45%, transparent);
-  --band: #211D16; --band-ink: #F3EFE6; --band-muted: #D2CABA; --band-link: #A9C8E6; --band-rule: #4A4336;
-  --btn: #3E7C4F; --btn-ink: #FFFFFF; --btn-hover: #2F6B3F;
-  --tint-deal: #F0F6EC; --tint-close: #FBF4E1; --deal-on-tint: #2F6B3F; --close-on-tint: #8A5C00;
-  --pill-deal-bg: #E1EEDC; --pill-deal-ink: #2A5E39; --pill-blue-bg: #E1EAF3; --pill-blue-ink: #2B5A87;
-  --water: #D8E5EE; --land: #FFFDF7; --land-line: #B9AF98; --pin-grey: #8A8068;
+  --page: #EEF2F7; --surface: #FFFFFF; --rule: #D5DDE8; --ink: #0F172A; --muted: #4B5A70;
+  --deal: #15803D; --close: #D97706; --over: #C8321F; --link: #1D4ED8; --hl: #FFD23F; --hl-ink: #0F172A;
+  --deal-ink: #166534; --close-ink: #0F172A; --over-ink: #C8321F; --link-ink: #1D4ED8;
+  --status-over: #4B5A70; --bar-normal: #7D8CA3; --bar-over: #4B5A70;
+  --soft: color-mix(in srgb, var(--rule) 55%, transparent);
+  --band: #0F2A4D; --band-ink: #F1F5FB; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #2C4A75;
+  --btn: #15803D; --btn-ink: #FFFFFF; --btn-hover: #166534;
+  --tint-deal: #F1FAF4; --tint-close: transparent; --deal-on-tint: #166534; --close-on-tint: #0F172A;
+  --pill-deal-bg: #DCFCE7; --pill-deal-ink: #14532D; --pill-deal-border: #4ADE80; --pill-blue-bg: #DBEAFE; --pill-blue-ink: #1E3A8A;
+  --water: #E3EBF5; --land: #FFFFFF; --land-line: #B7C4D6; --pin-grey: #7D8CA3;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --page: #11100E; --surface: #1A1814; --rule: #38332A; --ink: #F3EFE6; --muted: #B8B0A1;
-    --deal: #7FB069; --close: #E0B243; --over: #E76F51; --link: #7AA2C4;
-    --deal-ink: #7FB069; --close-ink: #E0B243; --over-ink: #E76F51; --link-ink: #7AA2C4;
-    --band: #26221A; --band-ink: #F3EFE6; --band-muted: #CFC7B6; --band-link: #A9C8E6; --band-rule: #4A4336;
-    --btn: #7FB069; --btn-ink: #11100E; --btn-hover: #9CCB86;
-    --tint-deal: #1D241A; --tint-close: #26211A; --deal-on-tint: #7FB069; --close-on-tint: #E0B243;
-    --pill-deal-bg: #26331F; --pill-deal-ink: #A5D18F; --pill-blue-bg: #1F2C38; --pill-blue-ink: #9CC0E0;
-    --water: #14212B; --land: #23201A; --land-line: #4A4336; --pin-grey: #9A917D;
+    --page: #0B1220; --surface: #121B2E; --rule: #24324D; --ink: #F1F5FB; --muted: #A3B1C8;
+    --deal: #34D399; --close: #FBBF24; --over: #FB7185; --link: #7CB7FF; --hl: #FFD23F; --hl-ink: #0B1220;
+    --deal-ink: #34D399; --close-ink: #FBBF24; --over-ink: #FB7185; --link-ink: #7CB7FF;
+    --status-over: #A3B1C8; --bar-normal: #5A6A85; --bar-over: #A3B1C8;
+    --band: #14305A; --band-ink: #F1F5FB; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #2F4F80;
+    --btn: #34D399; --btn-ink: #06281C; --btn-hover: #6EE7B7;
+    --tint-deal: rgba(52,211,153,0.08); --tint-close: transparent; --deal-on-tint: #34D399; --close-on-tint: #FBBF24;
+    --pill-deal-bg: rgba(52,211,153,0.16); --pill-deal-ink: #34D399; --pill-deal-border: transparent; --pill-blue-bg: rgba(124,183,255,0.16); --pill-blue-ink: #7CB7FF;
+    --water: #0B1220; --land: #16223A; --land-line: #2F4468; --pin-grey: #7C8CA6;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #11100E; --surface: #1A1814; --rule: #38332A; --ink: #F3EFE6; --muted: #B8B0A1;
-  --deal: #7FB069; --close: #E0B243; --over: #E76F51; --link: #7AA2C4;
-  --deal-ink: #7FB069; --close-ink: #E0B243; --over-ink: #E76F51; --link-ink: #7AA2C4;
-  --band: #26221A; --band-ink: #F3EFE6; --band-muted: #CFC7B6; --band-link: #A9C8E6; --band-rule: #4A4336;
-  --btn: #7FB069; --btn-ink: #11100E; --btn-hover: #9CCB86;
-  --tint-deal: #1D241A; --tint-close: #26211A; --deal-on-tint: #7FB069; --close-on-tint: #E0B243;
-  --pill-deal-bg: #26331F; --pill-deal-ink: #A5D18F; --pill-blue-bg: #1F2C38; --pill-blue-ink: #9CC0E0;
-  --water: #14212B; --land: #23201A; --land-line: #4A4336; --pin-grey: #9A917D;
+  --page: #0B1220; --surface: #121B2E; --rule: #24324D; --ink: #F1F5FB; --muted: #A3B1C8;
+  --deal: #34D399; --close: #FBBF24; --over: #FB7185; --link: #7CB7FF; --hl: #FFD23F; --hl-ink: #0B1220;
+  --deal-ink: #34D399; --close-ink: #FBBF24; --over-ink: #FB7185; --link-ink: #7CB7FF;
+  --status-over: #A3B1C8; --bar-normal: #5A6A85; --bar-over: #A3B1C8;
+  --band: #14305A; --band-ink: #F1F5FB; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #2F4F80;
+  --btn: #34D399; --btn-ink: #06281C; --btn-hover: #6EE7B7;
+  --tint-deal: rgba(52,211,153,0.08); --tint-close: transparent; --deal-on-tint: #34D399; --close-on-tint: #FBBF24;
+  --pill-deal-bg: rgba(52,211,153,0.16); --pill-deal-ink: #34D399; --pill-deal-border: transparent; --pill-blue-bg: rgba(124,183,255,0.16); --pill-blue-ink: #7CB7FF;
+  --water: #0B1220; --land: #16223A; --land-line: #2F4468; --pin-grey: #7C8CA6;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 120px; }
@@ -83,14 +86,14 @@ section { margin-top: 36px; }
 h2 { font: 600 22px/1.25 "IBM Plex Sans", system-ui, sans-serif; margin: 0 0 6px; }
 h3 { font: 600 16px/1.3 "IBM Plex Sans", system-ui, sans-serif; margin: 0 0 6px; }
 .sub { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
-.hl { background: var(--hl); color: #211D16; padding: 0 7px; border-radius: 2px; font-family: "IBM Plex Mono", monospace; font-weight: 600; }
+.hl { background: var(--hl); color: var(--hl-ink); padding: 0 7px; border-radius: 2px; font-family: "IBM Plex Mono", monospace; font-weight: 600; }
 
 /* Status marker + text (used everywhere a status shows) */
 .st { display: inline-flex; align-items: baseline; gap: 7px; font-weight: 600; white-space: nowrap; }
 .st .mk { width: 9px; height: 9px; flex: none; background: var(--muted); display: inline-block; transform: translateY(0.5px); }
 .st.good { color: var(--deal-ink); } .st.good .mk { background: var(--deal); }
 .st.warning { color: var(--close-ink); } .st.warning .mk { background: var(--close); }
-.st.over { color: var(--over-ink); } .st.over .mk { background: var(--over); }
+.st.over { color: var(--status-over); } .st.over .mk { background: var(--status-over); }
 .st.neutral { color: var(--muted); } .st.neutral .mk { background: var(--muted); }
 .st.critical { color: var(--over-ink); } .st.critical .mk { background: var(--over); }
 .fact { font-weight: 500; font-size: 13px; }
@@ -106,7 +109,7 @@ button.city-link:hover { border-bottom-style: solid; }
 button.city-link:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 .star { all: unset; cursor: pointer; width: 40px; height: 40px; display: inline-grid; place-items: center; font-size: 18px; line-height: 1; color: var(--muted); margin: -8px 0 -8px -10px; flex: none; }
 .star:hover { color: var(--ink); }
-.star.on { color: var(--close-ink); }
+.star.on { color: var(--link-ink); }
 .star:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
 
 /* Deal cards */
@@ -128,7 +131,8 @@ button.city-link:focus-visible { outline: 2px solid var(--link); outline-offset:
 .almost { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; font-size: 14px; color: var(--muted); }
 .chip { border: 1px solid var(--rule); background: var(--surface); border-radius: 4px; padding: 8px 12px; min-height: 40px; cursor: pointer; font-size: 14px; }
 .chip:hover { border-color: var(--muted); }
-.chip .over { color: var(--close-ink); font-family: "IBM Plex Mono", monospace; }
+.chip .over { color: var(--ink); font-weight: 600; font-family: "IBM Plex Mono", monospace; }
+.chip .over::before { content: ""; display: inline-block; width: 9px; height: 9px; background: var(--close); margin: 0 6px 0 2px; }
 
 /* Price map */
 .mapbox { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
@@ -154,7 +158,7 @@ svg.map { display: block; width: 100%; height: auto; background: var(--water); }
 .map .lab text { font-family: "IBM Plex Sans", sans-serif; fill: var(--muted); cursor: pointer; }
 .map .lab text.v { font-family: "IBM Plex Mono", monospace; fill: var(--ink); font-weight: 600; }
 .map .lab .lo, .map .lab .dn { fill: var(--deal-ink); }
-.map .home .halo { fill: none; stroke: var(--hl); stroke-width: 2; } .map .home .dot { fill: var(--hl); stroke: #211D16; }
+.map .home .halo { fill: none; stroke: var(--hl); stroke-width: 2; } .map .home .dot { fill: var(--hl); stroke: var(--hl-ink); }
 .map .home text { fill: var(--ink); font-family: "IBM Plex Mono", monospace; font-weight: 600; paint-order: stroke; stroke: var(--water); stroke-width: 3px; }
 .map .arc { fill: none; stroke: var(--link); opacity: 0.8; } .map .arc.on { opacity: 1; }
 .map-zoom { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }
@@ -360,7 +364,7 @@ h2 { font-size: 24px; }
 .deal-card .big { font-size: 44px; line-height: 1.05; font-weight: 500; margin-top: 6px; }
 .deal-card .save { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; }
 .deal-card .savebig { font: 600 26px/1.15 "IBM Plex Mono", monospace; color: var(--deal-ink); }
-.deal-card.lead .savebig { background: var(--hl); color: #211D16; padding: 0 8px; border-radius: 2px; }
+.deal-card.lead .savebig { background: var(--hl); color: var(--hl-ink); padding: 0 8px; border-radius: 2px; }
 .deal-card a.gf { background: var(--btn); color: var(--btn-ink); border-radius: 6px; }
 .deal-card a.gf:hover { background: var(--btn-hover); color: var(--btn-ink); }
 .hl { font-size: 1.15em; padding: 0 9px; }
@@ -385,15 +389,15 @@ details.howto p { margin: 8px 0 0; font-size: 14px; color: var(--muted); max-wid
 .ladder4 li { padding: 12px 12px 10px; border-top: 6px solid var(--rule); font-size: 13px; color: var(--muted); line-height: 1.4; }
 .ladder4 li b { display: block; font-size: 15px; color: var(--ink); margin-bottom: 2px; }
 .ladder4 li.s-deal { border-top-color: var(--deal); background: var(--tint-deal); }
-.ladder4 li.s-normal { border-top-color: var(--muted); }
-.ladder4 li.s-close { border-top-color: var(--close); background: var(--tint-close); }
-.ladder4 li.s-over { border-top-color: var(--over); }
+.ladder4 li.s-normal { border-top-color: var(--bar-normal); }
+.ladder4 li.s-close { border-top-color: var(--close); }
+.ladder4 li.s-over { border-top-color: var(--bar-over); }
 .ladder4 li .tick { display: block; font: 600 12px "IBM Plex Mono", monospace; color: var(--ink); margin-bottom: 4px; }
 .ladder-caption { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
 @media (max-width: 560px) {
   .ladder4 { grid-template-columns: 1fr; gap: 6px; }
   .ladder4 li { border-top: 0; border-left: 6px solid var(--rule); padding: 8px 12px; }
-  .ladder4 li.s-deal { border-left-color: var(--deal); } .ladder4 li.s-normal { border-left-color: var(--muted); } .ladder4 li.s-close { border-left-color: var(--close); } .ladder4 li.s-over { border-left-color: var(--over); }
+  .ladder4 li.s-deal { border-left-color: var(--deal); } .ladder4 li.s-normal { border-left-color: var(--bar-normal); } .ladder4 li.s-close { border-left-color: var(--close); } .ladder4 li.s-over { border-left-color: var(--bar-over); }
 }
 /* Map */
 .mapbox { border-radius: 10px; }
@@ -411,6 +415,20 @@ details.howto p { margin: 8px 0 0; font-size: 14px; color: var(--muted); max-wid
 details.howto > summary { list-style: none; } details.howto > summary::-webkit-details-marker { display: none; }
 details.howto > summary::after { content: "Show"; margin-left: auto; color: var(--link-ink); font-size: 14px; font-weight: 500; }
 details.howto[open] > summary::after { content: "Hide"; }
+
+/* Cool palette pass: status pills and markers */
+.st.neutral .mk { background: transparent; border: 1.5px solid var(--muted); box-sizing: border-box; }
+.st.good { background: var(--pill-deal-bg); color: var(--pill-deal-ink); border: 1px solid var(--pill-deal-border); border-radius: 4px; padding: 1px 8px; white-space: normal; }
+.st.good .mk { background: var(--deal); }
+.st.over { font-weight: 600; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .st.warning { border: 1px solid var(--close); border-radius: 4px; padding: 1px 8px; color: var(--ink); } }
+:root[data-theme="light"] .st.warning { border: 1px solid var(--close); border-radius: 4px; padding: 1px 8px; color: var(--ink); }
+.t2.close, .t2.over, .t2.up { color: var(--over-ink); }
+.ladderbox { background: #FFFFFF; border: 1px solid var(--rule); border-radius: 8px; padding: 6px 12px 10px; }
+:root[data-theme="dark"] .ladderbox { background: var(--surface); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ladderbox { background: var(--surface); } }
+.ladder4 li.s-deal { background: var(--tint-deal); }
+.ladder4 li.s-normal .hollow, .ladder4 li.s-over .solid { display: none; }
 </style>
 
 </head>
@@ -1932,7 +1950,11 @@ function renderDeals(direct, family, status, onPick) {
   head.replaceChildren(...(deals.length ? [el("span", { class: "hl", text: String(deals.length) }), ` fare${deals.length === 1 ? "" : "s"} worth booking`] : ["Nothing worth booking right now"]));
   const phone = window.matchMedia("(max-width: 539px)").matches;
   const shown = phone && !dealsExpanded ? deals.slice(0, 2) : deals;
-  shown.forEach((r, i) => { const card = dealCard(r, family, status); if (i === 0) card.classList.add("lead"); grid.append(card); });
+  // The highlighter goes on one card: the biggest % below usual; with no percentages, the biggest $ under; a tie goes to the bigger $ under.
+  const pctOf = r => { const k = fareStatus(r, status).kind, v = vsInfo(r); return k === "bargain" ? Number(r.discount_pct) || 0 : v && v.pct < 0 ? -v.pct : -1; };
+  let best = null;
+  for (const r of deals) { const k = [pctOf(r), fareStatus(r, status).under ?? 0]; if (!best || k[0] > best.k[0] || (k[0] === best.k[0] && k[1] > best.k[1])) best = { r, k }; }
+  for (const r of shown) { const card = dealCard(r, family, status); if (best && r === best.r) card.classList.add("lead"); grid.append(card); }
   if (shown.length < deals.length) {
     const rest = deals.slice(shown.length), names = rest.map(r => r.city);
     const btn = el("button", { type: "button", text: `See ${rest.length} more deal${rest.length === 1 ? "" : "s"}: ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}` });
@@ -1942,7 +1964,7 @@ function renderDeals(direct, family, status, onPick) {
   if (close.length) {
     almost.append(el("span", { text: "Almost there (Close):" }));
     for (const r of close.slice(0, 6)) {
-      const b = el("button", { type: "button", class: "chip", title: `${r.city} in the fare table` }, `${r.city} `, el("b", { text: money(r.total) }), el("span", { class: "over", text: ` · ${money(overLine(r, status))} over` }));
+      const b = el("button", { type: "button", class: "chip", title: `${r.city} in the fare table` }, `${r.city} `, el("b", { text: money(r.total) }), el("span", { class: "over", text: `${money(overLine(r, status))} over` }));
       b.addEventListener("click", () => onPick(r.key));
       almost.append(b);
     }
@@ -1976,7 +1998,7 @@ function todayCell(a, row, seen, status) {
   const diff = row.total - a.price, kind = fareStatus(row, status).kind;
   td.append(el("div", { class: "t1", text: priceText(row) }));
   td.append(kind === "deal" || kind === "bargain"
-      ? (diff <= 0 ? el("div", { class: "t2 deal", text: "● Still available" }) : el("div", { class: "t2 deal", text: `▲ ${money(diff)} higher` }))   // a deal today
+      ? (diff <= 0 ? el("div", { class: "t2 deal", text: "● Still available" }) : el("div", { class: "t2 up", text: `▲ ${money(diff)} higher` }))   // a deal today
     : kind === "close" ? el("div", { class: "t2 close", text: diff > 0 ? `▲ ${money(diff)} higher` : "Close now" })
     : kind === "usual" ? el("div", { class: "t2 over", text: "Expired · now Normal" })
     : el("div", { class: "t2 over", text: diff > 0 ? `Expired · ▲ ${money(diff)}` : "Expired · now Over" }));   // the same fares as the "expired alerts" row
