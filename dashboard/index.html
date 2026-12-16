@@ -2034,10 +2034,12 @@ function placeLine(r, status, withRoute = false) {
 // How an alert looks today: "live" (today's fare still meets the alert price), "near" (within the Close
 // rule) or "gone" (over it, or no current fare). Today's fare is the cheapest in the latest scan, which may be
 // a different date window from the alerted trip.
+// Where an alert stands today: the latest fare for that place judged by the same status rule as the fares table.
+// Deal or Bargain: live. Close: near. Normal price or Over: expired (it is no longer a deal or close).
 function alertNow(a, row, status) {
   if (!row) return "gone";
-  if (row.total <= row.ceil) return "live";
-  return isClose(row, status) ? "near" : "gone";
+  const k = fareStatus(row, status).kind;
+  return k === "deal" || k === "bargain" ? "live" : k === "close" ? "near" : "gone";
 }
 function todayCell(a, row, seen, status) {
   const td = el("td", { class: "num today", "data-k": "today", title: "The cheapest fare to this place in the latest scan" });
@@ -2045,12 +2047,13 @@ function todayCell(a, row, seen, status) {
     td.append(el("div", { class: "t1", text: "—" }), el("div", { class: "t2 muted", text: "No price now" }));
     return td;
   }
-  const diff = row.total - a.price;
+  const diff = row.total - a.price, kind = fareStatus(row, status).kind;
   td.append(el("div", { class: "t1", text: priceText(row) }));
-  td.append(diff <= 0 ? el("div", { class: "t2 deal", text: "● Still available" })
-    : row.total <= row.ceil ? el("div", { class: "t2 deal", text: `▲ ${money(diff)} higher` })                          // still a deal
-    : isClose(row, status) ? el("div", { class: "t2 close", text: `▲ ${money(diff)} higher` })   // close
-    : el("div", { class: "t2 over", text: `Expired · ▲ ${money(diff)}` }));                                             // the same fares as the "expired alerts" row
+  td.append(kind === "deal" || kind === "bargain"
+      ? (diff <= 0 ? el("div", { class: "t2 deal", text: "● Still available" }) : el("div", { class: "t2 deal", text: `▲ ${money(diff)} higher` }))   // a deal today
+    : kind === "close" ? el("div", { class: "t2 close", text: diff > 0 ? `▲ ${money(diff)} higher` : "Close now" })
+    : kind === "usual" ? el("div", { class: "t2 over", text: "Expired · now Normal" })
+    : el("div", { class: "t2 over", text: diff > 0 ? `Expired · ▲ ${money(diff)}` : "Expired · now Over" }));   // the same fares as the "expired alerts" row
   if (seen && (seen.start_date !== row.start_date || seen.end_date !== row.end_date))
     td.append(el("div", { class: "t3", text: `now ${fmtTrip(row.start_date, row.end_date)}` }));
   return td;
