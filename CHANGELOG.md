@@ -147,6 +147,26 @@ item to that day's entry once it's done.
   alert, from the deal-check budget).
 - **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
 
+## 2026-12-15
+
+### Added
+
+- **Redesign preview (`dashboard/v2/`):** a new look for the fares page and the Guide, built
+  next to the current pages without changing them. It reads the same data, uses the same
+  prices, thresholds and status rules, and shares the same saved settings (stars, travelers,
+  theme, map). The live pages don't link to it. Why: to see the redesign on real data, on a
+  phone and on a desktop, before deciding what to move over.
+
+### Fixed
+
+- **"Today" in Recent alerts now follows today's status:** it used to say "Still available"
+  whenever today's fare was at or under the price that was alerted, even if the fares table now
+  called that fare Normal price or Over (for example Akron at $207, alerted at $207, now Normal
+  price and $21 over its alerts-at line). It now uses the same rule as the fares table: "Still
+  available" only when the fare is a Deal or Bargain today, "higher" when it is Close, and
+  "Expired" (with "now Normal" or the amount higher) otherwise. The live and expired lists, the
+  "N expired alerts" count and the Guide's wording use the same rule.
+
 ## 2026-12-13
 
 ### Changed
@@ -840,4 +860,3 @@ item to that day's entry once it's done.
   fee; it applies only when United is the only airline.
 - **Workflow safety:** the workflow saves `deals.db` even when a run has errors, pulls your web-editor commits
   before pushing, and never runs two scans at once.
-
