@@ -20,7 +20,11 @@
   /* text versions, nudged darker only where the spec color is under 4.5:1 on the surface */
   --deal-ink: #3A744A; --close-ink: #8F6200; --over-ink: #B54625; --link-ink: #3D6E9E;
   --soft: color-mix(in srgb, var(--rule) 45%, transparent);
-  --water: #E3EAEE; --land: #FFFDF7; --land-line: #B9AF98; --pin-grey: #8A8068;
+  --band: #211D16; --band-ink: #F3EFE6; --band-muted: #D2CABA; --band-link: #A9C8E6; --band-rule: #4A4336;
+  --btn: #3E7C4F; --btn-ink: #FFFFFF; --btn-hover: #2F6B3F;
+  --tint-deal: #F0F6EC; --tint-close: #FBF4E1; --deal-on-tint: #2F6B3F; --close-on-tint: #8A5C00;
+  --pill-deal-bg: #E1EEDC; --pill-deal-ink: #2A5E39; --pill-blue-bg: #E1EAF3; --pill-blue-ink: #2B5A87;
+  --water: #D8E5EE; --land: #FFFDF7; --land-line: #B9AF98; --pin-grey: #8A8068;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -28,7 +32,11 @@
     --page: #11100E; --surface: #1A1814; --rule: #38332A; --ink: #F3EFE6; --muted: #B8B0A1;
     --deal: #7FB069; --close: #E0B243; --over: #E76F51; --link: #7AA2C4;
     --deal-ink: #7FB069; --close-ink: #E0B243; --over-ink: #E76F51; --link-ink: #7AA2C4;
-    --water: #16191B; --land: #23201A; --land-line: #4A4336; --pin-grey: #9A917D;
+    --band: #26221A; --band-ink: #F3EFE6; --band-muted: #CFC7B6; --band-link: #A9C8E6; --band-rule: #4A4336;
+    --btn: #7FB069; --btn-ink: #11100E; --btn-hover: #9CCB86;
+    --tint-deal: #1D241A; --tint-close: #26211A; --deal-on-tint: #7FB069; --close-on-tint: #E0B243;
+    --pill-deal-bg: #26331F; --pill-deal-ink: #A5D18F; --pill-blue-bg: #1F2C38; --pill-blue-ink: #9CC0E0;
+    --water: #14212B; --land: #23201A; --land-line: #4A4336; --pin-grey: #9A917D;
   }
 }
 :root[data-theme="dark"] {
@@ -36,7 +44,11 @@
   --page: #11100E; --surface: #1A1814; --rule: #38332A; --ink: #F3EFE6; --muted: #B8B0A1;
   --deal: #7FB069; --close: #E0B243; --over: #E76F51; --link: #7AA2C4;
   --deal-ink: #7FB069; --close-ink: #E0B243; --over-ink: #E76F51; --link-ink: #7AA2C4;
-  --water: #16191B; --land: #23201A; --land-line: #4A4336; --pin-grey: #9A917D;
+  --band: #26221A; --band-ink: #F3EFE6; --band-muted: #CFC7B6; --band-link: #A9C8E6; --band-rule: #4A4336;
+  --btn: #7FB069; --btn-ink: #11100E; --btn-hover: #9CCB86;
+  --tint-deal: #1D241A; --tint-close: #26211A; --deal-on-tint: #7FB069; --close-on-tint: #E0B243;
+  --pill-deal-bg: #26331F; --pill-deal-ink: #A5D18F; --pill-blue-bg: #1F2C38; --pill-blue-ink: #9CC0E0;
+  --water: #14212B; --land: #23201A; --land-line: #4A4336; --pin-grey: #9A917D;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 120px; }
@@ -50,13 +62,16 @@ button { font: inherit; color: inherit; }
 .small { font-size: 13px; color: var(--muted); }
 .muted { color: var(--muted); }
 
-/* Masthead */
-.masthead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; padding-bottom: 14px; border-bottom: 3px double var(--ink); }
-h1 { font: 600 34px/1.1 "Source Serif 4", Georgia, serif; margin: 0 0 6px; letter-spacing: -0.01em; }
-.subline { margin: 0; color: var(--muted); font-size: 15px; max-width: 46ch; }
-.scan { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 14px; font-size: 13px; color: var(--muted); text-align: right; }
-.scan .mono { color: var(--ink); }
-.scan a { white-space: nowrap; }
+/* Masthead: a dark nameplate band */
+.masthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 18px 22px; background: var(--band); color: var(--band-ink); border-radius: 10px; border: 1px solid var(--band-rule); }
+h1 { font: 600 36px/1.1 "Source Serif 4", Georgia, serif; margin: 0 0 6px; letter-spacing: -0.01em; color: var(--band-ink); }
+.subline { margin: 0; color: var(--band-muted); font-size: 15px; max-width: 46ch; }
+.scan { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 14px; font-size: 13px; color: var(--band-muted); text-align: right; }
+.scan .mono { color: var(--band-ink); }
+.scan a { white-space: nowrap; color: var(--band-link); }
+.scan a.up { color: #F29A80; }
+.masthead .icon-btn { background: transparent; border-color: var(--band-rule); color: var(--band-ink); }
+.masthead .icon-btn:hover { border-color: var(--band-muted); }
 .icon-btn { width: 40px; height: 40px; display: inline-grid; place-items: center; border: 1px solid var(--rule); background: var(--surface); border-radius: 4px; cursor: pointer; color: var(--ink); padding: 0; }
 .icon-btn:hover { border-color: var(--muted); }
 .icon-btn svg { width: 18px; height: 18px; }
@@ -330,6 +345,72 @@ table.alerts tr.s-gone td:first-child { box-shadow: inset 3px 0 0 var(--pin-grey
 }
 
 @media (min-width: 720px) { .ledger td[data-k="vs"] .small { white-space: nowrap; } .ledger td[data-k="dest"] { min-width: 150px; } }
+
+/* Hybrid pass: color and punch */
+h2 { font-size: 24px; }
+.legendline { padding: 12px 2px; }
+/* Pills */
+.fact.low, .fact.drop { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; line-height: 20px; }
+.fact.low { background: var(--pill-deal-bg); color: var(--pill-deal-ink); }
+.fact.drop { background: var(--pill-blue-bg); color: var(--pill-blue-ink); }
+/* Deal cards: green top band, big price, big savings */
+.deal-card { border-radius: 10px; border-top: 6px solid var(--deal); padding: 14px 18px 16px; gap: 6px; }
+.deal-card .name { font-size: 23px; }
+.deal-card .route { font: 500 17px/1.3 "IBM Plex Mono", monospace; color: var(--ink); }
+.deal-card .big { font-size: 44px; line-height: 1.05; font-weight: 500; margin-top: 6px; }
+.deal-card .save { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; }
+.deal-card .savebig { font: 600 26px/1.15 "IBM Plex Mono", monospace; color: var(--deal-ink); }
+.deal-card.lead .savebig { background: var(--hl); color: #211D16; padding: 0 8px; border-radius: 2px; }
+.deal-card a.gf { background: var(--btn); color: var(--btn-ink); border-radius: 6px; }
+.deal-card a.gf:hover { background: var(--btn-hover); color: var(--btn-ink); }
+.hl { font-size: 1.15em; padding: 0 9px; }
+/* Ledger: pale tint on Deal and Close rows (the status marker and text stay) */
+.ledger tr.r-deal, .ledger tr.r-bargain { background: var(--tint-deal); }
+.ledger tr.r-close { background: var(--tint-close); }
+.ledger tr.r-deal .st.good, .ledger tr.r-bargain .st.good, .ledger tr.r-deal .fact.low { color: var(--deal-on-tint); }
+.ledger tr.r-close .st.warning { color: var(--close-on-tint); }
+.ledger tr.r-deal td.num, .ledger tr.r-bargain td.num { font-weight: 500; }
+/* Phone rows: price on the right edge */
+@media (max-width: 979px) {
+  .m-only .l1 { justify-content: space-between; }
+}
+.m-only .l1 .dash { display: none; }
+/* How to read */
+details.howto { margin: 0 0 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+details.howto > summary { cursor: pointer; padding: 0 14px; min-height: 44px; display: flex; align-items: center; font-weight: 500; }
+details.howto .inner { padding: 4px 14px 14px; }
+details.howto p { margin: 8px 0 0; font-size: 14px; color: var(--muted); max-width: 68ch; }
+/* Status drawing (shared with the Guide) */
+.ladder4 { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; position: relative; counter-reset: none; }
+.ladder4 li { padding: 12px 12px 10px; border-top: 6px solid var(--rule); font-size: 13px; color: var(--muted); line-height: 1.4; }
+.ladder4 li b { display: block; font-size: 15px; color: var(--ink); margin-bottom: 2px; }
+.ladder4 li.s-deal { border-top-color: var(--deal); background: var(--tint-deal); }
+.ladder4 li.s-normal { border-top-color: var(--muted); }
+.ladder4 li.s-close { border-top-color: var(--close); background: var(--tint-close); }
+.ladder4 li.s-over { border-top-color: var(--over); }
+.ladder4 li .tick { display: block; font: 600 12px "IBM Plex Mono", monospace; color: var(--ink); margin-bottom: 4px; }
+.ladder-caption { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+@media (max-width: 560px) {
+  .ladder4 { grid-template-columns: 1fr; gap: 6px; }
+  .ladder4 li { border-top: 0; border-left: 6px solid var(--rule); padding: 8px 12px; }
+  .ladder4 li.s-deal { border-left-color: var(--deal); } .ladder4 li.s-normal { border-left-color: var(--muted); } .ladder4 li.s-close { border-left-color: var(--close); } .ladder4 li.s-over { border-left-color: var(--over); }
+}
+/* Map */
+.mapbox { border-radius: 10px; }
+.map .pin-halo { fill: color-mix(in srgb, var(--deal) 30%, transparent); pointer-events: none; }
+.map .pin.deal { stroke-width: 2px; }
+/* Phone masthead stays short */
+@media (max-width: 719px) {
+  .masthead { padding: 12px 14px; gap: 6px 12px; }
+  h1 { font-size: 26px; margin-bottom: 2px; }
+  .subline { font-size: 14px; }
+  .scan { justify-content: flex-start; text-align: left; }
+}
+
+@media (max-width: 560px) { .ladder-caption { display: none; } }
+details.howto > summary { list-style: none; } details.howto > summary::-webkit-details-marker { display: none; }
+details.howto > summary::after { content: "Show"; margin-left: auto; color: var(--link-ink); font-size: 14px; font-weight: 500; }
+details.howto[open] > summary::after { content: "Hide"; }
 </style>
 
 </head>
@@ -368,6 +449,18 @@ table.alerts tr.s-gone td:first-child { box-shadow: inset 3px 0 0 var(--pin-grey
   <section aria-labelledby="h-direct" id="all-fares">
     <h2 id="h-direct">All fares</h2>
     <p class="sub">From SLC &amp; PVU. The latest round-trip fare to each destination, per person with a carry-on.</p>
+    <details class="howto" id="howto"><summary>How to read these fares</summary>
+      <div class="inner">
+        <ol class="ladder4" aria-label="The four statuses, from cheapest to priciest">
+          <li class="s-deal"><b>Deal</b>At or under the alerts-at price. You get an alert.</li>
+          <li class="s-normal"><b>Normal price</b>A bit above it, but about what the place usually costs. No alert.</li>
+          <li class="s-close"><b>Close</b>Over it, by no more than 15%.</li>
+          <li class="s-over"><b>Over</b>More than 15% over it.</li>
+        </ol>
+        <div class="ladder-caption"><span>Cheaper</span><span>Pricier (not to scale)</span></div>
+        <p>A fare gets the first label that fits. A Bargain (65% or more below normal) is listed with the deals even when it is over. <a href="info.html">Read the full guide</a></p>
+      </div>
+    </details>
     <div class="bar" id="bar">
       <span class="f"><span id="tr-label">Travelers</span>
         <span class="stepper" role="group" aria-labelledby="tr-label"><button type="button" id="tr-minus" aria-label="Fewer travelers">&minus;</button><output id="tr-out" aria-live="polite">1</output><button type="button" id="tr-plus" aria-label="More travelers">+</button></span>
@@ -1147,7 +1240,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
   const body = el("tbody");
   const shown = limit ? list.slice(0, limit) : list;
   for (const r of shown) {
-    const tr = el("tr", { "data-key": r.key });
+    const tr = el("tr", { "data-key": r.key, class: `r-${fareStatus(r, status).kind}` });
     const check = checkFor(r, status);
     const from = check?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU";
     const place = placeLine(r, status, true);
@@ -1401,12 +1494,13 @@ function renderMap(list, family, status, showInTable) {
         if (q) { placed.push(q); labels.set(p, { ...q, price, mark, fsv }); }
       }
       for (const p of pts) {
-        const c = svgEl("circle", { class: `pin ${kind(p.r)}${labels.has(p) ? " lb" : ""}`, cx: p.x, cy: p.y, r: (labels.has(p) ? 4.5 : 3.5) * pr, tabindex: "0", "stroke-width": 1.5 * ls });
+        const c = svgEl("circle", { class: `pin ${kind(p.r)}${labels.has(p) ? " lb" : ""}`, cx: p.x, cy: p.y, r: (labels.has(p) ? 4.5 : 3.5) * pr * (kind(p.r) === "deal" ? 1.25 : 1), tabindex: "0", "stroke-width": 1.5 * ls });
         const t = svgEl("title"); t.textContent = `${p.r.city} ${money(p.r.total)} per person`; c.append(t);
         c.addEventListener("click", e => { e.stopPropagation(); if (!dragged) open(p, c); });
         c.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") hover(p); });
         c.addEventListener("pointerleave", () => hover(null));
         c.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(p, c); } });
+        if (kind(p.r) === "deal") overlay.append(svgEl("circle", { class: "pin-halo", cx: p.x, cy: p.y, r: 8.5 * pr }));
         overlay.append(c);
         p.circle = c;
       }
@@ -1807,19 +1901,20 @@ function dealCard(r, family, status) {
   const pb = priceBadge(r);
   if (pb) facts.push(...pb.childNodes);
   if (!usual && !(Number(r.usual_price) > 0)) facts.push(el("span", { class: "fact new", text: "New, no history yet" }));
-  let save;
-  if (st.kind === "bargain") save = `Bargain: ${r.discount_pct}% below Google's usual price`;
-  else if (v && v.pct < 0) save = `−${Math.abs(v.pct)}% vs usual · ${money(st.under)} under`;
-  else save = st.under === 0 ? `At its alerts-at price · ${money(alertAt(r, status))}` : `${money(st.under)} under · alerts at ${money(alertAt(r, status))}`;
+  let saveBig, saveSub;
+  if (st.kind === "bargain") { saveBig = `−${r.discount_pct}%`; saveSub = "below Google's usual price"; }
+  else if (v && v.pct < 0) { saveBig = `−${Math.abs(v.pct)}%`; saveSub = `vs usual · ${money(st.under)} under`; }
+  else { saveBig = st.under === 0 ? "At the line" : `${money(st.under)} under`; saveSub = `alerts at ${money(alertAt(r, status))}`; }
   const ctx = !v ? "Usual price builds after 7 days of data." : v.google ? `Usual ${money(v.usual)} from Google, not yet our own history.` : `Usual ${money(v.usual)}, from our own history.`;
   const from = fromAirport(r, status);
   const check = checkedFold(checkFor(r, status), status);
   return el("div", { class: "deal-card" },
     el("div", { class: "name", text: shownPlace(r) }),
-    el("div", { class: "small", text: placeLine(r, status, true) }),
+    el("div", { class: "route", text: `${from.replace("SLC/PVU", "SLC or PVU")} → ${r.airport || "?"}` }),
+    el("div", { class: "small", text: regionOf(r, status) }),
     el("div", { class: "big" }, priceText(r), el("span", { class: "per", text: "per person" })),
     family > 1 ? el("div", { class: "small num", text: `${money(r.total * family)} for ${family}` }) : null,
-    el("div", { class: "save", text: save }),
+    el("div", { class: "save" }, el("span", { class: "savebig", text: saveBig }), saveSub),
     facts.length ? el("div", { class: "facts" }, ...facts) : null,
     el("div", { class: "small", text: `${fmtTrip(r.start_date, r.end_date)} · ${tripDetail(r)}` }),
     el("div", { class: "note" }, check, isEstimate(r) ? el("div", { text: `* includes an estimated ${money(r.bag)} bag fee` }) : null, el("div", { text: ctx })),
@@ -1837,7 +1932,7 @@ function renderDeals(direct, family, status, onPick) {
   head.replaceChildren(...(deals.length ? [el("span", { class: "hl", text: String(deals.length) }), ` fare${deals.length === 1 ? "" : "s"} worth booking`] : ["Nothing worth booking right now"]));
   const phone = window.matchMedia("(max-width: 539px)").matches;
   const shown = phone && !dealsExpanded ? deals.slice(0, 2) : deals;
-  for (const r of shown) grid.append(dealCard(r, family, status));
+  shown.forEach((r, i) => { const card = dealCard(r, family, status); if (i === 0) card.classList.add("lead"); grid.append(card); });
   if (shown.length < deals.length) {
     const rest = deals.slice(shown.length), names = rest.map(r => r.city);
     const btn = el("button", { type: "button", text: `See ${rest.length} more deal${rest.length === 1 ? "" : "s"}: ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}` });
