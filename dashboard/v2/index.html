@@ -18,7 +18,7 @@
   --page: #F4F0E6; --surface: #FFFDF7; --rule: #D8D0BF; --ink: #211D16; --muted: #6B6355;
   --deal: #3E7C4F; --close: #9A6A00; --over: #C7512F; --link: #3D6E9E; --hl: #F2B705;
   /* text versions, nudged darker only where the spec color is under 4.5:1 on the surface */
-  --deal-ink: #3A744A; --close-ink: #946500; --over-ink: #BC4A29; --link-ink: #3D6E9E;
+  --deal-ink: #3A744A; --close-ink: #8F6200; --over-ink: #B54625; --link-ink: #3D6E9E;
   --soft: color-mix(in srgb, var(--rule) 45%, transparent);
   --water: #E3EAEE; --land: #FFFDF7; --land-line: #B9AF98; --pin-grey: #8A8068;
 }
@@ -183,7 +183,7 @@ svg.map { display: block; width: 100%; height: auto; background: var(--water); }
 .ledger .more { padding: 12px; border-top: 1px solid var(--rule); text-align: center; }
 .ledger .empty { padding: 20px; color: var(--muted); }
 .tip-line { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
-@media (max-width: 719px) {
+@media (max-width: 979px) {
   .ledger table, .ledger tbody, .ledger tr, .ledger td { display: block; }
   .ledger thead { display: none; }
   .ledger td:not(.m-only) { display: none; }
@@ -291,7 +291,45 @@ footer .note { margin: 0; max-width: 68ch; }
 @media (max-width: 719px) { h1 { font-size: 28px; } .scan { justify-content: flex-start; text-align: left; } .wrap { padding: 18px 14px 56px; }
   button.region-row { grid-template-columns: 1fr 56px 20px; } .region-row .spark { grid-column: 1 / -1; grid-row: 2; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-@media (min-width:720px){ td[data-k="vs"] { white-space: nowrap; } }
+
+
+/* Review fixes */
+h2.with-toggle { display: flex; align-items: center; gap: 4px; }
+.chev-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; }
+.chev-btn:hover { background: var(--soft); color: var(--ink); }
+.chev-btn svg { width: 16px; height: 16px; transition: transform .2s ease-out; }
+.chev-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.map-hidden { display: block; margin: 0 0 10px; padding: 0; min-height: 40px; border: 0; background: transparent; font-size: 14px; color: var(--muted); text-align: left; cursor: pointer; }
+.map-hidden:hover { color: var(--ink); text-decoration: underline; }
+.map-hidden[hidden], .mapbox[hidden], .sub[hidden] { display: none; }
+.map-zoom button[hidden] { display: none; }
+/* Recent alerts: a thin square stripe for today's state */
+table.alerts tr.s-live td:first-child { box-shadow: inset 3px 0 0 var(--deal); }
+table.alerts tr.s-near td:first-child { box-shadow: inset 3px 0 0 var(--close); }
+table.alerts tr.s-gone td:first-child { box-shadow: inset 3px 0 0 var(--pin-grey); }
+@media (max-width: 719px) {
+  table.alerts tr.s-live { box-shadow: inset 3px 0 0 var(--deal); } table.alerts tr.s-near { box-shadow: inset 3px 0 0 var(--close); } table.alerts tr.s-gone { box-shadow: inset 3px 0 0 var(--pin-grey); }
+  table.alerts tr.s-live td:first-child, table.alerts tr.s-near td:first-child, table.alerts tr.s-gone td:first-child { box-shadow: none; }
+}
+/* Bigger Google Flights button on deal cards only */
+.deal-card a.gf { display: flex; align-items: center; justify-content: center; min-height: 44px; width: 100%; background: var(--ink); color: var(--page); border-radius: 4px; text-decoration: none; font-weight: 600; }
+.deal-card a.gf:hover { background: var(--deal-ink); color: #fff; }
+.nw { white-space: nowrap; }
+.owner-line { color: var(--muted); }
+/* Phone: one compact sticky row */
+@media (max-width: 719px) {
+  .bar { flex-wrap: nowrap; gap: 6px; padding: 6px 0; }
+  .bar .f { gap: 4px; min-width: 0; }
+  .bar .f > label, .bar #tr-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .bar .stepper button { width: 32px; height: 40px; }
+  .bar .stepper output { min-width: 20px; }
+  .bar .f:nth-child(2) { flex: 1 1 0; } .bar .f:nth-child(3) { flex: 1.3 1 0; }
+  .bar select { width: 100%; max-width: 100%; min-width: 0; padding: 0 16px 0 6px; font-size: 12px; text-overflow: ellipsis; background-position: right 4px center; }
+  .bar #sort-dir { padding: 0; width: 36px; flex: none; overflow: hidden; white-space: nowrap; text-indent: -9999px; position: relative; }
+  .bar #sort-dir::before { content: attr(data-arrow); position: absolute; inset: 0; display: grid; place-items: center; text-indent: 0; font-size: 16px; }
+}
+
+@media (min-width: 720px) { .ledger td[data-k="vs"] .small { white-space: nowrap; } .ledger td[data-k="dest"] { min-width: 150px; } }
 </style>
 
 </head>
@@ -320,8 +358,10 @@ footer .note { margin: 0; max-width: 68ch; }
   </section>
 
   <section aria-labelledby="h-map">
-    <h2 id="h-map">Price map</h2>
+    <h2 id="h-map" class="with-toggle">Price map
+      <button type="button" id="map-toggle" class="chev-btn" aria-expanded="true" aria-controls="mapbox" aria-label="Hide the price map"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
     <p class="sub" id="map-sub">Per person, round trip. Tap a city for its fare and booking link.</p>
+    <button type="button" id="map-hidden" class="map-hidden" aria-controls="mapbox" aria-expanded="false" hidden></button>
     <div class="mapbox" id="mapbox"><div id="map"></div></div>
   </section>
 
@@ -364,8 +404,7 @@ footer .note { margin: 0; max-width: 68ch; }
     <div role="tabpanel" id="panel-trends" class="tabpanel" aria-labelledby="tab-trends" hidden>
       <h2 id="h-regions">Prices by region</h2>
       <p class="trend-line" id="region-line"></p>
-      <button type="button" class="toggle" id="region-toggle" aria-expanded="false" aria-controls="region-wrap">Show chart</button>
-      <div id="region-wrap" hidden>
+      <div id="region-wrap">
         <div class="key" aria-label="How to read the chart"><span><i class="k-line"></i>Typical city, as a percent of its own usual price</span><span><i class="k-band"></i>Band: the cheapest city that day</span><span><i class="k-zone"></i>Green zone: 10% or more under usual, where alerts start</span></div>
         <div class="region-list" id="region-list"></div>
         <p class="sub" id="region-note" style="margin-top:10px"></p>
@@ -669,6 +708,16 @@ function renderPill(status, newest) {
     const a = el("a", { href: "#system", class: left < 50 ? "up" : null, text: `${left} searches left`, title: "Open System status at the bottom of the page" });
     a.addEventListener("click", e => { e.preventDefault(); const d2 = document.getElementById("system"); d2.open = true; d2.scrollIntoView({ block: "start" }); });
     box.append(" · ", a);
+  }
+  if (IS_OWNER && status) {   // owner devices only (open the page once with #owner): the old health pill, as quiet text
+    const hours = (Date.now() - new Date(status.last_run)) / 3.6e6;
+    const bad = (status.searches && Object.values(status.searches).some(v => v.status === "failed")) || status.errors?.length;
+    const text = status.out_of_credits || (left != null && left < 20) ? "Searches running low" : hours >= 26 ? "Watcher overdue" : bad ? "Search problem"
+      : hours >= 14 ? "Running late" : left != null && left < 50 ? "Searches getting low" : "All OK";
+    const bw = text !== "All OK";
+    const o = el("a", { href: "#system", class: bw ? "up" : null, text: `Owner: ${text}` });
+    o.addEventListener("click", e => { e.preventDefault(); const d2 = document.getElementById("system"); d2.open = true; d2.scrollIntoView({ block: "start" }); });
+    box.append(" · ", o);
   }
 }
 function renderHealth(status) {
@@ -1053,9 +1102,13 @@ function sortList(list, sort) {
 function starButton(r) {
   const on = FAVORITES.has(r.key);
   const b = el("button", { type: "button", class: `star${on ? " on" : ""}`, "aria-pressed": on ? "true" : "false",
-                           title: on ? "Remove from favorites" : "Add to favorites", text: on ? "★" : "☆" });
+                           title: on ? "Following. Tap to stop. Saved on this device only." : "Follow this place. Saved on this device only.", "aria-label": on ? "Stop following this place (saved on this device only)" : "Follow this place (saved on this device only)", text: on ? "★" : "☆" });
   b.addEventListener("click", () => { toggleFavorite(r.key); directSort.onFavorite ? directSort.onFavorite() : null; });
   return b;
+}
+function tripSmall(r) {   // the flight line, with "4h 05m out" kept on one line
+  const t = tripDetail(r), i = t.indexOf(" out"), k = i < 0 ? -1 : t.lastIndexOf(" · ", i);
+  return k < 0 ? el("div", { class: "small", text: t }) : el("div", { class: "small" }, t.slice(0, k + 3), el("span", { class: "nw", text: t.slice(k + 3, i + 4) }), t.slice(i + 4));
 }
 function mobileCell(r, family, status) {
   const from = fromAirport(r, status).replace("SLC/PVU", "SLC or PVU");
@@ -1108,7 +1161,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
           title: "The most this fare can cost and still alert: set for this kind of place, or 10% under this city's usual price if that is lower." }),
         rowFact(r, status, false)),
       el("td", { "data-k": "trip" }, el("div", { class: "num", text: fmtTrip(r.start_date, r.end_date) }),
-        el("div", { class: "small", text: tripDetail(r) })),
+        tripSmall(r)),
       el("td", { "data-k": "link" }, gfLink(r, family, from)),
       mobileCell(r, family, status)].filter(Boolean));
     body.append(tr);
@@ -1158,9 +1211,33 @@ function mapOpenDefault() {
 const MAP_VIEW = { x: 0, y: 0, w: 0 };  // the part of the map in view (kept while the page is open)
 function renderMap(list, family, status, showInTable) {
   const box = document.getElementById("map"), details = document.getElementById("mapbox");
-  if (!MAP_GEO || !box) { details?.remove(); document.getElementById("map-sub")?.remove(); return; }
+  if (!MAP_GEO || !box) { details?.remove(); document.getElementById("map-toggle")?.remove(); document.getElementById("map-hidden")?.remove(); document.getElementById("map-sub")?.remove(); return; }
+  const toggleBtn = document.getElementById("map-toggle"), hiddenBtn = document.getElementById("map-hidden");
   const W = MAP_GEO.W, H = MAP_GEO.H;
   if (!MAP_VIEW.w) MAP_VIEW.w = W;
+  if (!details.dataset.ready) {
+    // One state, two controls: the chevron after the heading and the "Map hidden" line.
+    details._set = (on, save) => {
+      details.hidden = !on;
+      const sub = document.getElementById("map-sub"); if (sub) sub.hidden = !on;   // the subheading goes with the map
+      toggleBtn.setAttribute("aria-expanded", String(on)); toggleBtn.setAttribute("aria-label", on ? "Hide the price map" : "Show the price map");
+      hiddenBtn.setAttribute("aria-expanded", String(on)); hiddenBtn.hidden = on;
+      if (save) { try { localStorage.setItem("mapOpen", on ? "1" : "0"); } catch (e) {} }
+      if (on) details._draw?.();
+    };
+    toggleBtn.addEventListener("click", () => details._set(details.hidden, true));
+    hiddenBtn.addEventListener("click", () => details._set(true, true));
+    details._set(mapOpenDefault(), false);
+    details.dataset.ready = "1";
+  }
+  // What the hidden map would show: the same Deal and Close rules as the cards above.
+  {
+    const kinds = list.map(r => fareStatus(r, status).kind);
+    const deals = kinds.filter(k => k === "deal" || k === "bargain").length, close = kinds.filter(k => k === "close").length;
+    const parts = [deals ? `${deals} deal${deals === 1 ? "" : "s"}` : close ? "no deals" : "no deals right now"];
+    if (close) parts.push(`${close} close`);
+    hiddenBtn.textContent = `Map hidden · ${parts.join(", ")}`;
+  }
   const places = status?.places || {};
   const pins = list.map(r => ({ r, at: places[`${r.city}|${r.country}`] || AIRPORTS[r.airport]?.slice(0, 2) })).filter(p => p.at);
   const missing = list.length - pins.length;
@@ -1362,7 +1439,7 @@ function renderMap(list, family, status, showInTable) {
       MAP_VIEW.w = w; MAP_VIEW.x = Math.min(Math.max(0, x), W - w); MAP_VIEW.y = Math.min(Math.max(0, y), H - h);
       svg.setAttribute("viewBox", `${MAP_VIEW.x} ${MAP_VIEW.y} ${w} ${h}`);
       svg.style.touchAction = w < W ? "none" : "pan-y";  // one finger scrolls the page until you zoom in
-      controls.lastChild.disabled = w >= W;
+      controls.lastChild.hidden = w >= W;   // Fit only shows once zoomed or moved
       close();
       cancelAnimationFrame(frame); frame = requestAnimationFrame(layout);
     }
@@ -1520,7 +1597,7 @@ function lineChart(container, points, ceiling, opts = {}) {
     const diff = Math.round(p.v - ceiling);
     tip.replaceChildren(...[el("strong", { text: money(p.v) + (p.est ? "*" : "") }), fmtDay(p.d) + (p.note ? ` · ${p.note}` : ""),
       p.est ? el("div", { class: "small", text: "* includes an estimate" }) : null,
-      el("div", { class: "small", text: diff === 0 ? "At the most I'd pay (would alert)" : diff < 0 ? `${money(-diff)} under the most I'd pay` : `${money(diff)} over the most I'd pay` })].filter(Boolean));
+      el("div", { class: "small", text: diff === 0 ? "At the alert price (would alert)" : diff < 0 ? `${money(-diff)} under alert price` : `${money(diff)} over alert price` })].filter(Boolean));
     tip.style.display = "block";
     const box = svg.getBoundingClientRect(), scale = box.width / W;
     const px = x(p.d) * scale, tw = tip.offsetWidth;
@@ -1757,7 +1834,7 @@ function renderDeals(direct, family, status, onPick) {
   const deals = list.filter(r => ["deal", "bargain"].includes(fareStatus(r, status).kind))
     .sort((a, b) => (fareStatus(b, status).under ?? 0) - (fareStatus(a, status).under ?? 0) || a.total - b.total);
   const close = list.filter(r => fareStatus(r, status).kind === "close").sort((a, b) => overLine(a, status) - overLine(b, status));
-  head.replaceChildren(...(deals.length ? [el("span", { class: "hl", text: String(deals.length) }), ` fare${deals.length === 1 ? "" : "s"} worth booking`] : ["No fares worth booking right now"]));
+  head.replaceChildren(...(deals.length ? [el("span", { class: "hl", text: String(deals.length) }), ` fare${deals.length === 1 ? "" : "s"} worth booking`] : ["Nothing worth booking right now"]));
   const phone = window.matchMedia("(max-width: 539px)").matches;
   const shown = phone && !dealsExpanded ? deals.slice(0, 2) : deals;
   for (const r of shown) grid.append(dealCard(r, family, status));
@@ -1788,10 +1865,12 @@ function placeLine(r, status, withRoute = false) {
 // How an alert looks today: "live" (today's fare still meets the alert price), "near" (within the Close
 // rule) or "gone" (over it, or no current fare). Today's fare is the cheapest in the latest scan, which may be
 // a different date window from the alerted trip.
+// Where an alert stands today: the latest fare for that place judged by the same status rule as the fares table.
+// Deal or Bargain: live. Close: near. Normal price or Over: expired (it is no longer a deal or close).
 function alertNow(a, row, status) {
   if (!row) return "gone";
-  if (row.total <= row.ceil) return "live";
-  return isClose(row, status) ? "near" : "gone";
+  const k = fareStatus(row, status).kind;
+  return k === "deal" || k === "bargain" ? "live" : k === "close" ? "near" : "gone";
 }
 function todayCell(a, row, seen, status) {
   const td = el("td", { class: "num today", "data-k": "today", title: "The cheapest fare to this place in the latest scan" });
@@ -1799,12 +1878,13 @@ function todayCell(a, row, seen, status) {
     td.append(el("div", { class: "t1", text: "—" }), el("div", { class: "t2 muted", text: "No price now" }));
     return td;
   }
-  const diff = row.total - a.price;
+  const diff = row.total - a.price, kind = fareStatus(row, status).kind;
   td.append(el("div", { class: "t1", text: priceText(row) }));
-  td.append(diff <= 0 ? el("div", { class: "t2 deal", text: "● Still available" })
-    : row.total <= row.ceil ? el("div", { class: "t2 deal", text: `▲ ${money(diff)} higher` })                          // still a deal
-    : isClose(row, status) ? el("div", { class: "t2 close", text: `▲ ${money(diff)} higher` })   // close
-    : el("div", { class: "t2 over", text: `Expired · ▲ ${money(diff)}` }));                                             // the same fares as the "expired alerts" row
+  td.append(kind === "deal" || kind === "bargain"
+      ? (diff <= 0 ? el("div", { class: "t2 deal", text: "● Still available" }) : el("div", { class: "t2 deal", text: `▲ ${money(diff)} higher` }))   // a deal today
+    : kind === "close" ? el("div", { class: "t2 close", text: diff > 0 ? `▲ ${money(diff)} higher` : "Close now" })
+    : kind === "usual" ? el("div", { class: "t2 over", text: "Expired · now Normal" })
+    : el("div", { class: "t2 over", text: diff > 0 ? `Expired · ▲ ${money(diff)}` : "Expired · now Over" }));   // the same fares as the "expired alerts" row
   if (seen && (seen.start_date !== row.start_date || seen.end_date !== row.end_date))
     td.append(el("div", { class: "t3", text: `now ${fmtTrip(row.start_date, row.end_date)}` }));
   return td;
@@ -1921,7 +2001,7 @@ function render({ status, rows: allRows }) {
     keySel.value = sort.key;
     const words = { dest: ["A to Z", "Z to A"], trip: ["Soonest first", "Latest first"],
                     status: ["Closest first", "Farthest first"], vs: ["Biggest drop first", "Smallest drop first"], usd: ["Biggest drop first", "Smallest drop first"] }[sort.key] || ["Low to high", "High to low"];
-    dirBtn.textContent = sort.dir > 0 ? `↑ ${words[0]}` : `↓ ${words[1]}`;
+    dirBtn.textContent = sort.dir > 0 ? `↑ ${words[0]}` : `↓ ${words[1]}`; dirBtn.dataset.arrow = sort.dir > 0 ? "↑" : "↓";
     renderTable("direct", list, family, status, pick || sort.showAll ? 0 : DIRECT_ROWS, sort);
     showFareRow = key => {
       // "Trip details": make sure the row is shown, then scroll to it and highlight it.
@@ -2003,10 +2083,10 @@ function render({ status, rows: allRows }) {
     for (const p of series) tableRows.push([g, p.d, Math.round(p.med) + "%", `${p.city} ${Math.round(p.min)}%`]);
   }
   {
-    const odd = regionPcts.filter(x => x.tone), list = odd.map(x => `${x.g}, ${x.med}%`);
-    const joined = list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : list[0];
+    const odd = regionPcts.filter(x => x.tone);
+    const parts = odd.map(x => x.med < 100 ? `${x.g} is ${100 - x.med}% below usual` : `${x.g} is ${x.med - 100}% above usual`);
     document.getElementById("region-line").textContent = !regionPcts.length ? "Regions are still building history."
-      : odd.length ? `Everything's at its usual price except ${joined}.` : "Everything's at its usual price.";
+      : odd.length ? `${parts.join("; ")}; ${odd.length === regionPcts.length ? "nothing else has enough history yet" : "everywhere else is about usual"}.` : "Everything is about its usual price.";
   }
   const names = building.length > 1 ? `${building.slice(0, -1).join(", ")}${building.length > 2 ? "," : ""} and ${building[building.length - 1]}` : building[0];
   document.getElementById("region-note").textContent = building.length ? `${names} ${building.length > 1 ? "are" : "is"} still building history (a region appears once its cities have ${USUAL_MIN_DAYS} days of data).` : "";
@@ -2044,9 +2124,9 @@ function render({ status, rows: allRows }) {
     const ceiling = mine.length ? mine[mine.length - 1].ceil : 0;
     const box = document.getElementById("dest-chart");
     document.getElementById("dest-sub").textContent = mine.length
-      ? `Cheapest fare seen each day · most I'd pay ${money(ceiling)} · ${regionOf(mine[0], status)}` : "";
+      ? `Cheapest fare seen each day · alert price ${money(ceiling)} · ${regionOf(mine[0], status)}` : "";
     lineChart(box, pts, ceiling, { height: 240, label: `${labelOf(k)}: cheapest fare per day` });
-    dataTable(document.getElementById("dest-table"), ["Day", "Cheapest", "Most I'd pay"], pts.map(p => [p.d, money(p.v) + (p.est ? "*" : ""), money(ceiling)]));
+    dataTable(document.getElementById("dest-table"), ["Day", "Cheapest", "Alert price"], pts.map(p => [p.d, money(p.v) + (p.est ? "*" : ""), money(ceiling)]));
   };
   destSel.onchange = () => { saveDest(); drawDest(); };
   window.__redrawDest = () => { if (keys.length) drawDest(); };
@@ -2087,8 +2167,6 @@ function render({ status, rows: allRows }) {
       if (n) { e.preventDefault(); n.focus(); show(n); }
     });
   });
-  const tg = document.getElementById("region-toggle"), wrap = document.getElementById("region-wrap");
-  tg.addEventListener("click", () => { const on = wrap.hidden; wrap.hidden = !on; tg.setAttribute("aria-expanded", String(on)); tg.textContent = on ? "Hide chart" : "Show chart"; });
   let t0; window.addEventListener("resize", () => { clearTimeout(t0); t0 = setTimeout(() => { if (!document.getElementById("panel-trends").hidden) window.__redrawDest?.(); }, 150); });
 })();
 
