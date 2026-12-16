@@ -7,7 +7,7 @@
 <title>Cheap flights out of Utah</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:wght@500;600&family=Barlow+Condensed:wght@600&display=swap">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%233D6E9E' d='M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z'/%3E%3C/svg%3E">
 <style>
 /* Cheap flights out of Utah: a printed fare bulletin. Preview (v2) of dashboard/index.html.
@@ -16,42 +16,43 @@
 @media (max-width: 0px) {}
 :root {
   color-scheme: light;
-  --page: #EEF2F7; --surface: #FFFFFF; --rule: #D5DDE8; --ink: #0F172A; --muted: #4B5A70;
-  --deal: #15803D; --close: #D97706; --over: #C8321F; --link: #1D4ED8; --hl: #FFD23F; --hl-ink: #0F172A;
-  --deal-ink: #166534; --close-ink: #0F172A; --over-ink: #C8321F; --link-ink: #1D4ED8;
-  --status-over: #4B5A70; --bar-normal: #7D8CA3; --bar-over: #4B5A70;
+  --disp: "Source Serif 4", Georgia, serif;
+  --page: #ECF0F5; --surface: #FFFFFF; --rule: #D3DBE6; --ink: #142036; --muted: #4F5D73;
+  --deal: #1B7F4E; --close: #D4900A; --over: #C23A2B; --link: #2A55B8; --hl: #FFD23F; --hl-ink: #142036;
+  --deal-ink: #17683F; --close-ink: #142036; --over-ink: #C23A2B; --link-ink: #2A55B8;
+  --status-over: #4F5D73; --bar-normal: #7D8CA3; --bar-over: #4F5D73;
   --soft: color-mix(in srgb, var(--rule) 55%, transparent);
-  --band: #0F2A4D; --band-ink: #F1F5FB; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #2C4A75;
-  --btn: #15803D; --btn-ink: #FFFFFF; --btn-hover: #166534;
-  --tint-deal: #F1FAF4; --tint-close: transparent; --deal-on-tint: #166534; --close-on-tint: #0F172A;
-  --pill-deal-bg: #DCFCE7; --pill-deal-ink: #14532D; --pill-deal-border: #4ADE80; --pill-blue-bg: #DBEAFE; --pill-blue-ink: #1E3A8A;
-  --water: #E3EBF5; --land: #FFFFFF; --land-line: #B7C4D6; --pin-grey: #7D8CA3;
+  --band: #17325C; --band-ink: #EEF3FA; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #33538A;
+  --btn: #1B7F4E; --btn-ink: #FFFFFF; --btn-hover: #17683F;
+  --tint-deal: #EFF8F3; --tint-close: transparent; --deal-on-tint: #17683F; --close-on-tint: #142036;
+  --pill-deal-bg: #DDF3E6; --pill-deal-ink: #134D31; --pill-deal-border: #2E9E68; --pill-blue-bg: #DDE8FA; --pill-blue-ink: #1D3A82;
+  --water: #E2EAF4; --land: #FFFFFF; --land-line: #B5C2D4; --pin-grey: #7D8CA3;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --page: #0B1220; --surface: #121B2E; --rule: #24324D; --ink: #F1F5FB; --muted: #A3B1C8;
-    --deal: #34D399; --close: #FBBF24; --over: #FB7185; --link: #7CB7FF; --hl: #FFD23F; --hl-ink: #0B1220;
-    --deal-ink: #34D399; --close-ink: #FBBF24; --over-ink: #FB7185; --link-ink: #7CB7FF;
-    --status-over: #A3B1C8; --bar-normal: #5A6A85; --bar-over: #A3B1C8;
-    --band: #14305A; --band-ink: #F1F5FB; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #2F4F80;
-    --btn: #34D399; --btn-ink: #06281C; --btn-hover: #6EE7B7;
-    --tint-deal: rgba(52,211,153,0.08); --tint-close: transparent; --deal-on-tint: #34D399; --close-on-tint: #FBBF24;
-    --pill-deal-bg: rgba(52,211,153,0.16); --pill-deal-ink: #34D399; --pill-deal-border: transparent; --pill-blue-bg: rgba(124,183,255,0.16); --pill-blue-ink: #7CB7FF;
-    --water: #0B1220; --land: #16223A; --land-line: #2F4468; --pin-grey: #7C8CA6;
+    --page: #0A1322; --surface: #111C30; --rule: #233350; --ink: #EEF3FA; --muted: #A1AFC6;
+    --deal: #3FD08E; --close: #F2B83A; --over: #F2727F; --link: #82B4F5; --hl: #FFD23F; --hl-ink: #0A1322;
+    --deal-ink: #3FD08E; --close-ink: #F2B83A; --over-ink: #F2727F; --link-ink: #82B4F5;
+    --status-over: #A1AFC6; --bar-normal: #5A6A85; --bar-over: #A1AFC6;
+    --band: #163460; --band-ink: #EEF3FA; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #33558C;
+    --btn: #3FD08E; --btn-ink: #06281C; --btn-hover: #7BE0B2;
+    --tint-deal: rgba(63,208,142,0.08); --tint-close: transparent; --deal-on-tint: #3FD08E; --close-on-tint: #F2B83A;
+    --pill-deal-bg: rgba(63,208,142,0.16); --pill-deal-ink: #3FD08E; --pill-deal-border: transparent; --pill-blue-bg: rgba(130,180,245,0.16); --pill-blue-ink: #82B4F5;
+    --water: #0A1322; --land: #15223A; --land-line: #2F4468; --pin-grey: #7C8CA6;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #0B1220; --surface: #121B2E; --rule: #24324D; --ink: #F1F5FB; --muted: #A3B1C8;
-  --deal: #34D399; --close: #FBBF24; --over: #FB7185; --link: #7CB7FF; --hl: #FFD23F; --hl-ink: #0B1220;
-  --deal-ink: #34D399; --close-ink: #FBBF24; --over-ink: #FB7185; --link-ink: #7CB7FF;
-  --status-over: #A3B1C8; --bar-normal: #5A6A85; --bar-over: #A3B1C8;
-  --band: #14305A; --band-ink: #F1F5FB; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #2F4F80;
-  --btn: #34D399; --btn-ink: #06281C; --btn-hover: #6EE7B7;
-  --tint-deal: rgba(52,211,153,0.08); --tint-close: transparent; --deal-on-tint: #34D399; --close-on-tint: #FBBF24;
-  --pill-deal-bg: rgba(52,211,153,0.16); --pill-deal-ink: #34D399; --pill-deal-border: transparent; --pill-blue-bg: rgba(124,183,255,0.16); --pill-blue-ink: #7CB7FF;
-  --water: #0B1220; --land: #16223A; --land-line: #2F4468; --pin-grey: #7C8CA6;
+  --page: #0A1322; --surface: #111C30; --rule: #233350; --ink: #EEF3FA; --muted: #A1AFC6;
+  --deal: #3FD08E; --close: #F2B83A; --over: #F2727F; --link: #82B4F5; --hl: #FFD23F; --hl-ink: #0A1322;
+  --deal-ink: #3FD08E; --close-ink: #F2B83A; --over-ink: #F2727F; --link-ink: #82B4F5;
+  --status-over: #A1AFC6; --bar-normal: #5A6A85; --bar-over: #A1AFC6;
+  --band: #163460; --band-ink: #EEF3FA; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #33558C;
+  --btn: #3FD08E; --btn-ink: #06281C; --btn-hover: #7BE0B2;
+  --tint-deal: rgba(63,208,142,0.08); --tint-close: transparent; --deal-on-tint: #3FD08E; --close-on-tint: #F2B83A;
+  --pill-deal-bg: rgba(63,208,142,0.16); --pill-deal-ink: #3FD08E; --pill-deal-border: transparent; --pill-blue-bg: rgba(130,180,245,0.16); --pill-blue-ink: #82B4F5;
+  --water: #0A1322; --land: #15223A; --land-line: #2F4468; --pin-grey: #7C8CA6;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 120px; }
@@ -66,15 +67,16 @@ button { font: inherit; color: inherit; }
 .muted { color: var(--muted); }
 
 /* Masthead: a dark nameplate band */
-.masthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 18px 22px; background: var(--band); color: var(--band-ink); border-radius: 10px; border: 1px solid var(--band-rule); }
-h1 { font: 600 36px/1.1 "Source Serif 4", Georgia, serif; margin: 0 0 6px; letter-spacing: -0.01em; color: var(--band-ink); }
-.subline { margin: 0; color: var(--band-muted); font-size: 15px; max-width: 46ch; }
+.masthead { background: var(--band); color: var(--band-ink); }
+.mh-in { max-width: 1040px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 26px 18px 22px; }
+h1 { font: 600 48px/1.05 var(--disp); margin: 0 0 6px; letter-spacing: -0.01em; color: var(--band-ink); }
+.subline { margin: 0; color: var(--band-muted); font-size: 16px; max-width: 60ch; }
 .scan { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 14px; font-size: 13px; color: var(--band-muted); text-align: right; }
 .scan .mono { color: var(--band-ink); }
 .scan a { white-space: nowrap; color: var(--band-link); }
 .scan a.up { color: #F29A80; }
-.masthead .icon-btn { background: transparent; border-color: var(--band-rule); color: var(--band-ink); }
-.masthead .icon-btn:hover { border-color: var(--band-muted); }
+.masthead .icon-btn { background: transparent; border-color: transparent; color: var(--band-link); width: 44px; height: 44px; }
+.masthead .icon-btn:hover { color: var(--band-ink); }
 .icon-btn { width: 40px; height: 40px; display: inline-grid; place-items: center; border: 1px solid var(--rule); background: var(--surface); border-radius: 4px; cursor: pointer; color: var(--ink); padding: 0; }
 .icon-btn:hover { border-color: var(--muted); }
 .icon-btn svg { width: 18px; height: 18px; }
@@ -113,11 +115,9 @@ button.city-link:focus-visible { outline: 2px solid var(--link); outline-offset:
 .star:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
 
 /* Deal cards */
-.deal-grid { display: grid; gap: 14px; grid-template-columns: 1fr; }
-@media (min-width: 560px) { .deal-grid { grid-template-columns: repeat(2, 1fr); } }
-@media (min-width: 940px) { .deal-grid { grid-template-columns: repeat(3, 1fr); } }
+.deal-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 .deal-card { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; }
-.deal-card .name { font: 600 21px/1.2 "Source Serif 4", Georgia, serif; }
+.deal-card .name { font: 600 21px/1.2 var(--disp); }
 .deal-card .big { font-size: 30px; line-height: 1.15; font-weight: 500; margin-top: 8px; }
 .deal-card .per { font: 400 13px "IBM Plex Sans", sans-serif; color: var(--muted); margin-left: 8px; }
 .deal-card .save { color: var(--deal-ink); font-weight: 600; font-size: 14px; }
@@ -421,20 +421,43 @@ details.howto[open] > summary::after { content: "Hide"; }
 .st.good { background: var(--pill-deal-bg); color: var(--pill-deal-ink); border: 1px solid var(--pill-deal-border); border-radius: 4px; padding: 1px 8px; white-space: normal; }
 .st.good .mk { background: var(--deal); }
 .st.over { font-weight: 600; }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .st.warning { border: 1px solid var(--close); border-radius: 4px; padding: 1px 8px; color: var(--ink); } }
-:root[data-theme="light"] .st.warning { border: 1px solid var(--close); border-radius: 4px; padding: 1px 8px; color: var(--ink); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .st.warning { border: 1.5px solid var(--close); border-radius: 4px; padding: 0 7px; color: var(--ink); } }
+:root[data-theme="light"] .st.warning { border: 1.5px solid var(--close); border-radius: 4px; padding: 0 7px; color: var(--ink); }
 .t2.close, .t2.over, .t2.up { color: var(--over-ink); }
 .ladderbox { background: #FFFFFF; border: 1px solid var(--rule); border-radius: 8px; padding: 6px 12px 10px; }
 :root[data-theme="dark"] .ladderbox { background: var(--surface); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ladderbox { background: var(--surface); } }
 .ladder4 li.s-deal { background: var(--tint-deal); }
 .ladder4 li.s-normal .hollow, .ladder4 li.s-over .solid { display: none; }
+
+
+/* Round 3 */
+html.fx-barlow { --disp: "Barlow Condensed", "Arial Narrow", sans-serif; }
+html.fx-barlow h1 { font-size: 56px; letter-spacing: 0; text-transform: none; }
+html.fx-barlow .deal-card .name { font-size: 28px; letter-spacing: 0.01em; }
+html.fx-barlow .deal-card .big { font-family: "Barlow Condensed", "IBM Plex Mono", sans-serif; font-weight: 600; font-size: 54px; }
+.est { font: 400 12px "IBM Plex Sans", sans-serif; color: var(--muted); letter-spacing: 0; margin-left: 1px; }
+.deal-card .big .est { font-size: 14px; }
+.m-only .l1 .pr .est { font-size: 12px; }
+.chip .over { margin-left: 4px; }
+.chip .over::before { margin: 0 6px 0 4px; }
+.deal-card { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 0; padding-top: 14px; }
+.dc-head, .dc-mid, .dc-foot { display: flex; flex-direction: column; gap: 6px; }
+.dc-mid { padding-top: 6px; }
+.dc-foot { padding-top: 8px; }
+.dc-head { align-content: start; }
+.deal-card .dc-foot .linkrow { margin-top: auto; }
+.bsl { font: 600 12px "IBM Plex Sans", sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); align-self: center; }
+.deal-card .save { align-items: center; }
+.sysbox > summary::after { content: "Show"; margin-left: auto; font-weight: 500; font-size: 13px; color: var(--link-ink); }
+.sysbox[open] > summary::after { content: "Hide"; }
+.legendline { max-width: none; }
+@media (max-width: 719px) { h1 { font-size: 28px; } html.fx-barlow h1 { font-size: 34px; } .mh-in { padding: 18px 14px 16px; } .deal-card { display: flex; grid-row: auto; } }
 </style>
 
 </head>
 <body>
-<div class="wrap">
-  <header class="masthead">
+  <header class="masthead"><div class="mh-in">
     <div>
       <h1>Cheap flights out of Utah</h1>
       <p class="subline">Round trips from SLC &amp; PVU that I'd actually consider booking.</p>
@@ -444,7 +467,8 @@ details.howto[open] > summary::after { content: "Hide"; }
       <a href="info.html">Guide</a>
       <button id="theme" class="icon-btn" type="button" aria-label="Theme: auto"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.8a7.2 7.2 0 0 1 0 14.4z" fill="currentColor"/></svg></button>
     </div>
-  </header>
+  </div></header>
+<div class="wrap">
   <p class="legendline">Round trip, per person, carry-on included. A deal is a fare at or under its alerts-at price.</p>
 
   <div id="problem" class="notice" hidden></div>
@@ -459,14 +483,14 @@ details.howto[open] > summary::after { content: "Hide"; }
   <section aria-labelledby="h-map">
     <h2 id="h-map" class="with-toggle">Price map
       <button type="button" id="map-toggle" class="chev-btn" aria-expanded="true" aria-controls="mapbox" aria-label="Hide the price map"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
-    <p class="sub" id="map-sub">Per person, round trip. Tap a city for its fare and booking link.</p>
+    <p class="sub" id="map-sub">Tap a city for its fare and booking link.</p>
     <button type="button" id="map-hidden" class="map-hidden" aria-controls="mapbox" aria-expanded="false" hidden></button>
     <div class="mapbox" id="mapbox"><div id="map"></div></div>
   </section>
 
   <section aria-labelledby="h-direct" id="all-fares">
     <h2 id="h-direct">All fares</h2>
-    <p class="sub">From SLC &amp; PVU. The latest round-trip fare to each destination, per person with a carry-on.</p>
+    <p class="sub">From SLC &amp; PVU. The latest fare to each destination.</p>
     <details class="howto" id="howto"><summary>How to read these fares</summary>
       <div class="inner">
         <ol class="ladder4" aria-label="The four statuses, from cheapest to priciest">
@@ -537,12 +561,13 @@ details.howto[open] > summary::after { content: "Hide"; }
       <div id="schedule"></div>
       <div id="errors"></div>
     </details>
-    <p class="note">Prices come from Google Flights through SerpAPI and are what the watcher saw, not live quotes. Per person, round trip, one traveler's carry-on; the traveler stepper multiplies it. <a href="info.html">About these prices</a></p>
+    <p class="note">Prices come from Google Flights through SerpAPI and are what the watcher saw, not live quotes. The traveler stepper multiplies one traveler's fare. <a href="info.html">Guide</a></p>
   </footer>
 </div>
 
 <script>
 "use strict";
+if (/barlow/.test(location.hash)) document.documentElement.classList.add("fx-barlow");   // preview switch: add #barlow to the address
 const CLOSE_PCT = 0.15;          // within 15% of the "alerts at" price counts as "close"
 const FRESH_HOURS = 72;          // fares older than this (vs the newest data) drop off the tables
 const DIRECT_ROWS = 25;          // rows shown before "Show all"
@@ -571,7 +596,8 @@ const money = v => "$" + Math.round(v).toLocaleString("en-US");
 // A price "includes an estimate" when the search couldn't price the carry-on itself
 // (bag_fee > 0).
 const isEstimate = r => r.bag > 0;
-const priceText = r => money(r.total) + (isEstimate(r) ? "*" : "");
+const priceText = r => money(r.total) + (isEstimate(r) ? " est." : "");
+const priceNode = r => { const f = document.createDocumentFragment(); f.append(money(r.total)); if (isEstimate(r)) f.append(" ", el("span", { class: "est", text: "est." })); return f; };
 const fmtDay = d => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const fmtTrip = (a, b) => `${fmtDay(a)}–${fmtDay(b)}`;
 function utahDay(iso) {
@@ -1091,7 +1117,7 @@ function fareStatus(r, status) {
 function statusCell(r, status) {
   const st = fareStatus(r, status);
   if (st.kind === "bargain") return badge("good", `Bargain · ${r.discount_pct}% off`);
-  if (st.kind === "usual") { const o = Math.max(0, Math.round(overLine(r, status))); return badge("neutral", o ? `Normal · ${money(o)} over` : "Normal"); }
+  if (st.kind === "usual") return badge("neutral", "Normal price");
   if (st.kind === "deal") return badge("good", st.under === 0 ? "Deal · at its alerts-at price" : `Deal · ${money(st.under)} under`);
   if (st.kind === "close") return badge("warning", `Close · ${money(st.over)} over`);
   return badge("over", `Over · ${money(st.over)} over`);
@@ -1102,7 +1128,7 @@ function statusSentence(r, status) {
   const lab = t => el("span", { class: "lab", text: t });
   if (st.kind === "bargain") return el("div", { class: "l3" }, lab("Bargain: "), `${r.discount_pct}% below usual; alerts-at price is ${line}${usual}.`);
   if (st.kind === "deal") return el("div", { class: "l3" }, lab("Deal: "), st.under === 0 ? `at the ${line} alerts-at price${usual}.` : `${money(st.under)} under the ${line} alerts-at price${usual}.`);
-  if (st.kind === "usual") { const o = Math.max(0, Math.round(overLine(r, status))); return el("div", { class: "l3" }, lab("Normal: "), o ? `${money(o)} over the ${line} alerts-at price${usual}.` : `about usual${usual}.`); }
+  if (st.kind === "usual") return el("div", { class: "l3" }, lab("Normal price: "), `about what this place usually costs${usual}.`);
   return el("div", { class: "l3" }, lab(st.kind === "close" ? "Close: " : "Over: "), `${money(st.over)} over the ${line} alerts-at price${usual}.`);
 }
 // Sort keys for the fare tables. Ties fall back to "closest to a deal", then destination.
@@ -1226,7 +1252,7 @@ function mobileCell(r, family, status) {
   const route = r.airport ? `${from} → ${r.airport}` : from;
   const fact = rowFact(r, status, true);
   return el("td", { class: "m-only", "data-k": "m" },
-    el("div", { class: "l1" }, el("div", { class: "nm" }, starButton(r), cityLink(r)), el("span", { class: "dash", text: "—" }), el("span", { class: "pr", text: priceText(r) })),
+    el("div", { class: "l1" }, el("div", { class: "nm" }, starButton(r), cityLink(r)), el("span", { class: "dash", text: "—" }), el("span", { class: "pr" }, priceNode(r))),
     el("div", { class: "l2", text: `${route} · ${fmtTrip(r.start_date, r.end_date)} · ${tripDetail(r)}` }),
     statusSentence(r, status),
     el("div", { class: "l4" }, fact, family > 1 ? el("span", { class: "small num", text: `${money(r.total * family)} for ${family}` }) : null,
@@ -1264,7 +1290,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
     const place = placeLine(r, status, true);
     tr.append(...[
       el("td", { "data-k": "dest" }, el("div", { class: "city" }, starButton(r), cityLink(r)), el("div", { class: "small", text: place, title: from === "SLC/PVU" ? "Searched from both Salt Lake and Provo; Google didn't say which airport this fare leaves from." : null })),
-      el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city", text: priceText(r) }),
+      el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city" }, priceNode(r)),
         r.bag ? el("div", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null),
       vsCell(r),
       family > 1 ? el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family} travelers`, text: money(r.total * family) }) : null,
@@ -1280,7 +1306,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
   table.append(body);
   box.append(table);
   if (shown.some(isEstimate)) {
-    box.append(el("div", { class: "more small", text: "* Includes an estimated carry-on fee: the search couldn't price the carry-on itself, so the watcher added its typical fee for that airline." }));
+    box.append(el("div", { class: "more small", text: "est. means the search couldn't price the carry-on itself, so the watcher added its typical fee for that airline." }));
   }
   if (limit && list.length > limit) {
     const btn = el("button", { type: "button", text: `Show all ${list.length}` });
@@ -1454,7 +1480,7 @@ function renderMap(list, family, status, showInTable) {
       const toTable = el("button", { type: "button", text: "Trip details", "aria-label": `${r.city} trip details in the table` });
       toTable.addEventListener("click", () => { close(); showInTable(r.key); });
       pop = el("div", { class: "map-pop", role: "dialog", "aria-label": r.city }, x,
-        el("div", {}, el("b", { text: `${shownName(r)} · ${priceText(r)}` })), el("div", {}, statusCell(r, status)),
+        el("div", {}, el("b", { text: `${shownPlace(r)} · ${priceText(r)}` })), el("div", {}, statusCell(r, status)),
         el("div", { class: "small", text: fmtTrip(r.start_date, r.end_date) }),
         el("div", { class: "links" }, gfLink(r, family, from), toTable));
       wrap.append(pop);
@@ -1497,7 +1523,7 @@ function renderMap(list, family, status, showInTable) {
       for (const p of [...pts].sort((a, b) => rank(a) - rank(b))) {
         if (narrow && !important(p)) continue;   // lower-priority labels are hidden on small screens; the pin still opens its fare
         const b = priceBadge(p.r), mark = b ? (b.textContent.startsWith("Lowest") ? " ★" : " ↓") : "";
-        const price = priceText(p.r);
+        const price = money(p.r.total);   // the label stays short; est. shows in the tap card
         const fsv = kind(p.r) === "deal" ? 15 * ls : kind(p.r) === "close" ? 14 * ls : fs2;
         const w = Math.max(p.r.city.length * fs1 * 0.58, (price.length + mark.length) * fsv * 0.62) + pad * 2, h = lh * 2 + (fsv - fs2) + 6 * ls;
         const spots = [[p.x - w / 2, p.y - h - gap], [p.x + gap, p.y - h / 2], [p.x - w - gap, p.y - h / 2], [p.x - w / 2, p.y + gap]]
@@ -1923,21 +1949,24 @@ function dealCard(r, family, status) {
   if (st.kind === "bargain") { saveBig = `−${r.discount_pct}%`; saveSub = "below Google's usual price"; }
   else if (v && v.pct < 0) { saveBig = `−${Math.abs(v.pct)}%`; saveSub = `vs usual · ${money(st.under)} under`; }
   else { saveBig = st.under === 0 ? "At the line" : `${money(st.under)} under`; saveSub = `alerts at ${money(alertAt(r, status))}`; }
-  const ctx = !v ? "Usual price builds after 7 days of data." : v.google ? `Usual ${money(v.usual)} from Google, not yet our own history.` : `Usual ${money(v.usual)}, from our own history.`;
+  const ctx = !v ? "Usual price builds after 7 days of data." : v.google ? `Usually about ${money(v.usual)} (Google's figure; our own history is still building).` : `Usually about ${money(v.usual)}.`;
   const from = fromAirport(r, status);
   const check = checkedFold(checkFor(r, status), status);
   return el("div", { class: "deal-card" },
-    el("div", { class: "name", text: shownPlace(r) }),
-    el("div", { class: "route", text: `${from.replace("SLC/PVU", "SLC or PVU")} → ${r.airport || "?"}` }),
-    el("div", { class: "small", text: regionOf(r, status) }),
-    el("div", { class: "big" }, priceText(r), el("span", { class: "per", text: "per person" })),
-    family > 1 ? el("div", { class: "small num", text: `${money(r.total * family)} for ${family}` }) : null,
-    el("div", { class: "save" }, el("span", { class: "savebig", text: saveBig }), saveSub),
-    facts.length ? el("div", { class: "facts" }, ...facts) : null,
-    el("div", { class: "small", text: `${fmtTrip(r.start_date, r.end_date)} · ${tripDetail(r)}` }),
-    el("div", { class: "note" }, check, isEstimate(r) ? el("div", { text: `* includes an estimated ${money(r.bag)} bag fee` }) : null, el("div", { text: ctx })),
-    el("div", { class: "linkrow" }, el("a", { class: "gf", href: flightsLink(r, family, from), target: "_blank", rel: "noopener noreferrer",
-      "aria-label": `${r.city}, ${fmtTrip(r.start_date, r.end_date)}, on Google Flights (opens in a new tab)`, text: "Google Flights" })));
+    el("div", { class: "dc-head" },
+      el("div", { class: "name", text: shownPlace(r) }),
+      el("div", { class: "route", text: `${from.replace("SLC/PVU", "SLC or PVU")} → ${r.airport || "?"}` }),
+      el("div", { class: "small", text: regionOf(r, status) })),
+    el("div", { class: "dc-mid" },
+      el("div", { class: "big" }, priceNode(r), el("span", { class: "per", text: "per person" })),
+      family > 1 ? el("div", { class: "small num", text: `${money(r.total * family)} for ${family}` }) : null,
+      el("div", { class: "save" }, el("span", { class: "savebig", text: saveBig }), saveSub),
+      facts.length ? el("div", { class: "facts" }, ...facts) : null),
+    el("div", { class: "dc-foot" },
+      el("div", { class: "small", text: `${fmtTrip(r.start_date, r.end_date)} · ${tripDetail(r)}` }),
+      el("div", { class: "note" }, check, isEstimate(r) ? el("div", { text: `Includes an estimated ${money(r.bag)} bag fee` }) : null, el("div", { text: ctx })),
+      el("div", { class: "linkrow" }, el("a", { class: "gf", href: flightsLink(r, family, from), target: "_blank", rel: "noopener noreferrer",
+        "aria-label": `${r.city}, ${fmtTrip(r.start_date, r.end_date)}, on Google Flights (opens in a new tab)`, text: "Google Flights" }))));
 }
 function renderDeals(direct, family, status, onPick) {
   const grid = document.getElementById("deals-grid"), more = document.getElementById("deals-more"), almost = document.getElementById("deals-almost");
@@ -1954,7 +1983,7 @@ function renderDeals(direct, family, status, onPick) {
   const pctOf = r => { const k = fareStatus(r, status).kind, v = vsInfo(r); return k === "bargain" ? Number(r.discount_pct) || 0 : v && v.pct < 0 ? -v.pct : -1; };
   let best = null;
   for (const r of deals) { const k = [pctOf(r), fareStatus(r, status).under ?? 0]; if (!best || k[0] > best.k[0] || (k[0] === best.k[0] && k[1] > best.k[1])) best = { r, k }; }
-  for (const r of shown) { const card = dealCard(r, family, status); if (best && r === best.r) card.classList.add("lead"); grid.append(card); }
+  for (const r of shown) { const card = dealCard(r, family, status); if (best && r === best.r) { card.classList.add("lead"); card.querySelector(".savebig")?.after(el("span", { class: "bsl", text: "Biggest saving" })); } grid.append(card); }
   if (shown.length < deals.length) {
     const rest = deals.slice(shown.length), names = rest.map(r => r.city);
     const btn = el("button", { type: "button", text: `See ${rest.length} more deal${rest.length === 1 ? "" : "s"}: ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}` });
@@ -1962,9 +1991,9 @@ function renderDeals(direct, family, status, onPick) {
     more.append(btn);
   }
   if (close.length) {
-    almost.append(el("span", { text: "Almost there (Close):" }));
+    almost.append(el("span", { text: "Almost there" }));
     for (const r of close.slice(0, 6)) {
-      const b = el("button", { type: "button", class: "chip", title: `${r.city} in the fare table` }, `${r.city} `, el("b", { text: money(r.total) }), el("span", { class: "over", text: `${money(overLine(r, status))} over` }));
+      const b = el("button", { type: "button", class: "chip", title: `${r.city} in the fare table` }, `${shownPlace(r)} `, el("b", { text: money(r.total) }), el("span", { class: "over", text: `${money(overLine(r, status))} over` }));
       b.addEventListener("click", () => onPick(r.key));
       almost.append(b);
     }
@@ -1996,7 +2025,7 @@ function todayCell(a, row, seen, status) {
     return td;
   }
   const diff = row.total - a.price, kind = fareStatus(row, status).kind;
-  td.append(el("div", { class: "t1", text: priceText(row) }));
+  td.append(el("div", { class: "t1" }, priceNode(row)));
   td.append(kind === "deal" || kind === "bargain"
       ? (diff <= 0 ? el("div", { class: "t2 deal", text: "● Still available" }) : el("div", { class: "t2 up", text: `▲ ${money(diff)} higher` }))   // a deal today
     : kind === "close" ? el("div", { class: "t2 close", text: diff > 0 ? `▲ ${money(diff)} higher` : "Close now" })
