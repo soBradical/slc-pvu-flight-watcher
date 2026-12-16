@@ -21,7 +21,11 @@
   /* text versions, nudged darker only where the spec color is under 4.5:1 on the surface */
   --deal-ink: #3A744A; --close-ink: #8F6200; --over-ink: #B54625; --link-ink: #3D6E9E;
   --soft: color-mix(in srgb, var(--rule) 45%, transparent);
-  --water: #E3EAEE; --land: #FFFDF7; --land-line: #B9AF98; --pin-grey: #8A8068;
+  --band: #211D16; --band-ink: #F3EFE6; --band-muted: #D2CABA; --band-link: #A9C8E6; --band-rule: #4A4336;
+  --btn: #3E7C4F; --btn-ink: #FFFFFF; --btn-hover: #2F6B3F;
+  --tint-deal: #F0F6EC; --tint-close: #FBF4E1; --deal-on-tint: #2F6B3F; --close-on-tint: #8A5C00;
+  --pill-deal-bg: #E1EEDC; --pill-deal-ink: #2A5E39; --pill-blue-bg: #E1EAF3; --pill-blue-ink: #2B5A87;
+  --water: #D8E5EE; --land: #FFFDF7; --land-line: #B9AF98; --pin-grey: #8A8068;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -29,7 +33,11 @@
     --page: #11100E; --surface: #1A1814; --rule: #38332A; --ink: #F3EFE6; --muted: #B8B0A1;
     --deal: #7FB069; --close: #E0B243; --over: #E76F51; --link: #7AA2C4;
     --deal-ink: #7FB069; --close-ink: #E0B243; --over-ink: #E76F51; --link-ink: #7AA2C4;
-    --water: #16191B; --land: #23201A; --land-line: #4A4336; --pin-grey: #9A917D;
+    --band: #26221A; --band-ink: #F3EFE6; --band-muted: #CFC7B6; --band-link: #A9C8E6; --band-rule: #4A4336;
+    --btn: #7FB069; --btn-ink: #11100E; --btn-hover: #9CCB86;
+    --tint-deal: #1D241A; --tint-close: #26211A; --deal-on-tint: #7FB069; --close-on-tint: #E0B243;
+    --pill-deal-bg: #26331F; --pill-deal-ink: #A5D18F; --pill-blue-bg: #1F2C38; --pill-blue-ink: #9CC0E0;
+    --water: #14212B; --land: #23201A; --land-line: #4A4336; --pin-grey: #9A917D;
   }
 }
 :root[data-theme="dark"] {
@@ -37,7 +45,11 @@
   --page: #11100E; --surface: #1A1814; --rule: #38332A; --ink: #F3EFE6; --muted: #B8B0A1;
   --deal: #7FB069; --close: #E0B243; --over: #E76F51; --link: #7AA2C4;
   --deal-ink: #7FB069; --close-ink: #E0B243; --over-ink: #E76F51; --link-ink: #7AA2C4;
-  --water: #16191B; --land: #23201A; --land-line: #4A4336; --pin-grey: #9A917D;
+  --band: #26221A; --band-ink: #F3EFE6; --band-muted: #CFC7B6; --band-link: #A9C8E6; --band-rule: #4A4336;
+  --btn: #7FB069; --btn-ink: #11100E; --btn-hover: #9CCB86;
+  --tint-deal: #1D241A; --tint-close: #26211A; --deal-on-tint: #7FB069; --close-on-tint: #E0B243;
+  --pill-deal-bg: #26331F; --pill-deal-ink: #A5D18F; --pill-blue-bg: #1F2C38; --pill-blue-ink: #9CC0E0;
+  --water: #14212B; --land: #23201A; --land-line: #4A4336; --pin-grey: #9A917D;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 120px; }
@@ -51,13 +63,16 @@ button { font: inherit; color: inherit; }
 .small { font-size: 13px; color: var(--muted); }
 .muted { color: var(--muted); }
 
-/* Masthead */
-.masthead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; padding-bottom: 14px; border-bottom: 3px double var(--ink); }
-h1 { font: 600 34px/1.1 "Source Serif 4", Georgia, serif; margin: 0 0 6px; letter-spacing: -0.01em; }
-.subline { margin: 0; color: var(--muted); font-size: 15px; max-width: 46ch; }
-.scan { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 14px; font-size: 13px; color: var(--muted); text-align: right; }
-.scan .mono { color: var(--ink); }
-.scan a { white-space: nowrap; }
+/* Masthead: a dark nameplate band */
+.masthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 18px 22px; background: var(--band); color: var(--band-ink); border-radius: 10px; border: 1px solid var(--band-rule); }
+h1 { font: 600 36px/1.1 "Source Serif 4", Georgia, serif; margin: 0 0 6px; letter-spacing: -0.01em; color: var(--band-ink); }
+.subline { margin: 0; color: var(--band-muted); font-size: 15px; max-width: 46ch; }
+.scan { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 14px; font-size: 13px; color: var(--band-muted); text-align: right; }
+.scan .mono { color: var(--band-ink); }
+.scan a { white-space: nowrap; color: var(--band-link); }
+.scan a.up { color: #F29A80; }
+.masthead .icon-btn { background: transparent; border-color: var(--band-rule); color: var(--band-ink); }
+.masthead .icon-btn:hover { border-color: var(--band-muted); }
 .icon-btn { width: 40px; height: 40px; display: inline-grid; place-items: center; border: 1px solid var(--rule); background: var(--surface); border-radius: 4px; cursor: pointer; color: var(--ink); padding: 0; }
 .icon-btn:hover { border-color: var(--muted); }
 .icon-btn svg { width: 18px; height: 18px; }
@@ -65,35 +80,75 @@ h1 { font: 600 34px/1.1 "Source Serif 4", Georgia, serif; margin: 0 0 6px; lette
 .notice { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--over); border-radius: 4px; color: var(--over-ink); background: var(--surface); }
 
 
-h1 { font-size: 34px; }
-.prose { max-width: 68ch; }
-.prose p { margin: 0 0 14px; }
-h2 { font: 600 22px/1.25 "IBM Plex Sans", system-ui, sans-serif; margin: 40px 0 8px; }
-.back { display: inline-flex; align-items: center; min-height: 40px; }
-.ledger-ex { border: 1px solid var(--rule); border-radius: 4px; background: var(--surface); overflow-x: auto; margin: 14px 0 8px; }
-.ledger-ex table { border-collapse: collapse; width: 100%; font-size: 14px; }
-.ledger-ex th { text-align: left; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--ink); white-space: nowrap; }
-.ledger-ex td { padding: 10px 12px; vertical-align: top; }
-.ledger-ex .r { text-align: right; }
-.ledger-ex .city { font-weight: 600; }
-.m-sample { display: none; padding: 12px 14px; }
-.m-sample .l1 { font-size: 17px; } .m-sample .l2 { color: var(--muted); font-size: 14px; } .m-sample .l3 { margin-top: 2px; }
-@media (max-width: 719px) { .ledger-ex table { display: none; } .m-sample { display: block; } }
+h1 { font-size: 36px; }
+body { font-size: 17px; line-height: 1.65; }
+.small { font-size: 14px; }
+h2 { font: 600 26px/1.25 "IBM Plex Sans", system-ui, sans-serif; margin: 0 0 12px; display: flex; align-items: center; gap: 12px; }
+h2 .n { flex: none; width: 34px; height: 34px; display: inline-grid; place-items: center; background: var(--ink); color: var(--page); font: 600 16px "IBM Plex Mono", monospace; border-radius: 4px; }
+section.g { margin-top: 48px; scroll-margin-top: 20px; }
+.prose { max-width: 68ch; } .prose p { margin: 0 0 16px; }
+.page { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 48px; margin-top: 8px; }
+nav.toc { position: sticky; top: 20px; align-self: start; padding-top: 28px; }
+nav.toc b { display: block; font: 600 12px "IBM Plex Sans", sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; counter-reset: t; }
+nav.toc li { counter-increment: t; }
+nav.toc a { display: flex; gap: 10px; align-items: baseline; min-height: 36px; padding: 6px 0; text-decoration: none; color: var(--ink); font-size: 15px; line-height: 1.3; border-bottom: 1px solid var(--soft); }
+nav.toc a::before { content: counter(t); font: 600 13px "IBM Plex Mono", monospace; color: var(--muted); width: 16px; flex: none; }
+nav.toc a:hover { color: var(--link-ink); }
+@media (max-width: 979px) {
+  .page { grid-template-columns: 1fr; gap: 0; }
+  nav.toc { position: static; padding: 16px 0 0; }
+  nav.toc ol { display: flex; flex-wrap: wrap; gap: 8px; }
+  nav.toc a { border: 1px solid var(--rule); background: var(--surface); border-radius: 4px; padding: 0 12px; min-height: 40px; align-items: center; font-size: 14px; }
+  nav.toc a::before { width: auto; }
+  h1 { font-size: 26px; }
+}
+.callout { border: 1px solid var(--rule); border-left: 6px solid var(--close); background: var(--surface); border-radius: 8px; padding: 14px 16px 16px; margin: 20px 0; }
+.callout .lab { font: 600 12px "IBM Plex Sans", sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.callout .row { display: grid; grid-template-columns: 1.3fr .6fr .9fr 1.2fr 1.2fr; gap: 12px; align-items: start; font-size: 15px; line-height: 1.45; }
+.callout .city { font-weight: 600; font-size: 17px; }
+.callout .statusbox { background: var(--tint-close); border-radius: 6px; padding: 6px 10px; margin: -6px -10px; }
+.callout .sentence { display: none; } .callout .mono .small { font-family: "IBM Plex Sans", sans-serif; }
+@media (max-width: 719px) { .callout .row { display: none; } .callout .sentence { display: block; } .callout .sentence .l1 { font-size: 19px; } .callout .sentence .l2 { color: var(--muted); font-size: 15px; } .callout .sentence .l3 { margin-top: 6px; background: var(--tint-close); border-radius: 6px; padding: 6px 10px; } }
 .st { display: inline-flex; align-items: baseline; gap: 7px; font-weight: 600; white-space: nowrap; }
 .st .mk { width: 9px; height: 9px; background: var(--muted); display: inline-block; }
-.st.warning { color: var(--close-ink); } .st.warning .mk { background: var(--close); }
+.st.warning { color: var(--close-on-tint); } .st.warning .mk { background: var(--close); }
 .mono { font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; }
-.glossary { display: grid; grid-template-columns: max-content minmax(0, 60ch); gap: 10px 24px; margin: 8px 0 0; }
+.you { display: inline-block; margin-top: 8px; padding: 1px 8px; border-radius: 4px; background: var(--ink); color: var(--page); font: 600 12px "IBM Plex Mono", monospace; }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 8px; }
+@media (max-width: 719px) { .cards { grid-template-columns: 1fr; } }
+.card4 { background: var(--surface); border: 1px solid var(--rule); border-top: 4px solid var(--ink); border-radius: 8px; padding: 14px 16px 16px; font-size: 16px; line-height: 1.55; }
+.card4 b { display: block; font-size: 17px; margin-bottom: 4px; }
+.card4 p { margin: 0; color: var(--muted); }
+.glossary { display: grid; grid-template-columns: max-content minmax(0, 60ch); gap: 12px 28px; margin: 8px 0 0; }
 .glossary dt { font-weight: 600; } .glossary dd { margin: 0; color: var(--muted); }
-@media (max-width: 560px) { .glossary { grid-template-columns: 1fr; gap: 0; } .glossary dd { margin: 0 0 12px; } }
-.shot { margin: 18px 0 0; max-width: 460px; }
-.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 4px; }
+@media (max-width: 560px) { .glossary { grid-template-columns: 1fr; gap: 0; } .glossary dd { margin: 0 0 14px; } }
+.datesplit { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: start; }
+@media (max-width: 979px) { .datesplit { grid-template-columns: 1fr; } }
+.steps { margin: 0; padding-left: 22px; max-width: 68ch; } .steps li { margin: 0 0 12px; padding-left: 4px; }
+.shot { margin: 0; }
+.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 8px; }
 /* The screenshot is Google's dark calendar; in the light look it is shown in light colors so it is not a dark block. */
 :root:not([data-theme="dark"]) .shot img { filter: invert(1) hue-rotate(180deg) contrast(1.12) brightness(1.1); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .shot img { filter: none; } }
-.shot figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
-footer { margin-top: 48px; padding-top: 12px; border-top: 3px double var(--ink); }
+.shot figcaption { font-size: 14px; color: var(--muted); margin-top: 6px; }
+footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.ladder4 { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; position: relative; counter-reset: none; }
+.ladder4 li { padding: 12px 12px 10px; border-top: 6px solid var(--rule); font-size: 13px; color: var(--muted); line-height: 1.4; }
+.ladder4 li b { display: block; font-size: 15px; color: var(--ink); margin-bottom: 2px; }
+.ladder4 li.s-deal { border-top-color: var(--deal); background: var(--tint-deal); }
+.ladder4 li.s-normal { border-top-color: var(--muted); }
+.ladder4 li.s-close { border-top-color: var(--close); background: var(--tint-close); }
+.ladder4 li.s-over { border-top-color: var(--over); }
+.ladder4 li .tick { display: block; font: 600 12px "IBM Plex Mono", monospace; color: var(--ink); margin-bottom: 4px; }
+.ladder-caption { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+@media (max-width: 560px) {
+  .ladder4 { grid-template-columns: 1fr; gap: 6px; }
+  .ladder4 li { border-top: 0; border-left: 6px solid var(--rule); padding: 8px 12px; }
+  .ladder4 li.s-deal { border-left-color: var(--deal); } .ladder4 li.s-normal { border-left-color: var(--muted); } .ladder4 li.s-close { border-left-color: var(--close); } .ladder4 li.s-over { border-left-color: var(--over); }
+}
 </style>
 </head>
 <body>
@@ -110,69 +165,117 @@ footer { margin-top: 48px; padding-top: 12px; border-top: 3px double var(--ink);
   </header>
   <p class="legendline">Round trip, per person, carry-on included. A deal is a fare at or under its alerts-at price.</p>
 
-  <h2 id="what">What you're looking at</h2>
-  <div class="prose">
-    <p>I run this for trips out of SLC and PVU. It only follows places I'd actually fly to.</p>
-    <p>Every fare is a round trip from Salt Lake City (SLC) or Provo (PVU), about a week long, priced with a carry-on bag. Trips have at most one stop and a flight out of about 11 hours or less. Pick the number of travelers above the table and every total updates.</p>
-    <p>Abroad, it follows warm beach destinations (Mexico, the Caribbean, Central America) and Canada. Europe and other long-haul places aren't tracked.</p>
-  </div>
+  <div class="page">
+  <nav class="toc" aria-label="On this page"><b>On this page</b>
+    <ol>
+      <li><a href="#what">What you're looking at</a></li>
+      <li><a href="#row">How to read a row</a></li>
+      <li><a href="#limits">What to keep in mind</a></li>
+      <li><a href="#dates">More dates</a></li>
+      <li><a href="#sources">Where prices come from</a></li>
+      <li><a href="#glossary">Glossary</a></li>
+    </ol>
+  </nav>
+  <main>
 
-  <h2 id="row">How to read a row</h2>
-  <div class="ledger-ex"><table>
-    <thead><tr><th>Destination</th><th class="r">Per person</th><th class="r">vs. usual</th><th>Status</th><th>Trip</th></tr></thead>
-    <tbody><tr>
-      <td><div class="city">Tampa, FL</div><div class="small">SLC &rarr; TPA &middot; Florida &amp; Gulf</div></td>
-      <td class="r mono"><div class="city">$299</div></td>
-      <td class="r mono"><div>&minus;3%</div><div class="small">our usual $309</div></td>
-      <td><span class="st warning"><i class="mk"></i>Close &middot; $21 over</span><div class="small mono">alerts at $278</div></td>
-      <td><div class="mono">Jan 17&ndash;Jan 26</div><div class="small">Delta &middot; nonstop &middot; 4h 05m out</div></td>
-    </tr></tbody>
-  </table>
-  <div class="m-sample">
-    <div class="l1"><b>Tampa, FL</b> &mdash; <span class="mono">$299</span></div>
-    <div class="l2">SLC &rarr; TPA &middot; Jan 17&ndash;Jan 26 &middot; Delta &middot; nonstop &middot; 4h 05m out</div>
-    <div class="l3"><b>Close:</b> $21 over the $278 alerts-at price; usual is $309.</div>
-  </div></div>
-  <p class="small" style="max-width:68ch">A simplified example (Tampa on Dec 12). The fares page also has a star to follow a place and a Google Flights link on each row.</p>
-  <div class="prose">
-    <p>The price is per person, round trip, with a carry-on. A * means part of it is an estimate, usually the bag fee. "vs. usual" compares the fare with what that place normally costs, its typical lowest fare over the past 30 days; it appears after about a week of data, and until then the row says "New, no history yet".</p>
-    <p>"Alerts at" is the price a fare has to be at or under to count as a deal and send an alert. In the example, Tampa is $299 against an alerts-at price of $278, so it is $21 over. That $21 is what the label shows for both Close and Over; the only difference between them is how far over the fare is.</p>
-    <p>Each fare gets the first of these labels that fits. <b>Deal</b> means at or under the alerts-at price, and you get an alert. <b>Normal price</b> means a bit above it, but about what that place usually costs; no alert. <b>Close</b> means over it, but by no more than 15%. <b>Over</b> means more than 15% above it.</p>
-    <p>A <b>Bargain</b> sits outside that list. Google marks the fare as a big discount (65% or more below normal), so it is shown with the deals even when it is over its alerts-at price.</p>
-    <p>The cards at the top are every fare that is a Deal or a Bargain right now, biggest saving first. "Almost there" lists the fares that are Close. On the price map, grey dots are fares that aren't deals, and "Deals &amp; close only" hides them. The map shows one-person fares.</p>
-    <p>In Recent alerts, the Today column is the cheapest fare to that place in the latest scan, which can be for different dates than the trip that was alerted. It is judged by the same rules as the fares table. "Still available" means the fare is a Deal today. "Higher" means it costs more now and is Close, or still a Deal. "Expired" means it is no longer a Deal or Close; it may now be a Normal price or Over. "No price now" means the latest scan found no fare for that place.</p>
-    <p>"Price drop" means a fare is 10% or more under usual, and "Lowest seen" means it is the cheapest in the last 90 days. "Checked" means the watcher looked up the exact trip, both flights, to confirm the price; tap it to see them. Only some fares get one.</p>
-  </div>
+  <section class="g" id="what" style="margin-top:28px">
+    <h2><span class="n">1</span>What you're looking at</h2>
+    <div class="prose">
+      <p>I run this for trips out of SLC and PVU. It only follows places I'd actually fly to.</p>
+      <p>Every fare is a round trip from Salt Lake City (SLC) or Provo (PVU), about a week long, priced with a carry-on bag. Trips have at most one stop and a flight out of about 11 hours or less. Pick the number of travelers above the table and every total updates.</p>
+      <p>Abroad, it follows warm beach destinations (Mexico, the Caribbean, Central America) and Canada. Europe and other long-haul places aren't tracked.</p>
+    </div>
+  </section>
 
-  <h2 id="limits">What to keep in mind</h2>
-  <div class="prose">
-    <p>The watcher is free to run, which sets some limits. It has a monthly search budget (250 on the free plan) that covers everything, so it can't search every place every day, and some places and dates are checked only now and then. Each search gives one trip per destination, picked by Google, so cheaper dates may exist that the table doesn't show. It looks about six months ahead; searching further would use more of the budget.</p>
-    <p>Prices are from the last scan, not live. They can change before you open the link, and Google Flights may show a different price. Totals scale with the travelers you choose, but a group can pay more: airlines sell only a few seats at their lowest fare, so the same trip can cost more per person when you book for four.</p>
-    <p>Some prices are estimates. When a search can't price the carry-on, a typical bag fee for that airline is added, and it can be off by about $10. If a trip uses two airlines, the bag may not be in the price until it is checked. A trip with a layover over four hours isn't checked or shown in the Google Flights link, even if it's cheaper.</p>
-  </div>
+  <section class="g" id="row">
+    <h2><span class="n">2</span>How to read a row</h2>
+    <div class="callout">
+      <div class="lab">Example &middot; Tampa on Dec 12</div>
+      <div class="row">
+        <div><div class="city">Tampa, FL</div><div class="small">SLC &rarr; TPA &middot; Florida &amp; Gulf</div></div>
+        <div class="mono"><div class="city">$299</div><div class="small">per person</div></div>
+        <div class="mono"><div>&minus;3%</div><div class="small">our usual $309</div></div>
+        <div class="statusbox"><span class="st warning"><i class="mk"></i>Close &middot; $21 over</span><div class="small mono">alerts at $278</div></div>
+        <div><div class="mono">Jan 17&ndash;Jan 26</div><div class="small">Delta &middot; nonstop &middot; 4h 05m out</div></div>
+      </div>
+      <div class="sentence">
+        <div class="l1"><b>Tampa, FL</b> &mdash; <span class="mono">$299</span></div>
+        <div class="l2">SLC &rarr; TPA &middot; Jan 17&ndash;Jan 26 &middot; Delta &middot; nonstop &middot; 4h 05m out</div>
+        <div class="l3"><b>Close:</b> $21 over the $278 alerts-at price; usual is $309.</div>
+      </div>
+    </div>
+    <p class="small" style="max-width:68ch">The fares page also has a star to follow a place and a Google Flights link on each row.</p>
+    <div class="prose">
+      <p>The price is per person, round trip, with a carry-on. A * means part of it is an estimate, usually the bag fee. "vs. usual" compares the fare with what that place normally costs, its typical lowest fare over the past 30 days. It appears after about a week of data, and until then the row says "New, no history yet".</p>
+      <p>"Alerts at" is the price a fare has to be at or under to count as a deal and send an alert. In the example, Tampa is $299 against an alerts-at price of $278, so it is $21 over. That $21 is what the label shows for both Close and Over. The only difference between them is how far over the fare is.</p>
+    </div>
+    <p style="margin:20px 0 4px"><b>The four labels.</b> Each fare gets the first one that fits.</p>
+    <ol class="ladder4" aria-label="The four statuses, from cheapest to priciest">
+      <li class="s-deal"><b>Deal</b>At or under the alerts-at price. You get an alert.</li>
+      <li class="s-normal"><b>Normal price</b>A bit above it, but about what that place usually costs. No alert.</li>
+      <li class="s-close"><b>Close</b>Over it, by no more than 15%.<br><span class="you">Tampa: $21 over</span></li>
+      <li class="s-over"><b>Over</b>More than 15% over it.</li>
+    </ol>
+    <div class="ladder-caption"><span>Cheaper</span><span>Pricier (not to scale)</span></div>
+    <div class="prose" style="margin-top:20px">
+      <p>A <b>Bargain</b> sits outside those four. Google marks the fare as a big discount (65% or more below normal), so it is shown with the deals even when it is over its alerts-at price.</p>
+      <p>The cards at the top are every fare that is a Deal or a Bargain right now, biggest saving first. "Almost there" lists the fares that are Close. On the price map, grey dots are fares that aren't deals, and "Deals &amp; close only" hides them. The map shows one-person fares.</p>
+      <p>In Recent alerts, the Today column is the cheapest fare to that place in the latest scan, which can be for different dates than the trip that was alerted. It is judged by the same rules as the fares table. "Still available" means the fare is a Deal today. "Higher" means it costs more now and is Close, or still a Deal. "Expired" means it is no longer a Deal or Close; it may now be a Normal price or Over. "No price now" means the latest scan found no fare for that place.</p>
+      <p>"Price drop" means a fare is 10% or more under usual, and "Lowest seen" means it is the cheapest in the last 90 days. "Checked" means the watcher looked up the exact trip, both flights, to confirm the price; tap it to see them. Only some fares get one.</p>
+    </div>
+  </section>
 
-  <h2 id="dates">How to look at more dates</h2>
-  <div class="prose">
-    <p>Looking at other dates in Google Flights doesn't use any of the watcher's searches. On any row, click Google Flights. It opens that trip with the dates, airports, travelers and filters already set.</p>
-    <p>Click the date at the top. A calendar opens with a price under each day, and the cheapest are underlined in green. Click a start date, then a return date, then Done. For a bigger view, use the buttons under the list of flights: Date grid shows prices for every start and return date together, and Price graph shows a bar for each start date.</p>
-    <p>The stop and layover filters stay on. Google Flights shows the total for all travelers, so divide by the number of travelers to compare with the table. Before booking, check the flight back and the bag price; the table doesn't know the flight back until a trip is checked.</p>
-  </div>
-  <figure class="shot"><img src="img/gf-calendar.jpg" width="450" height="462" loading="lazy" alt="Google Flights calendar for May 2027 with a price under each day">
-    <figcaption>The calendar after clicking the date (San Juan, 4 travelers).</figcaption></figure>
+  <section class="g" id="limits">
+    <h2><span class="n">3</span>What to keep in mind</h2>
+    <div class="prose"><p>The watcher is free to run, which sets some limits.</p></div>
+    <div class="cards">
+      <div class="card4"><b>A monthly search budget</b><p>250 searches on the free plan cover everything, so it can't search every place every day. Some places and dates are checked only now and then.</p></div>
+      <div class="card4"><b>One date range per place</b><p>Each search gives one trip per destination, picked by Google. Cheaper dates may exist that the table doesn't show.</p></div>
+      <div class="card4"><b>About six months ahead</b><p>Searching further would use more of the budget.</p></div>
+      <div class="card4"><b>Prices are from the last scan</b><p>They are not live. They can change before you open the link, and Google Flights may show a different price.</p></div>
+      <div class="card4"><b>Groups can pay more</b><p>Totals scale with the travelers you choose, but airlines sell only a few seats at their lowest fare, so the same trip can cost more per person when you book for four.</p></div>
+      <div class="card4"><b>Some prices are estimates (*)</b><p>When a search can't price the carry-on, a typical bag fee for that airline is added. It can be off by about $10. On a trip with two airlines, the bag may not be in the price until it is checked.</p></div>
+      <div class="card4"><b>Long layovers are left out</b><p>A trip with a layover over four hours isn't checked or shown in the Google Flights link, even if it's cheaper.</p></div>
+    </div>
+  </section>
 
-  <h2 id="sources">Where the prices come from</h2>
-  <div class="prose">
-    <p>Every fare is a Google Flights price. The watcher runs several kinds of search: the cheapest trips from SLC and PVU to anywhere (the core of the table), the same from PVU alone, which sometimes finds different airlines, Mexico, the Caribbean, Alaska and Hawaii on their own so more places show up, and a single-month search that finds fares the main one skips. Google's deals list can't include a bag price, so its fares show an estimate. When a fare looks like a deal, the exact trip is searched again with both flights, and those checks use searches too.</p>
-    <p>A scan runs about once or twice a day, and some searches run on certain days only. <a href="index.html#h-health">System status</a>, at the bottom of the fares page, shows when the last scan ran and how many searches are left this month.</p>
-  </div>
+  <section class="g" id="dates">
+    <h2><span class="n">4</span>How to look at more dates</h2>
+    <div class="datesplit">
+      <div class="prose">
+        <p>Looking at other dates in Google Flights doesn't use any of the watcher's searches.</p>
+        <ol class="steps">
+          <li>On any row, click Google Flights. It opens that trip with the dates, airports, travelers and filters already set.</li>
+          <li>Click the date at the top. A calendar opens with a price under each day, and the cheapest are underlined in green. Click a start date, then a return date, then Done.</li>
+          <li>For a bigger view, use the buttons under the list of flights. Date grid shows prices for every start and return date together, and Price graph shows a bar for each start date.</li>
+          <li>The stop and layover filters stay on. Google Flights shows the total for all travelers, so divide by the number of travelers to compare with the table.</li>
+          <li>Before booking, check the flight back and the bag price. The table doesn't know the flight back until a trip is checked.</li>
+        </ol>
+      </div>
+      <figure class="shot"><img src="img/gf-calendar.jpg" width="450" height="462" loading="lazy" alt="Google Flights calendar for May 2027 with a price under each day">
+        <figcaption>The calendar after clicking the date (San Juan, 4 travelers).</figcaption></figure>
+    </div>
+  </section>
 
-  <h2 id="glossary">Glossary</h2>
-  <dl class="glossary">
-    <dt>Usual price</dt><dd>A place's typical lowest fare over the past 30 days (the middle value of each day's cheapest fare).</dd>
-    <dt>Alerts at</dt><dd>The price a fare must be at or under to be a deal and send an alert. It is the most a fare to that kind of trip can cost and still count as a deal, or 10% under the place's usual price if that is lower.</dd>
-    <dt>Checked</dt><dd>The exact trip looked up again, with both flights and a carry-on.</dd>
-    <dt>Estimate (*)</dt><dd>A price with a typical bag fee added.</dd>
-  </dl>
+  <section class="g" id="sources">
+    <h2><span class="n">5</span>Where the prices come from</h2>
+    <div class="prose">
+      <p>Every fare is a Google Flights price. The watcher runs several kinds of search: the cheapest trips from SLC and PVU to anywhere (the core of the table), the same from PVU alone, which sometimes finds different airlines, Mexico, the Caribbean, Alaska and Hawaii on their own so more places show up, and a single-month search that finds fares the main one skips. Google's deals list can't include a bag price, so its fares show an estimate. When a fare looks like a deal, the exact trip is searched again with both flights, and those checks use searches too.</p>
+      <p>A scan runs about once or twice a day, and some searches run on certain days only. <a href="index.html#h-health">System status</a>, at the bottom of the fares page, shows when the last scan ran and how many searches are left this month.</p>
+    </div>
+  </section>
+
+  <section class="g" id="glossary">
+    <h2><span class="n">6</span>Glossary</h2>
+    <dl class="glossary">
+      <dt>Usual price</dt><dd>A place's typical lowest fare over the past 30 days (the middle value of each day's cheapest fare).</dd>
+      <dt>Alerts at</dt><dd>The price a fare must be at or under to be a deal and send an alert. It is the most a fare to that kind of trip can cost and still count as a deal, or 10% under the place's usual price if that is lower.</dd>
+      <dt>Checked</dt><dd>The exact trip looked up again, with both flights and a carry-on.</dd>
+      <dt>Estimate (*)</dt><dd>A price with a typical bag fee added.</dd>
+    </dl>
+  </section>
+  </main>
+  </div>
   <footer></footer>
 </div>
 <script>
