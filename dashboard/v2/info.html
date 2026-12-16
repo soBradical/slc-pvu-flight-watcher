@@ -7,7 +7,7 @@
 <title>Guide · Cheap flights out of Utah</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:wght@500;600&family=Barlow+Condensed:wght@600&display=swap">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%233D6E9E' d='M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z'/%3E%3C/svg%3E">
 <style>
 /* Guide page of the v2 preview. Same look as v2/index.html. No scripts except the theme toggle. */
@@ -17,42 +17,43 @@
 @media (max-width: 0px) {}
 :root {
   color-scheme: light;
-  --page: #EEF2F7; --surface: #FFFFFF; --rule: #D5DDE8; --ink: #0F172A; --muted: #4B5A70;
-  --deal: #15803D; --close: #D97706; --over: #C8321F; --link: #1D4ED8; --hl: #FFD23F; --hl-ink: #0F172A;
-  --deal-ink: #166534; --close-ink: #0F172A; --over-ink: #C8321F; --link-ink: #1D4ED8;
-  --status-over: #4B5A70; --bar-normal: #7D8CA3; --bar-over: #4B5A70;
+  --disp: "Source Serif 4", Georgia, serif;
+  --page: #ECF0F5; --surface: #FFFFFF; --rule: #D3DBE6; --ink: #142036; --muted: #4F5D73;
+  --deal: #1B7F4E; --close: #D4900A; --over: #C23A2B; --link: #2A55B8; --hl: #FFD23F; --hl-ink: #142036;
+  --deal-ink: #17683F; --close-ink: #142036; --over-ink: #C23A2B; --link-ink: #2A55B8;
+  --status-over: #4F5D73; --bar-normal: #7D8CA3; --bar-over: #4F5D73;
   --soft: color-mix(in srgb, var(--rule) 55%, transparent);
-  --band: #0F2A4D; --band-ink: #F1F5FB; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #2C4A75;
-  --btn: #15803D; --btn-ink: #FFFFFF; --btn-hover: #166534;
-  --tint-deal: #F1FAF4; --tint-close: transparent; --deal-on-tint: #166534; --close-on-tint: #0F172A;
-  --pill-deal-bg: #DCFCE7; --pill-deal-ink: #14532D; --pill-deal-border: #4ADE80; --pill-blue-bg: #DBEAFE; --pill-blue-ink: #1E3A8A;
-  --water: #E3EBF5; --land: #FFFFFF; --land-line: #B7C4D6; --pin-grey: #7D8CA3;
+  --band: #17325C; --band-ink: #EEF3FA; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #33538A;
+  --btn: #1B7F4E; --btn-ink: #FFFFFF; --btn-hover: #17683F;
+  --tint-deal: #EFF8F3; --tint-close: transparent; --deal-on-tint: #17683F; --close-on-tint: #142036;
+  --pill-deal-bg: #DDF3E6; --pill-deal-ink: #134D31; --pill-deal-border: #2E9E68; --pill-blue-bg: #DDE8FA; --pill-blue-ink: #1D3A82;
+  --water: #E2EAF4; --land: #FFFFFF; --land-line: #B5C2D4; --pin-grey: #7D8CA3;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --page: #0B1220; --surface: #121B2E; --rule: #24324D; --ink: #F1F5FB; --muted: #A3B1C8;
-    --deal: #34D399; --close: #FBBF24; --over: #FB7185; --link: #7CB7FF; --hl: #FFD23F; --hl-ink: #0B1220;
-    --deal-ink: #34D399; --close-ink: #FBBF24; --over-ink: #FB7185; --link-ink: #7CB7FF;
-    --status-over: #A3B1C8; --bar-normal: #5A6A85; --bar-over: #A3B1C8;
-    --band: #14305A; --band-ink: #F1F5FB; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #2F4F80;
-    --btn: #34D399; --btn-ink: #06281C; --btn-hover: #6EE7B7;
-    --tint-deal: rgba(52,211,153,0.08); --tint-close: transparent; --deal-on-tint: #34D399; --close-on-tint: #FBBF24;
-    --pill-deal-bg: rgba(52,211,153,0.16); --pill-deal-ink: #34D399; --pill-deal-border: transparent; --pill-blue-bg: rgba(124,183,255,0.16); --pill-blue-ink: #7CB7FF;
-    --water: #0B1220; --land: #16223A; --land-line: #2F4468; --pin-grey: #7C8CA6;
+    --page: #0A1322; --surface: #111C30; --rule: #233350; --ink: #EEF3FA; --muted: #A1AFC6;
+    --deal: #3FD08E; --close: #F2B83A; --over: #F2727F; --link: #82B4F5; --hl: #FFD23F; --hl-ink: #0A1322;
+    --deal-ink: #3FD08E; --close-ink: #F2B83A; --over-ink: #F2727F; --link-ink: #82B4F5;
+    --status-over: #A1AFC6; --bar-normal: #5A6A85; --bar-over: #A1AFC6;
+    --band: #163460; --band-ink: #EEF3FA; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #33558C;
+    --btn: #3FD08E; --btn-ink: #06281C; --btn-hover: #7BE0B2;
+    --tint-deal: rgba(63,208,142,0.08); --tint-close: transparent; --deal-on-tint: #3FD08E; --close-on-tint: #F2B83A;
+    --pill-deal-bg: rgba(63,208,142,0.16); --pill-deal-ink: #3FD08E; --pill-deal-border: transparent; --pill-blue-bg: rgba(130,180,245,0.16); --pill-blue-ink: #82B4F5;
+    --water: #0A1322; --land: #15223A; --land-line: #2F4468; --pin-grey: #7C8CA6;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #0B1220; --surface: #121B2E; --rule: #24324D; --ink: #F1F5FB; --muted: #A3B1C8;
-  --deal: #34D399; --close: #FBBF24; --over: #FB7185; --link: #7CB7FF; --hl: #FFD23F; --hl-ink: #0B1220;
-  --deal-ink: #34D399; --close-ink: #FBBF24; --over-ink: #FB7185; --link-ink: #7CB7FF;
-  --status-over: #A3B1C8; --bar-normal: #5A6A85; --bar-over: #A3B1C8;
-  --band: #14305A; --band-ink: #F1F5FB; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #2F4F80;
-  --btn: #34D399; --btn-ink: #06281C; --btn-hover: #6EE7B7;
-  --tint-deal: rgba(52,211,153,0.08); --tint-close: transparent; --deal-on-tint: #34D399; --close-on-tint: #FBBF24;
-  --pill-deal-bg: rgba(52,211,153,0.16); --pill-deal-ink: #34D399; --pill-deal-border: transparent; --pill-blue-bg: rgba(124,183,255,0.16); --pill-blue-ink: #7CB7FF;
-  --water: #0B1220; --land: #16223A; --land-line: #2F4468; --pin-grey: #7C8CA6;
+  --page: #0A1322; --surface: #111C30; --rule: #233350; --ink: #EEF3FA; --muted: #A1AFC6;
+  --deal: #3FD08E; --close: #F2B83A; --over: #F2727F; --link: #82B4F5; --hl: #FFD23F; --hl-ink: #0A1322;
+  --deal-ink: #3FD08E; --close-ink: #F2B83A; --over-ink: #F2727F; --link-ink: #82B4F5;
+  --status-over: #A1AFC6; --bar-normal: #5A6A85; --bar-over: #A1AFC6;
+  --band: #163460; --band-ink: #EEF3FA; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #33558C;
+  --btn: #3FD08E; --btn-ink: #06281C; --btn-hover: #7BE0B2;
+  --tint-deal: rgba(63,208,142,0.08); --tint-close: transparent; --deal-on-tint: #3FD08E; --close-on-tint: #F2B83A;
+  --pill-deal-bg: rgba(63,208,142,0.16); --pill-deal-ink: #3FD08E; --pill-deal-border: transparent; --pill-blue-bg: rgba(130,180,245,0.16); --pill-blue-ink: #82B4F5;
+  --water: #0A1322; --land: #15223A; --land-line: #2F4468; --pin-grey: #7C8CA6;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 120px; }
@@ -67,15 +68,16 @@ button { font: inherit; color: inherit; }
 .muted { color: var(--muted); }
 
 /* Masthead: a dark nameplate band */
-.masthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 18px 22px; background: var(--band); color: var(--band-ink); border-radius: 10px; border: 1px solid var(--band-rule); }
-h1 { font: 600 36px/1.1 "Source Serif 4", Georgia, serif; margin: 0 0 6px; letter-spacing: -0.01em; color: var(--band-ink); }
-.subline { margin: 0; color: var(--band-muted); font-size: 15px; max-width: 46ch; }
+.masthead { background: var(--band); color: var(--band-ink); }
+.mh-in { max-width: 1040px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 26px 18px 22px; }
+h1 { font: 600 48px/1.05 var(--disp); margin: 0 0 6px; letter-spacing: -0.01em; color: var(--band-ink); }
+.subline { margin: 0; color: var(--band-muted); font-size: 16px; max-width: 60ch; }
 .scan { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 14px; font-size: 13px; color: var(--band-muted); text-align: right; }
 .scan .mono { color: var(--band-ink); }
 .scan a { white-space: nowrap; color: var(--band-link); }
 .scan a.up { color: #F29A80; }
-.masthead .icon-btn { background: transparent; border-color: var(--band-rule); color: var(--band-ink); }
-.masthead .icon-btn:hover { border-color: var(--band-muted); }
+.masthead .icon-btn { background: transparent; border-color: transparent; color: var(--band-link); width: 44px; height: 44px; }
+.masthead .icon-btn:hover { color: var(--band-ink); }
 .icon-btn { width: 40px; height: 40px; display: inline-grid; place-items: center; border: 1px solid var(--rule); background: var(--surface); border-radius: 4px; cursor: pointer; color: var(--ink); padding: 0; }
 .icon-btn:hover { border-color: var(--muted); }
 .icon-btn svg { width: 18px; height: 18px; }
@@ -83,11 +85,15 @@ h1 { font: 600 36px/1.1 "Source Serif 4", Georgia, serif; margin: 0 0 6px; lette
 .notice { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--over); border-radius: 4px; color: var(--over-ink); background: var(--surface); }
 
 
-h1 { font-size: 36px; }
+h1 { font-size: 44px; }
+html.fx-barlow { --disp: "Barlow Condensed", "Arial Narrow", sans-serif; }
+html.fx-barlow h1 { font-size: 52px; }
+@media (max-width: 719px) { h1 { font-size: 28px; } html.fx-barlow h1 { font-size: 34px; } .mh-in { padding: 18px 14px 16px; } }
 body { font-size: 17px; line-height: 1.65; }
 .small { font-size: 14px; }
 h2 { font: 600 26px/1.25 "IBM Plex Sans", system-ui, sans-serif; margin: 0 0 12px; display: flex; align-items: center; gap: 12px; }
-h2 .n { flex: none; width: 34px; height: 34px; display: inline-grid; place-items: center; background: var(--ink); color: var(--page); font: 600 16px "IBM Plex Mono", monospace; border-radius: 4px; }
+h2 .n { flex: none; min-width: 1.1em; color: var(--muted); font: 600 22px "IBM Plex Mono", monospace; }
+h2 .n::after { content: "."; }
 section.g { margin-top: 48px; scroll-margin-top: 20px; }
 .prose { max-width: 68ch; } .prose p { margin: 0 0 16px; }
 .page { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 48px; margin-top: 8px; }
@@ -114,8 +120,8 @@ nav.toc a:hover { color: var(--link-ink); }
 .callout .sentence { display: none; } .callout .mono .small { font-family: "IBM Plex Sans", sans-serif; }
 @media (max-width: 719px) { .callout .row { display: none; } .callout .sentence { display: block; } .callout .sentence .l1 { font-size: 19px; } .callout .sentence .l2 { color: var(--muted); font-size: 15px; } .callout .sentence .l3 { margin-top: 6px; } }
 .st.warning { color: var(--close-ink); } .st.warning .mk { background: var(--close); }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .st.warning { border: 1px solid var(--close); border-radius: 4px; padding: 1px 8px; color: var(--ink); } }
-:root[data-theme="light"] .st.warning { border: 1px solid var(--close); border-radius: 4px; padding: 1px 8px; color: var(--ink); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .st.warning { border: 1.5px solid var(--close); border-radius: 4px; padding: 0 7px; color: var(--ink); } }
+:root[data-theme="light"] .st.warning { border: 1.5px solid var(--close); border-radius: 4px; padding: 0 7px; color: var(--ink); }
 .ladderbox { background: #FFFFFF; border: 1px solid var(--rule); border-radius: 8px; padding: 6px 12px 10px; }
 :root[data-theme="dark"] .ladderbox { background: var(--surface); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ladderbox { background: var(--surface); } }
@@ -161,8 +167,7 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="masthead">
+<header class="masthead"><div class="mh-in">
     <div>
       <h1>Cheap flights out of Utah</h1>
       <p class="subline">Round trips from SLC &amp; PVU that I'd actually consider booking.</p>
@@ -171,8 +176,8 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
       <a class="back" href="index.html">&larr; Back to the fares</a>
       <button id="theme" class="icon-btn" type="button" aria-label="Theme: auto"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.8a7.2 7.2 0 0 1 0 14.4z" fill="currentColor"/></svg></button>
     </div>
-  </header>
-  <p class="legendline">Round trip, per person, carry-on included. A deal is a fare at or under its alerts-at price.</p>
+  </div></header>
+<div class="wrap">
 
   <div class="page">
   <nav class="toc" aria-label="On this page"><b>On this page</b>
@@ -215,7 +220,7 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
     </div>
     <p class="small" style="max-width:68ch">The fares page also has a star to follow a place and a Google Flights link on each row.</p>
     <div class="prose">
-      <p>The price is per person, round trip, with a carry-on. A * means part of it is an estimate, usually the bag fee. "vs. usual" compares the fare with what that place normally costs, its typical lowest fare over the past 30 days. It appears after about a week of data, and until then the row says "New, no history yet".</p>
+      <p>The price is per person, round trip, with a carry-on. "est." after a price means part of it is an estimate, usually the bag fee. "vs. usual" compares the fare with what that place normally costs, its typical lowest fare over the past 30 days. It appears after about a week of data, and until then the row says "New, no history yet".</p>
       <p>"Alerts at" is the price a fare has to be at or under to count as a deal and send an alert. In the example, Tampa is $299 against an alerts-at price of $278, so it is $21 over. That $21 is what the label shows for both Close and Over. The only difference between them is how far over the fare is.</p>
     </div>
     <p style="margin:20px 0 4px"><b>The four labels.</b> Each fare gets the first one that fits.</p>
@@ -228,7 +233,7 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
     <div class="ladder-caption"><span>Cheaper</span><span>Pricier (not to scale)</span></div></div>
     <div class="prose" style="margin-top:20px">
       <p>A <b>Bargain</b> sits outside those four. Google marks the fare as a big discount (65% or more below normal), so it is shown with the deals even when it is over its alerts-at price.</p>
-      <p>The cards at the top are every fare that is a Deal or a Bargain right now, biggest saving first. "Almost there" lists the fares that are Close. On the price map, grey dots are fares that aren't deals, and "Deals &amp; close only" hides them. The map shows one-person fares.</p>
+      <p>The cards at the top are every fare that is a Deal or a Bargain right now, biggest saving first. The yellow highlight marks the card with the biggest saving against its usual price. "Almost there" lists the fares that are Close. On the price map, grey dots are fares that aren't deals, and "Deals &amp; close only" hides them. The map shows one-person fares.</p>
       <p>In Recent alerts, the Today column is the cheapest fare to that place in the latest scan, which can be for different dates than the trip that was alerted. It is judged by the same rules as the fares table. "Still available" means the fare is a Deal today. "Higher" means it costs more now and is Close, or still a Deal. "Expired" means it is no longer a Deal or Close; it may now be a Normal price or Over. "No price now" means the latest scan found no fare for that place.</p>
       <p>"Price drop" means a fare is 10% or more under usual, and "Lowest seen" means it is the cheapest in the last 90 days. "Checked" means the watcher looked up the exact trip, both flights, to confirm the price; tap it to see them. Only some fares get one.</p>
     </div>
@@ -238,12 +243,12 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
     <h2><span class="n">3</span>What to keep in mind</h2>
     <div class="prose"><p>The watcher is free to run, which sets some limits.</p></div>
     <div class="cards">
-      <div class="card4"><b>A monthly search budget</b><p>250 searches on the free plan cover everything, so it can't search every place every day. Some places and dates are checked only now and then.</p></div>
+      <div class="card4"><b>A monthly search budget</b><p>250 searches a month on the free plan. Right now there are extra searches, so the count at the top can be higher. Either way it can't search every place every day, so some places and dates are checked only now and then.</p></div>
       <div class="card4"><b>One date range per place</b><p>Each search gives one trip per destination, picked by Google. Cheaper dates may exist that the table doesn't show.</p></div>
       <div class="card4"><b>About six months ahead</b><p>Searching further would use more of the budget.</p></div>
       <div class="card4"><b>Prices are from the last scan</b><p>They are not live. They can change before you open the link, and Google Flights may show a different price.</p></div>
       <div class="card4"><b>Groups can pay more</b><p>Totals scale with the travelers you choose, but airlines sell only a few seats at their lowest fare, so the same trip can cost more per person when you book for four.</p></div>
-      <div class="card4"><b>Some prices are estimates (*)</b><p>When a search can't price the carry-on, a typical bag fee for that airline is added. It can be off by about $10. On a trip with two airlines, the bag may not be in the price until it is checked.</p></div>
+      <div class="card4"><b>Some prices are estimates (est.)</b><p>When a search can't price the carry-on, a typical bag fee for that airline is added. It can be off by about $10. On a trip with two airlines, the bag may not be in the price until it is checked.</p></div>
       <div class="card4"><b>Long layovers are left out</b><p>A trip with a layover over four hours isn't checked or shown in the Google Flights link, even if it's cheaper.</p></div>
     </div>
   </section>
@@ -288,6 +293,7 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
   <footer></footer>
 </div>
 <script>
+if (/barlow/.test(location.hash)) document.documentElement.classList.add("fx-barlow");
 // Theme toggle, remembered per browser (same as the fares page).
 (function theme() {
   const root = document.documentElement, btn = document.getElementById("theme");
