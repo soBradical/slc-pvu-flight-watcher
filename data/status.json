@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-17T14:48:46+00:00",
- "credits_left": 652,
+ "last_run": "2026-12-17T16:20:05+00:00",
+ "credits_left": 645,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -10,39 +10,33 @@
  "out_of_credits": false,
  "searches": {
   "general": {
-   "status": "ok",
-   "results": 86
+   "status": "failed"
   },
   "PVU": {
-   "status": "ok",
-   "results": 87
+   "status": "empty",
+   "runs_in_a_row": 1
   },
   "SLC-Hawaii": {
-   "status": "ok",
-   "results": 11
+   "status": "empty",
+   "runs_in_a_row": 1
   },
   "Month": {
    "status": "empty",
-   "runs_in_a_row": 1
+   "runs_in_a_row": 2
   },
   "Mexico": {
    "status": "empty",
-   "runs_in_a_row": 1
+   "runs_in_a_row": 2
   },
   "Caribbean": {
-   "status": "ok",
-   "results": 58
+   "status": "skipped"
   },
   "Alaska": {
    "status": "empty",
-   "runs_in_a_row": 2
+   "runs_in_a_row": 3
   },
   "Deals": {
-   "status": "ok",
-   "results": 30,
-   "kept": 15,
-   "new": 12,
-   "with_usual": 15
+   "status": "skipped"
   }
  },
  "feeds": {
@@ -50,8 +44,11 @@
    "status": "ok"
   }
  },
- "errors": [],
- "carry_on_estimated_until": null,
+ "errors": [
+  "SerpAPI 'general' call failed: The read operation timed out",
+  "SerpAPI 'Alaska' has returned no results 3 runs in a row (Empty results for departure_id: \"SLC,PVU\" and arrival_area_id: \"/m/0hjy\".)."
+ ],
+ "carry_on_estimated_until": "2026-12-18",
  "deal_checks_used": 25,
  "deal_check_budget": 100,
  "deal_check_max_layover_min": 240,
@@ -271,48 +268,7 @@
  ],
  "exceptional_discount_pct": 65,
  "alert_min_drop_pct": 10,
- "not_a_drop": [
-  {
-   "city": "Las Vegas",
-   "price": 102,
-   "usual": 102
-  },
-  {
-   "city": "Phoenix",
-   "price": 120,
-   "usual": 120
-  },
-  {
-   "city": "San Francisco",
-   "price": 198,
-   "usual": 194
-  },
-  {
-   "city": "Philadelphia",
-   "price": 249,
-   "usual": 249
-  },
-  {
-   "city": "Pittsburgh",
-   "price": 249,
-   "usual": 249
-  },
-  {
-   "city": "Montreal",
-   "price": 314,
-   "usual": 340
-  },
-  {
-   "city": "Austin",
-   "price": 252,
-   "usual": 251
-  },
-  {
-   "city": "Saint Croix",
-   "price": 299,
-   "usual": 299
-  }
- ],
+ "not_a_drop": [],
  "deal_checks": {
   "SLC/PVU|Tampa|2027-01-14|2027-01-20": {
    "status": "ok",
