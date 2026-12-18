@@ -77,6 +77,12 @@ h1 { font: 600 42px/1.05 var(--disp); margin: 0 0 2px; letter-spacing: -0.01em; 
 .scan .mono { color: var(--band-ink); }
 .scan a { white-space: nowrap; color: var(--band-link); }
 .scan a.up { color: #F29A80; }
+.scan { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; justify-content: flex-start; align-self: flex-start; gap: 6px; }
+.scan-row { display: flex; align-items: center; gap: 10px; }
+.scan a.guide-btn { display: inline-flex; align-items: center; min-height: 32px; padding: 3px 12px; border: 1px solid color-mix(in srgb, var(--band-ink) 38%, transparent); border-radius: 4px; color: var(--band-ink); text-decoration: none; white-space: nowrap; font-size: 13px; }
+.scan a.guide-btn:hover { background: color-mix(in srgb, var(--band-ink) 14%, transparent); border-color: var(--band-ink); }
+.scan a.guide-btn:focus-visible { outline: 2px solid var(--band-ink); outline-offset: 2px; }
+@media (max-width: 719px) { .scan { align-items: flex-start; } }
 .masthead .icon-btn { background: transparent; border-color: transparent; color: var(--band-link); width: 44px; height: 44px; }
 .masthead .icon-btn:hover { color: var(--band-ink); }
 .icon-btn { width: 40px; height: 40px; display: inline-grid; place-items: center; border: 1px solid var(--rule); background: var(--surface); border-radius: 4px; cursor: pointer; color: var(--ink); padding: 0; }
@@ -182,8 +188,8 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
       <p class="subline">Round trips from Salt Lake City (SLC) &amp; Provo (PVU)</p>
     </div>
     <div class="scan">
-      <a class="back" href="index.html">&larr; Back</a>
-      <button id="theme" class="icon-btn" type="button" aria-label="Theme: auto"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.8a7.2 7.2 0 0 1 0 14.4z" fill="currentColor"/></svg></button>
+      <div class="scan-row"><a class="guide-btn back" href="index.html">&larr; Back</a>
+      <button id="theme" class="icon-btn" type="button" aria-label="Theme: auto"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.8a7.2 7.2 0 0 1 0 14.4z" fill="currentColor"/></svg></button></div>
     </div>
   </div></header>
 <div class="wrap wide">
@@ -247,7 +253,7 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
     <h2><span class="n">3</span>What to keep in mind</h2>
     <div class="prose"><p>The watcher is free to run, which sets some limits.</p></div>
     <div class="cards">
-      <div class="card4"><b>A monthly search budget</b><p>250 a month on the free plan. For now there are extra searches, so the count at the top can be higher. It can't search every place every day.</p></div>
+      <div class="card4"><b>A monthly search budget</b><p>250 a month on the free plan. It can't search every place every day.</p></div>
       <div class="card4"><b>One date range per place</b><p>Each search gives one trip per place, picked by Google. Cheaper dates may exist that the table doesn't show.</p></div>
       <div class="card4"><b>About six months ahead</b><p>Searching further would use more of the budget.</p></div>
       <div class="card4"><b>Prices are from the last scan</b><p>They aren't live. Google Flights may show a different price.</p></div>
