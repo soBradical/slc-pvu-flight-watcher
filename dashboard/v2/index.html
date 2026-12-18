@@ -553,6 +553,29 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 @media (max-width: 719px) { .bar #sort-dir { display: none; } }
 /* Round 18: Deal and Bargain rows get a solid green stripe on the left edge, so they stand out on a dim screen */
 .ledger tr.r-deal > td:first-child, .ledger tr.r-bargain > td:first-child, .ledger tr.r-deal > td.m-only, .ledger tr.r-bargain > td.m-only { box-shadow: inset 4px 0 0 var(--deal); }
+/* Round 19: on wide screens the near misses are a list beside the deal cards */
+@media (min-width: 720px) {
+  .deals-layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px 32px; }
+  .deals-layout > .deal-more:empty { display: none; }
+  .deals-layout > .deal-grid { flex: 0 1 auto; grid-template-columns: repeat(var(--n, 1), minmax(250px, 300px)); }
+  .deals-layout > .deal-grid.many { flex: 1 1 100%; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+  .deals-layout > .almost.near { display: block; flex: 1 1 360px; min-width: 360px; max-width: 460px; margin-top: 0; }
+  .deals-layout > .almost.near.wide { flex-basis: 100%; max-width: none; }
+  .near-h { font-size: 14px; color: var(--muted); margin: 2px 0 4px; }
+  .near-list { display: block; }
+  .almost.wide .near-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); column-gap: 32px; }
+  .near-row { display: block; width: 100%; box-sizing: border-box; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rule); padding: 9px 2px; min-height: 40px; font: inherit; font-size: 15px; color: var(--ink); cursor: pointer; }
+  .near-row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  .near-row:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+  .near-row .sep { color: var(--muted); }
+  .near-row .num { font-weight: 600; }
+  .near-row .over { font-family: "IBM Plex Mono", monospace; font-weight: 600; }
+  .near-row .over::before { content: ""; display: inline-block; width: 9px; height: 9px; background: var(--close); margin: 0 6px 0 0; }
+  .near-more { margin-top: 8px; }
+}
+/* A deal card's "Checked" line showed the browser's own triangle next to ours */
+.deal-card details.checked > summary { list-style: none; cursor: pointer; }
+.deal-card details.checked > summary::-webkit-details-marker { display: none; }
 </style>
 
 </head>
@@ -575,9 +598,11 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
   <section aria-labelledby="h-deals" id="deals-now">
     <h2 id="h-deals">Deals right now</h2>
     <p class="sub">Round trip, per person, carry-on included. A deal is a fare at or under its alerts-at price.</p>
-    <div id="deals-grid" class="deal-grid"></div>
-    <div id="deals-more" class="deal-more"></div>
-    <div id="deals-almost" class="almost"></div>
+    <div class="deals-layout">
+      <div id="deals-grid" class="deal-grid"></div>
+      <div id="deals-more" class="deal-more"></div>
+      <div id="deals-almost" class="almost"></div>
+    </div>
   </section>
 
   <section aria-labelledby="h-map">
@@ -2095,7 +2120,25 @@ function renderDeals(direct, family, status, onPick) {
     btn.addEventListener("click", () => { dealsExpanded = true; renderDeals(direct, family, status, onPick); });
     more.append(btn);
   }
-  if (close.length) {
+  grid.style.setProperty("--n", String(Math.min(shown.length, 3)));
+  grid.classList.toggle("many", shown.length > 3);
+  almost.classList.remove("near", "wide");
+  if (close.length && window.matchMedia("(min-width: 720px)").matches) {
+    // Wide screens: the near misses are a short list beside the cards (or under them, or full width with no deals).
+    const max = deals.length ? 6 : 8;
+    almost.classList.add("near"); almost.classList.toggle("wide", !deals.length);
+    almost.append(el("div", { class: "near-h", text: "Almost there" }));
+    const rows = el("div", { class: "near-list" });
+    for (const r of close.slice(0, max)) {
+      const b = el("button", { type: "button", class: "near-row", title: `${r.city} in the fare table` },
+        el("span", { text: shownPlace(r) }), el("span", { class: "sep", text: " · " }), el("b", { class: "num", text: money(r.total) }), el("span", { class: "sep", text: " · " }),
+        el("span", { class: "over", text: `${money(overLine(r, status))} over` }));
+      b.addEventListener("click", () => onPick(r.key));
+      rows.append(b);
+    }
+    almost.append(rows);
+    if (close.length > max) almost.append(el("div", { class: "near-more small", text: `+${close.length - max} more in the table` }));
+  } else if (close.length) {
     almost.append(el("span", { text: "Almost there" }));
     const chipMax = window.matchMedia("(max-width: 539px)").matches ? 3 : 6;
     for (const r of close.slice(0, chipMax)) {
@@ -2105,6 +2148,8 @@ function renderDeals(direct, family, status, onPick) {
     }
     if (close.length > chipMax) almost.append(el("span", { text: `+${close.length - chipMax} more in the table` }));
   }
+  window.__dealsArgs = [direct, family, status, onPick];
+  if (!window.__dealsMq) { window.__dealsMq = window.matchMedia("(min-width: 720px)"); window.__dealsMq.addEventListener("change", () => renderDeals(...window.__dealsArgs)); }
 }
 
 // "SJU · Puerto Rico": the destination airport, then the country or territory (once), or the region for US cities.
