@@ -82,6 +82,11 @@ h1 { font: 600 42px/1.05 var(--disp); margin: 0 0 2px; letter-spacing: -0.01em; 
 .scan a.guide-btn { display: inline-flex; align-items: center; min-height: 32px; padding: 3px 12px; border: 1px solid color-mix(in srgb, var(--band-ink) 38%, transparent); border-radius: 4px; color: var(--band-ink); text-decoration: none; white-space: nowrap; font-size: 13px; }
 .scan a.guide-btn:hover { background: color-mix(in srgb, var(--band-ink) 14%, transparent); border-color: var(--band-ink); }
 .scan a.guide-btn:focus-visible { outline: 2px solid var(--band-ink); outline-offset: 2px; }
+.scan a.guide-btn { min-height: 34px; box-sizing: border-box; }
+.masthead .scan-row .icon-btn { width: 34px; height: 34px; border: 1px solid color-mix(in srgb, var(--band-ink) 38%, transparent); border-radius: 4px; color: var(--band-ink); background: transparent; }
+.masthead .scan-row .icon-btn:hover { background: color-mix(in srgb, var(--band-ink) 14%, transparent); border-color: var(--band-ink); color: var(--band-ink); }
+.masthead .scan-row .icon-btn:focus-visible { outline: 2px solid var(--band-ink); outline-offset: 2px; }
+@media (max-width: 719px) { .masthead h1 { padding-right: 44px; } .masthead .scan-row .icon-btn { top: 8px; right: 10px; } }
 @media (max-width: 719px) { .scan { align-items: flex-start; } }
 .masthead .icon-btn { background: transparent; border-color: transparent; color: var(--band-link); width: 44px; height: 44px; }
 .masthead .icon-btn:hover { color: var(--band-ink); }
@@ -222,7 +227,7 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
       <div class="row">
         <div><div class="city">Tampa, FL</div><div class="small">SLC &rarr; TPA &middot; Florida &amp; Gulf</div></div>
         <div class="mono"><div class="city">$299</div><div class="small">per person</div></div>
-        <div class="mono"><div>&minus;3%</div><div class="small">our usual $309</div></div>
+        <div class="mono"><div>&minus;3%</div><div class="small">usual $309</div></div>
         <div class="statusbox"><span class="st warning"><i class="mk"></i>Close &middot; $21 over</span><div class="small mono">alerts at $278</div></div>
         <div><div class="mono">Jan 17&ndash;Jan 26</div><div class="small">Delta &middot; nonstop &middot; 4h 05m out</div></div>
       </div>
