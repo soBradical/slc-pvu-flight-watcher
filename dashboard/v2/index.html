@@ -2374,6 +2374,7 @@ function render({ status, rows: allRows }) {
   // The sticky bar's height, so the table header sticks just under it.
   const barEl = document.getElementById("bar");
   document.documentElement.style.setProperty("--bar-h", `${barEl.offsetHeight}px`);
+  new ResizeObserver(() => document.documentElement.style.setProperty("--bar-h", `${barEl.offsetHeight}px`)).observe(barEl);   // keep the table header tight under the bar when the window or fonts change
 
   // Prices by region: one sparkline row per region; a row opens that region's full chart below it.
   const byRegion = new Map();
