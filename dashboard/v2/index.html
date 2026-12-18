@@ -563,22 +563,21 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
   .deals-layout > .almost.near { display: block; box-sizing: border-box; flex: 1 1 360px; min-width: 360px; margin-top: 0; padding: 14px 16px 16px; background: var(--surface); border: 1px solid var(--rule); border-top: 6px solid var(--close); border-radius: 10px; }
   .deals-layout > .almost.near.wide { flex-basis: 100%; }
   .near-h { font: 600 17px/1.2 var(--disp); color: var(--ink); margin: 0 0 12px; }
-  .near-list { display: grid; grid-template-columns: repeat(var(--c, 2), minmax(0, 1fr)); gap: 8px; }
-  .near-tile { display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; min-width: 0; height: 60px; padding: 0 12px; text-align: left; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; cursor: pointer; }
+  .near-list { display: grid; grid-template-columns: repeat(var(--c, 2), minmax(0, 1fr)); gap: 6px; }
+  .near-tile { display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; min-width: 0; height: 60px; padding: 0 12px; text-align: left; font: inherit; color: var(--ink); background: #F4F6F9; border: 1px solid var(--rule); border-radius: 6px; cursor: pointer; }
   .near-tile:hover { border-color: var(--muted); }
   .near-tile:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
   .near-tile .tl { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .near-tile .tname { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .near-tile .over { font-family: "IBM Plex Mono", monospace; font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+  .near-tile .tname { font-size: 14px; font-weight: 400; color: #3A4658; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .near-tile .over { font-family: "IBM Plex Mono", monospace; font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap; }
   .near-tile .over::before { content: ""; display: inline-block; width: 8px; height: 8px; background: var(--close); margin-right: 6px; }
-  .near-tile .tpr { font-size: 17px; font-weight: 500; white-space: nowrap; }
+  .near-tile .tpr { font-size: 16px; font-weight: 400; color: var(--ink); white-space: nowrap; }
   .near-tile.near-more-box { justify-content: center; font-size: 14px; color: var(--muted); }
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .near-tile { background: #1C1F24; border-color: #33373E; } :root:not([data-theme="light"]) .near-tile:hover { border-color: var(--muted); } :root:not([data-theme="light"]) .near-tile .over { color: var(--close); } :root:not([data-theme="light"]) .near-tile .over::before { content: none; } }
-:root[data-theme="dark"] .near-tile { background: #1C1F24; border-color: #33373E; }
-:root[data-theme="dark"] .near-tile:hover { border-color: var(--muted); }
-:root[data-theme="dark"] .near-tile .over { color: var(--close); }
-:root[data-theme="dark"] .near-tile .over::before { content: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .near-tile { background: #1C1F24; border-color: transparent; } :root:not([data-theme="light"]) .near-tile:hover { background: #22262C; } :root:not([data-theme="light"]) .near-tile .tname { color: #C9CCD1; } }
+:root[data-theme="dark"] .near-tile { background: #1C1F24; border-color: transparent; }
+:root[data-theme="dark"] .near-tile:hover { background: #22262C; }
+:root[data-theme="dark"] .near-tile .tname { color: #C9CCD1; }
 /* A deal card's "Checked" line showed the browser's own triangle next to ours */
 .deal-card details.checked > summary { list-style: none; cursor: pointer; }
 .deal-card details.checked > summary::-webkit-details-marker { display: none; }
