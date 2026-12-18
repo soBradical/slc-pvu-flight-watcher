@@ -160,8 +160,8 @@ svg.map { display: block; width: 100%; height: auto; background: var(--water); }
 .map .lab text { font-family: "IBM Plex Sans", sans-serif; fill: var(--muted); cursor: pointer; }
 .map .lab text.v { font-family: "IBM Plex Mono", monospace; fill: var(--ink); font-weight: 600; }
 .map .lab .lo, .map .lab .dn { fill: var(--deal-ink); }
-.map .home .halo2 { fill: none; stroke: var(--land); } .map .home .halo { fill: var(--land); stroke: var(--link); } .map .home .dot { fill: var(--link); stroke: none; } .map .home .chip { fill: var(--link); }
-.map .home text { fill: var(--home-ink); font-family: "IBM Plex Mono", monospace; font-weight: 600; stroke: none; }
+.map .home .halo { fill: color-mix(in srgb, var(--link) 18%, transparent); stroke: var(--link); } .map .home .dot { fill: var(--link); stroke: var(--land); }
+.map .home text { fill: var(--link); font-weight: 700; paint-order: stroke; stroke: var(--land); stroke-width: 3px; stroke-linejoin: round; }
 .map .arc { fill: none; stroke: var(--link); opacity: 0.8; } .map .arc.on { opacity: 1; }
 .map-zoom { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }
 .map-zoom button { width: 40px; height: 40px; border: 1px solid var(--rule); background: var(--surface); border-radius: 4px; cursor: pointer; font-size: 18px; line-height: 1; }
@@ -503,6 +503,10 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 :root[data-theme="light"] { --home-ink: #FFFFFF; }
 .map-legend i.home-key { border-color: var(--link); background: var(--land); }
 .map-legend i.home-key::after { background: var(--link); }
+
+/* Round 11: the home marker is v1's: a blue dot in a soft blue ring, blue bold label */
+.map-legend i.home-key { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--link); box-shadow: 0 0 0 3px color-mix(in srgb, var(--link) 25%, transparent); margin-right: 8px; vertical-align: 0; }
+.map-legend i.home-key::after { content: none; }
 </style>
 
 </head>
@@ -1611,18 +1615,11 @@ function renderMap(list, family, status, showInTable) {
         overlay.append(g);
       }
       const home = svgEl("g", { class: "home" });
-      home.append(svgEl("circle", { cx: hx0, cy: hy0, r: 8 * pr + 2 * ls, class: "halo2", "stroke-width": 2 * ls }),
-                  svgEl("circle", { cx: hx0, cy: hy0, r: 8 * pr, class: "halo", "stroke-width": 2 * ls }),
-                  svgEl("circle", { cx: hx0, cy: hy0, r: 3 * pr, class: "dot" }));
-      const ht = svgEl("text", { x: hx0, y: hy0 + (svg.getBoundingClientRect().width < 560 ? -19 : 26) * ls, "text-anchor": "middle", style: `font-size:${11.5 * ls}px` }); ht.textContent = "SLC · PVU";
-      const chip = svgEl("rect", { class: "chip", rx: 4 * ls });
-      home.append(chip, ht);
-      overlay.prepend(home);   // under the pins, so the tag never hides one
-      {   // a filled tag behind the label, sized to the text
-        const bb = ht.getBBox(), tw = bb.width || "SLC · PVU".length * 6.9 * ls, th = bb.height || 13 * ls;
-        chip.setAttribute("x", hx0 - tw / 2 - 5 * ls); chip.setAttribute("y", parseFloat(ht.getAttribute("y")) - th * 0.78 - 1.5 * ls);
-        chip.setAttribute("width", tw + 10 * ls); chip.setAttribute("height", th + 3 * ls);
-      }
+      home.append(svgEl("circle", { cx: hx0, cy: hy0, r: 10 * pr, class: "halo", "stroke-width": 1.2 * ls }),
+                  svgEl("circle", { cx: hx0, cy: hy0, r: 5 * pr, class: "dot", "stroke-width": 1.5 * ls }));
+      const ht = svgEl("text", { x: hx0, y: hy0 + 22 * ls, "text-anchor": "middle", style: `font-size:${12 * ls}px` }); ht.textContent = "SLC · PVU";
+      home.append(ht);
+      overlay.append(home);
       drawArcs();  // keeps the opened pin's arc through zooming
     };
     // ----- zoom and pan -----
