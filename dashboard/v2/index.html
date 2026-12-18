@@ -407,7 +407,6 @@ details.howto p { margin: 8px 0 0; font-size: 14px; color: var(--muted); max-wid
 .map .pin.deal { stroke-width: 2px; }
 /* Phone masthead stays short */
 @media (max-width: 719px) {
-  .masthead { padding: 12px 14px; gap: 6px 12px; }
   h1 { font-size: 26px; margin-bottom: 2px; }
   .subline { font-size: 14px; }
   .scan { justify-content: flex-start; text-align: left; }
@@ -2319,8 +2318,14 @@ function render({ status, rows: allRows }) {
   const LABELS = { auto: "Theme: auto", light: "Theme: light", dark: "Theme: dark" }, NEXT = { auto: "light", light: "dark", dark: "auto" };
   let mode = "auto";
   try { const saved = localStorage.getItem("theme"); if (saved === "light" || saved === "dark") mode = saved; } catch (e) {}
+  const ICONS = {
+    auto: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.8a7.2 7.2 0 0 1 0 14.4z" fill="currentColor"/></svg>',
+    light: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" fill="currentColor"/><path d="M10 2.2v2.2M10 15.6v2.2M2.2 10h2.2M15.6 10h2.2M4.5 4.5l1.6 1.6M13.9 13.9l1.6 1.6M4.5 15.5l1.6-1.6M13.9 6.1l1.6-1.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>',
+    dark: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.2 11.9A6.8 6.8 0 0 1 8.1 3.8a6.8 6.8 0 1 0 8.1 8.1z" fill="currentColor"/></svg>'
+  };
   const apply = () => {
     if (mode === "auto") delete root.dataset.theme; else root.dataset.theme = mode;
+    btn.innerHTML = ICONS[mode];
     btn.setAttribute("aria-label", `${LABELS[mode]}. Switch to ${NEXT[mode]}.`);
     btn.title = `${LABELS[mode]} (tap to switch to ${NEXT[mode]})`;
   };
