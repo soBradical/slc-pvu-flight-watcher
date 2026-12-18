@@ -546,6 +546,8 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 .ledger td[data-k="status"] .st.good { margin: -2px 0 -2px -9px; }
 :root[data-theme="light"] .ledger td[data-k="status"] .st.warning { margin: -1.5px 0 -1.5px -8.5px; }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .ledger td[data-k="status"] .st.warning { margin: -1.5px 0 -1.5px -8.5px; } }
+/* Round 16: map legend explains the ↓ and ★ marks on the price labels */
+.map-legend .key-mark { color: var(--deal-ink); font-weight: 700; margin-right: 5px; }
 </style>
 
 </head>
@@ -1490,7 +1492,9 @@ function renderMap(list, family, status, showInTable) {
     const dot = c => el("i", { style: `background:${c}` });
     const legend = el("div", { class: "map-legend" }, el("span", {}, dot("var(--deal)"), "Deal"), el("span", {}, dot("var(--close)"), "Close"),
       el("span", {}, dot("var(--pin-grey)"), "Not a deal"),
-      el("span", {}, el("i", { class: "home-key", "aria-hidden": "true" }), "SLC · PVU"));
+      el("span", {}, el("i", { class: "home-key", "aria-hidden": "true" }), "SLC · PVU"),
+      el("span", {}, el("b", { class: "key-mark", "aria-hidden": "true", text: "↓" }), "Price drop"),
+      el("span", {}, el("b", { class: "key-mark", "aria-hidden": "true", text: "★" }), "Lowest seen"));
     box.append(el("div", { class: "map-bar" },
       el("span", { class: "seg", role: "group", "aria-label": "Which fares to show on the map" },
         ...[[false, "Deals & close"], [true, "All prices"]].map(([v, t]) => {
