@@ -147,6 +147,12 @@ item to that day's entry once it's done.
   alert, from the deal-check budget).
 - **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
 
+## 2026-12-18
+
+### Changed
+
+- **Map button and note:** the map button now says "Deals & close" (it said "Deals & close only"), and the note under the map says "Starred places always show." The filter always kept starred places on the map, so the old wording was wrong: Orlando showed as a grey pin at $419 against a $290 alerts-at price because it is starred. The Guide's price-map line says the same.
+
 ## 2026-12-15
 
 ### Added
