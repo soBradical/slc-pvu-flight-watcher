@@ -470,6 +470,15 @@ html.fx-barlow .deal-card .big { font-size: 46px; }
 .deal-card .dc-head, .deal-card .dc-mid, .deal-card .dc-foot { gap: 4px; }
 .deal-card .dc-foot .small, .deal-card .note { font-size: 13px; }
 @media (max-width: 719px) { .mh-in { position: relative; } .masthead .icon-btn { position: absolute; top: 4px; right: 6px; } h1 { font-size: 24px; padding-right: 34px; } html.fx-barlow h1 { font-size: 30px; } .mh-in { padding: 10px 14px 8px; gap: 2px 12px; } .scan { justify-content: flex-start; text-align: left; font-size: 12px; gap: 2px 10px; } .subline { font-size: 14px; } }
+
+/* Round 5 */
+@media (min-width: 720px) {
+  .ledger td[data-k="status"] .st { white-space: nowrap; }
+  .ledger td[data-k="trip"] details.checked summary { white-space: nowrap; }
+  .ledger td[data-k="fare"] .fact { margin-top: 4px; display: inline-block; white-space: nowrap; font-family: "IBM Plex Sans", sans-serif; font-size: 12px; font-weight: 500; }
+}
+
+@media (min-width: 1100px) { .ledger td[data-k="dest"] { min-width: 215px; } .ledger td[data-k="dest"] .small { white-space: nowrap; } }
 </style>
 
 </head>
@@ -1039,7 +1048,7 @@ function tripDetail(r) {
   // Much slower than the fastest flight out seen for this destination: likely a long layover.
   const fastest = FASTEST_OUT[r.key], mins = Number(r.flight_duration_min);
   const slow = fastest && mins - fastest > SLOW_EXTRA_MIN
-    ? ` · ~${Math.round((mins - fastest) / 60)}h slower than its fastest (${fmtDuration(fastest)}), likely a long layover` : "";
+    ? ` · ~${Math.round((mins - fastest) / 60)}h slower than the fastest, likely a long layover` : "";
   return `${r.airline}${stops}${time ? ` · ${time} out` : ""}${slow}`;
 }
 const SLOW_EXTRA_MIN = 240;
@@ -1135,7 +1144,7 @@ function statusCell(r, status) {
   const st = fareStatus(r, status);
   if (st.kind === "bargain") return badge("good", `Bargain · ${r.discount_pct}% off`);
   if (st.kind === "usual") return badge("neutral", "Normal price");
-  if (st.kind === "deal") return badge("good", st.under === 0 ? "Deal · at its alerts-at price" : `Deal · ${money(st.under)} under`);
+  if (st.kind === "deal") return badge("good", st.under === 0 ? "Deal · at price" : `Deal · ${money(st.under)} under`);
   if (st.kind === "close") return badge("warning", `Close · ${money(st.over)} over`);
   return badge("over", `Over · ${money(st.over)} over`);
 }
@@ -1308,14 +1317,13 @@ function renderTable(boxId, list, family, status, limit, sort) {
     tr.append(...[
       el("td", { "data-k": "dest" }, el("div", { class: "city" }, starButton(r), cityLink(r)), el("div", { class: "small", text: place, title: from === "SLC/PVU" ? "Searched from both Salt Lake and Provo; Google didn't say which airport this fare leaves from." : null })),
       el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city" }, priceNode(r)),
-        r.bag ? el("div", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null),
+        r.bag ? el("div", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null, priceBadge(r)),
       vsCell(r),
       family > 1 ? el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family} travelers`, text: money(r.total * family) }) : null,
       el("td", { "data-k": "status" }, el("div", {}, statusCell(r, status)), el("div", { class: "small num", text: `alerts at ${money(alertAt(r, status))}`,
-          title: "The most this fare can cost and still alert: set for this kind of place, or 10% under this city's usual price if that is lower." }),
-        rowFact(r, status, false)),
+          title: "The most this fare can cost and still alert: set for this kind of place, or 10% under this city's usual price if that is lower." })),
       el("td", { "data-k": "trip" }, el("div", { class: "num", text: fmtTrip(r.start_date, r.end_date) }),
-        tripSmall(r)),
+        tripSmall(r), checkedFold(checkFor(r, status), status)),
       el("td", { "data-k": "link" }, gfLink(r, family, from)),
       mobileCell(r, family, status)].filter(Boolean));
     body.append(tr);
@@ -2053,7 +2061,7 @@ function todayCell(a, row, seen, status) {
 // The status an alert had when it was sent: the alerted price against the alert price, nothing from today.
 function alertStatusCell(a, seen) {
   const gap = a.price - seen.ceil;
-  if (gap <= 0) return badge("good", Math.round(-gap) <= 0 ? "Deal · at the alert price" : `Deal · ${money(-gap)} under`);
+  if (gap <= 0) return badge("good", Math.round(-gap) <= 0 ? "Deal · at price" : `Deal · ${money(-gap)} under`);
   return gap <= seen.ceil * CLOSE_PCT ? badge("warning", `Close · ${money(gap)} over`) : badge("over", `Over · ${money(gap)} over`);
 }
 let EXPIRED_OPEN = false;
