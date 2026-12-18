@@ -1333,6 +1333,12 @@ function starButton(r) {
   b.addEventListener("click", () => { toggleFavorite(r.key); directSort.onFavorite ? directSort.onFavorite() : null; });
   return b;
 }
+// A line of facts split on " · ": each short fact stays on one line, so "2h 00m out" never breaks in the middle.
+function dotted(cls, text) {
+  const kids = [];
+  text.split(" · ").forEach((p, i) => { if (i) kids.push(" · "); kids.push(p.length <= 28 ? el("span", { class: "nw", text: p }) : p); });
+  return el("div", { class: cls }, ...kids);
+}
 function tripSmall(r) {   // the flight line, with "4h 05m out" kept on one line
   const t = tripDetail(r), i = t.indexOf(" out"), k = i < 0 ? -1 : t.lastIndexOf(" · ", i);
   return k < 0 ? el("div", { class: "small", text: t }) : el("div", { class: "small" }, t.slice(0, k + 3), el("span", { class: "nw", text: t.slice(k + 3, i + 4) }), t.slice(i + 4));
@@ -1343,7 +1349,7 @@ function mobileCell(r, family, status) {
   const fact = rowFact(r, status, true);
   return el("td", { class: "m-only", "data-k": "m" },
     el("div", { class: "l1" }, el("div", { class: "nm" }, starButton(r), cityLink(r)), el("span", { class: "dash", text: "—" }), el("span", { class: "pr" }, priceNode(r))),
-    el("div", { class: "l2", text: `${route} · ${fmtTrip(r.start_date, r.end_date)} · ${tripDetail(r)}` }),
+    dotted("l2", `${route} · ${fmtTrip(r.start_date, r.end_date)} · ${tripDetail(r)}`),
     statusSentence(r, status),
     el("div", { class: "l4" }, fact, family > 1 ? el("span", { class: "small num", text: `${money(r.total * family)} for ${family}` }) : null,
       r.bag ? el("span", { class: "small", text: `incl. ${money(r.bag)} bag` }) : null,
@@ -2052,7 +2058,7 @@ function dealCard(r, family, status) {
       family > 1 ? el("div", { class: "small num", text: `${money(r.total * family)} for ${family}` }) : null,
       el("div", { class: "save" }, el("span", { class: "savebig", text: saveBig }), saveSub)),
     el("div", { class: "dc-foot" },
-      el("div", { class: "small", text: `${fmtTrip(r.start_date, r.end_date)} · ${tripDetail(r)}` }),
+      dotted("small", `${fmtTrip(r.start_date, r.end_date)} · ${tripDetail(r)}`),
       el("div", { class: "note" }, check, isEstimate(r) ? el("div", { text: `Includes an estimated ${money(r.bag)} bag fee` }) : null, el("div", { text: ctx })),
       el("div", { class: "linkrow" }, el("a", { class: "gf", href: flightsLink(r, family, from), target: "_blank", rel: "noopener noreferrer",
         "aria-label": `${r.city}, ${fmtTrip(r.start_date, r.end_date)}, on Google Flights (opens in a new tab)`, text: "Google Flights" }))));
