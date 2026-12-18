@@ -483,6 +483,10 @@ html.fx-barlow .deal-card .big { font-size: 46px; }
 @media (min-width: 720px) { .ledger th, .ledger td { padding-left: 10px; padding-right: 10px; } }
 @media (min-width: 1240px) { .ledger td[data-k="vs"] .small, .ledger td[data-k="trip"] details.checked summary { white-space: nowrap; } }
 table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { background: none !important; border: 0 !important; padding: 0 !important; color: var(--muted) !important; font-weight: 400 !important; }
+
+/* Round 7: map note, starred on the left and the zoom tip pinned right */
+.map-note2 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 24px; }
+.map-note2 .zoom-tip { margin-left: auto; text-align: right; }
 </style>
 
 </head>
@@ -513,7 +517,7 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
   <section aria-labelledby="h-map">
     <h2 id="h-map" class="with-toggle">Price map
       <button type="button" id="map-toggle" class="chev-btn" aria-expanded="true" aria-controls="mapbox" aria-label="Hide the price map"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></h2>
-    <p class="sub" id="map-sub">Tap a city for its fare and booking link.</p>
+    <p class="sub" id="map-sub">Per person, round trip. Tap a city for its fare and booking link.</p>
     <button type="button" id="map-hidden" class="map-hidden" aria-controls="mapbox" aria-expanded="false" hidden></button>
     <div class="mapbox" id="mapbox"><div id="map"></div></div>
   </section>
@@ -1666,9 +1670,11 @@ function renderMap(list, family, status, showInTable) {
     setView(MAP_VIEW.x, MAP_VIEW.y, MAP_VIEW.w);
     if (missing > 0) box.append(el("div", { class: "map-note small",
       text: `${missing} destination${missing === 1 ? " isn't" : "s aren't"} on the map: ${missing === 1 ? "its" : "their"} location isn't known yet.` }));
-    box.append(el("div", { class: "map-note small", text: "Map shows 1-person fares. Starred places always show. " + (window.matchMedia("(pointer: coarse)").matches
-      ? "Pinch or use + and − to zoom; drag to move around once zoomed in."
-      : "Zoom with + and −, double-click, or Ctrl/⌘ + scroll; drag to move around once zoomed in.") }));
+    box.append(el("div", { class: "map-note small map-note2" },
+      el("span", { text: "Starred places always show." }),
+      el("span", { class: "zoom-tip", text: window.matchMedia("(pointer: coarse)").matches
+        ? "Pinch or use + and − to zoom; drag to move around once zoomed in."
+        : "Zoom with + and −, double-click, or Ctrl/⌘ + scroll; drag to move around once zoomed in." })));
   };
   details._draw = draw;
   draw();
