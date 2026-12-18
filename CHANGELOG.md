@@ -73,6 +73,7 @@ item to that day's entry once it's done.
 
 **Alert prices and alerts**
 
+- [ ] **Guide search-budget line after Jan 8:** once twice-daily mode and the paid plan end on Jan 8, 2027, remove "For now there are extra searches, so the count at the top can be higher." from the Guide's "A monthly search budget" card (`info.html`; today only in the v2 Guide).
 - [ ] **If the alert rules change, update the info page sample.** `info.html` hard-codes the sample row (Tampa, alerts at $278, "Close · $21 over") and the legend and info wording of the four statuses. Change them together with the 15% close rule, the 10% under usual, or the alert prices.
 - [ ] **Alert prices:** recheck every alert price, including `CITY_CEILINGS` (Dec 8), against
   `data/history/prices-*.csv`. Philadelphia and Pittsburgh: their $249 fares sit under Google's
@@ -80,6 +81,15 @@ item to that day's entry once it's done.
 - [ ] **Drop rule:** check `ALERT_MIN_DROP_PCT` (10%, since Dec 7): which fares it held back
   (`not_a_drop` in each run's `status.json`, in the watcher's commits) and whether any were real
   deals.
+- [ ] **Long layovers on the checked trip:** count layovers over 4 hours (or overnight) in the
+  saved deal checks (`deal_checks` in `data/deals.db`, or `deal_checks` in `data/status.json`:
+  `out.layovers` and `back.layovers`, in minutes). On Dec 18 it was 1 of 21 checks: Nashville
+  (Mar 1 to 9, $269, checked Dec 11), whose only return had 15h 52m in Denver. `pick_option()`
+  prefers a flight with no layover over `DEAL_CHECK_MAX_LAYOVER_MIN` (240) or overnight, but falls
+  back to the cheapest when none passes `sensible()`, and nothing marks that on the dashboard.
+  Which hubs the long ones come through (Denver so far) is worth a line. If more than about 1 in
+  10 checks have one, propose skipping alerts whose only return is a long layover and a warning
+  line in the dashboard's Checked details; if not, leave it.
 - [ ] **Per-city alert line:** replace "10% under the median" with a line per city, for example
   the cheapest fifth of that city's last 60 days, under the regional alert price. Cities that swing
   (Kauai $351 to $605) and cities that don't (Philadelphia flat at $249) need different lines.
