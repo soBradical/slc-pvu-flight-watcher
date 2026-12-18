@@ -81,6 +81,11 @@ h1 { font: 600 42px/1.05 var(--disp); margin: 0 0 2px; letter-spacing: -0.01em; 
 .scan a.guide-btn { display: inline-flex; align-items: center; min-height: 32px; padding: 3px 12px; border: 1px solid color-mix(in srgb, var(--band-ink) 38%, transparent); border-radius: 4px; color: var(--band-ink); text-decoration: none; white-space: nowrap; font-size: 13px; }
 .scan a.guide-btn:hover { background: color-mix(in srgb, var(--band-ink) 14%, transparent); border-color: var(--band-ink); }
 .scan a.guide-btn:focus-visible { outline: 2px solid var(--band-ink); outline-offset: 2px; }
+.scan a.guide-btn { min-height: 34px; box-sizing: border-box; }
+.masthead .scan-row .icon-btn { width: 34px; height: 34px; border: 1px solid color-mix(in srgb, var(--band-ink) 38%, transparent); border-radius: 4px; color: var(--band-ink); background: transparent; }
+.masthead .scan-row .icon-btn:hover { background: color-mix(in srgb, var(--band-ink) 14%, transparent); border-color: var(--band-ink); color: var(--band-ink); }
+.masthead .scan-row .icon-btn:focus-visible { outline: 2px solid var(--band-ink); outline-offset: 2px; }
+@media (max-width: 719px) { .masthead h1 { padding-right: 44px; } .masthead .scan-row .icon-btn { top: 8px; right: 10px; } }
 @media (max-width: 719px) { .scan { align-items: flex-start; } }
 .masthead .icon-btn { background: transparent; border-color: transparent; color: var(--band-link); width: 44px; height: 44px; }
 .masthead .icon-btn:hover { color: var(--band-ink); }
@@ -391,7 +396,7 @@ h2 { font-size: 24px; }
 details.howto { margin: 0 0 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
 details.howto > summary { cursor: pointer; padding: 0 14px; min-height: 44px; display: flex; align-items: center; font-weight: 500; }
 details.howto .inner { padding: 4px 14px 14px; }
-details.howto p { margin: 8px 0 0; font-size: 14px; color: var(--muted); max-width: 68ch; }
+details.howto p { margin: 8px 0 0; font-size: 14px; color: var(--muted); max-width: none; }
 /* Status drawing (shared with the Guide) */
 .ladder4 { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; position: relative; counter-reset: none; }
 .ladder4 li { padding: 12px 12px 10px; border-top: 6px solid var(--rule); font-size: 13px; color: var(--muted); line-height: 1.4; }
@@ -537,12 +542,11 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
     </div>
   </div></header>
 <div class="wrap wide">
-  <p class="legendline">Round trip, per person, carry-on included. A deal is a fare at or under its alerts-at price.</p>
-
   <div id="problem" class="notice" hidden></div>
 
   <section aria-labelledby="h-deals" id="deals-now">
-    <h2 id="h-deals">Fares worth booking</h2>
+    <h2 id="h-deals">Deals right now</h2>
+    <p class="sub">Round trip, per person, carry-on included. A deal is a fare at or under its alerts-at price.</p>
     <div id="deals-grid" class="deal-grid"></div>
     <div id="deals-more" class="deal-more"></div>
     <div id="deals-almost" class="almost"></div>
@@ -1274,7 +1278,7 @@ function vsCell(r) {
     : `Usual ${money(v.usual)}: median of ${v.u.days} days in the last ${USUAL_DAYS}. Lowest in ${LOW_DAYS} days: ${money(v.u.low)} on ${fmtDay(v.u.lowDay)}.`;
   return el("td", { class: "r num", "data-k": "vs", title },
     el("div", { class: "vs", text: signedPct(v.pct) }),
-    el("div", { class: "small", text: `${v.google ? "Google usual" : "our usual"} ${money(v.usual)}` }));
+    el("div", { class: "small", text: `${v.google ? "Google usual" : "usual"} ${money(v.usual)}` }));
 }
 function priceBadge(r) {
   const v = vsInfo(r);
@@ -1462,7 +1466,7 @@ function renderMap(list, family, status, showInTable) {
       el("span", {}, el("i", { class: "home-key", "aria-hidden": "true" }), "SLC · PVU"));
     box.append(el("div", { class: "map-bar" },
       el("span", { class: "seg", role: "group", "aria-label": "Which fares to show on the map" },
-        ...[[false, "Deals & close"], [true, "Show all prices"]].map(([v, t]) => {
+        ...[[false, "Deals & close"], [true, "All prices"]].map(([v, t]) => {
           const b = el("button", { type: "button", text: t, "aria-pressed": String(showAll === v) });
           b.addEventListener("click", () => { showAll = v; try { localStorage.setItem("mapAll", v ? "1" : "0"); } catch (e) {} draw(); });
           return b; })),
@@ -2040,7 +2044,7 @@ function renderDeals(direct, family, status, onPick) {
   const deals = list.filter(r => ["deal", "bargain"].includes(fareStatus(r, status).kind))
     .sort((a, b) => (fareStatus(b, status).under ?? 0) - (fareStatus(a, status).under ?? 0) || a.total - b.total);
   const close = list.filter(r => fareStatus(r, status).kind === "close").sort((a, b) => overLine(a, status) - overLine(b, status));
-  head.replaceChildren(...(deals.length ? [el("span", { class: "hl", text: String(deals.length) }), ` fare${deals.length === 1 ? "" : "s"} worth booking`] : ["Nothing worth booking right now"]));
+  head.replaceChildren(...(deals.length ? [el("span", { class: "hl", text: String(deals.length) }), ` deal${deals.length === 1 ? "" : "s"} right now`] : ["No deals right now"]));
   const phone = window.matchMedia("(max-width: 539px)").matches;
   const shown = phone && !dealsExpanded ? deals.slice(0, 2) : deals;
   // The highlighter goes on one card: the biggest % below usual; with no percentages, the biggest $ under; a tie goes to the bigger $ under.
