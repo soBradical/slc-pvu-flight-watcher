@@ -76,6 +76,12 @@ h1 { font: 600 42px/1.05 var(--disp); margin: 0 0 2px; letter-spacing: -0.01em; 
 .scan .mono { color: var(--band-ink); }
 .scan a { white-space: nowrap; color: var(--band-link); }
 .scan a.up { color: #F29A80; }
+.scan { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; justify-content: flex-start; align-self: flex-start; gap: 6px; }
+.scan-row { display: flex; align-items: center; gap: 10px; }
+.scan a.guide-btn { display: inline-flex; align-items: center; min-height: 32px; padding: 3px 12px; border: 1px solid color-mix(in srgb, var(--band-ink) 38%, transparent); border-radius: 4px; color: var(--band-ink); text-decoration: none; white-space: nowrap; font-size: 13px; }
+.scan a.guide-btn:hover { background: color-mix(in srgb, var(--band-ink) 14%, transparent); border-color: var(--band-ink); }
+.scan a.guide-btn:focus-visible { outline: 2px solid var(--band-ink); outline-offset: 2px; }
+@media (max-width: 719px) { .scan { align-items: flex-start; } }
 .masthead .icon-btn { background: transparent; border-color: transparent; color: var(--band-link); width: 44px; height: 44px; }
 .masthead .icon-btn:hover { color: var(--band-ink); }
 .icon-btn { width: 40px; height: 40px; display: inline-grid; place-items: center; border: 1px solid var(--rule); background: var(--surface); border-radius: 4px; cursor: pointer; color: var(--ink); padding: 0; }
@@ -507,6 +513,13 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 /* Round 11: the home marker is v1's: a blue dot in a soft blue ring, blue bold label */
 .map-legend i.home-key { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--link); box-shadow: 0 0 0 3px color-mix(in srgb, var(--link) 25%, transparent); margin-right: 8px; vertical-align: 0; }
 .map-legend i.home-key::after { content: none; }
+
+/* Round 12: pill spacing, and the bag note stays on one line */
+.ledger td[data-k="fare"] .small { white-space: nowrap; }
+
+
+/* Round 13: the last-scan time in the sans face, so it sits closer together */
+.scan a.last-run .mono { font-family: "IBM Plex Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 </style>
 
 </head>
@@ -517,9 +530,10 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
       <p class="subline">Round trips from Salt Lake City (SLC) &amp; Provo (PVU)</p>
     </div>
     <div class="scan">
+      <div class="scan-row"><a class="guide-btn" href="info.html">Guide</a>
+        <button id="theme" class="icon-btn" type="button" aria-label="Theme: auto"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.8a7.2 7.2 0 0 1 0 14.4z" fill="currentColor"/></svg></button>
+      </div>
       <span id="updated">Loading…</span>
-      <a href="info.html">Guide</a>
-      <button id="theme" class="icon-btn" type="button" aria-label="Theme: auto"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.8a7.2 7.2 0 0 1 0 14.4z" fill="currentColor"/></svg></button>
     </div>
   </div></header>
 <div class="wrap wide">
@@ -567,7 +581,7 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
       <span class="f"><label for="region">Region</label><select id="region"><option value="">All regions</option></select></span>
       <span class="f"><label for="sort-key">Sort</label>
         <select id="sort-key">
-          <option value="status">Closest to a deal</option>
+          <option value="status">Status</option>
           <option value="dest">Destination</option>
           <option value="fare">Per person</option>
           <option value="x4" id="sort-total">Total for 4</option>
@@ -575,7 +589,7 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
           <option value="usd">$ below usual</option>
           <option value="trip">Trip dates</option>
         </select>
-        <button id="sort-dir" type="button" aria-label="Reverse the sort order">↑ Closest first</button></span>
+        <button id="sort-dir" type="button" aria-label="Reverse the sort order">↑ Best first</button></span>
     </div>
     <div class="ledger" id="direct"></div>
     <p class="tip-line">Tip: in Google Flights, click the date to see a price calendar for nearby dates.</p>
@@ -894,19 +908,16 @@ function renderPill(status, newest) {
   const d = new Date(t);
   const day = d.toLocaleDateString("en-US", { timeZone: UTAH, weekday: "short", month: "short", day: "numeric" });
   const time = d.toLocaleTimeString("en-US", { timeZone: UTAH, hour: "numeric", minute: "2-digit" });
-  box.append("Last scan ", el("span", { class: "mono", text: `${day} · ${time} MT` }));
-  if (left != null) {
-    const a = el("a", { href: "#system", class: left < 50 ? "up" : null, text: `${left} searches left`, title: "Open System status at the bottom of the page" });
-    a.addEventListener("click", e => { e.preventDefault(); const d2 = document.getElementById("system"); d2.open = true; d2.scrollIntoView({ block: "start" }); });
-    box.append(" · ", a);
-  }
+  const a = el("a", { href: "#system", class: "last-run", title: "Open System status at the bottom of the page" }, "Last scan ", el("span", { class: "mono", text: `${day} · ${time} MT` }));
+  a.addEventListener("click", e => { e.preventDefault(); const d2 = document.getElementById("system"); d2.open = true; d2.scrollIntoView({ block: "start" }); });
+  box.append(a);
   if (IS_OWNER && status) {   // owner devices only (open the page once with #owner): the old health pill, as quiet text
     const hours = (Date.now() - new Date(status.last_run)) / 3.6e6;
     const bad = (status.searches && Object.values(status.searches).some(v => v.status === "failed")) || status.errors?.length;
     const text = status.out_of_credits || (left != null && left < 20) ? "Searches running low" : hours >= 26 ? "Watcher overdue" : bad ? "Search problem"
       : hours >= 14 ? "Running late" : left != null && left < 50 ? "Searches getting low" : "All OK";
     const bw = text !== "All OK";
-    const o = el("a", { href: "#system", class: bw ? "up" : null, text: `Owner: ${text}` });
+    const o = el("a", { href: "#system", class: bw ? "up" : null, text: `Owner: ${text}${left != null ? ` · ${left} searches left` : ""}` });
     o.addEventListener("click", e => { e.preventDefault(); const d2 = document.getElementById("system"); d2.open = true; d2.scrollIntoView({ block: "start" }); });
     box.append(" · ", o);
   }
@@ -1174,7 +1185,7 @@ function statusCell(r, status) {
   if (st.kind === "usual") return badge("neutral", "Normal price");
   if (st.kind === "deal") return badge("good", st.under === 0 ? "Deal · at price" : `Deal · ${money(st.under)} under`);
   if (st.kind === "close") return badge("warning", `Close · ${money(st.over)} over`);
-  return badge("over", `Over · ${money(st.over)} over`);
+  return badge("over", `Over · ${money(st.over)}`);
 }
 // The same status as a sentence, for the phone rows.
 function statusSentence(r, status) {
@@ -1310,7 +1321,7 @@ function mobileCell(r, family, status) {
     el("div", { class: "l2", text: `${route} · ${fmtTrip(r.start_date, r.end_date)} · ${tripDetail(r)}` }),
     statusSentence(r, status),
     el("div", { class: "l4" }, fact, family > 1 ? el("span", { class: "small num", text: `${money(r.total * family)} for ${family}` }) : null,
-      r.bag ? el("span", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null,
+      r.bag ? el("span", { class: "small", text: `incl. ${money(r.bag)} bag` }) : null,
       gfLink(r, family, checkFor(r, status)?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU")));
 }
 function renderTable(boxId, list, family, status, limit, sort) {
@@ -1345,7 +1356,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
     tr.append(...[
       el("td", { "data-k": "dest" }, el("div", { class: "city" }, starButton(r), cityLink(r)), el("div", { class: "small", text: place, title: from === "SLC/PVU" ? "Searched from both Salt Lake and Provo; Google didn't say which airport this fare leaves from." : null })),
       el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city" }, priceNode(r)),
-        r.bag ? el("div", { class: "small", text: `incl. est. ${money(r.bag)} bag` }) : null, priceBadge(r)),
+        r.bag ? el("div", { class: "small", text: `incl. ${money(r.bag)} bag` }) : null, priceBadge(r)),
       vsCell(r),
       family > 1 ? el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family} travelers`, text: money(r.total * family) }) : null,
       el("td", { "data-k": "status" }, el("div", {}, statusCell(r, status)), el("div", { class: "small num", text: `alerts at ${money(alertAt(r, status))}`,
@@ -2092,7 +2103,7 @@ function todayCell(a, row, seen, status) {
 function alertStatusCell(a, seen) {
   const gap = a.price - seen.ceil;
   if (gap <= 0) return badge("good", Math.round(-gap) <= 0 ? "At the price" : `${money(-gap)} under`);
-  return gap <= seen.ceil * CLOSE_PCT ? badge("warning", `Close · ${money(gap)} over`) : badge("over", `Over · ${money(gap)} over`);
+  return gap <= seen.ceil * CLOSE_PCT ? badge("warning", `Close · ${money(gap)} over`) : badge("over", `Over · ${money(gap)}`);
 }
 let EXPIRED_OPEN = false;
 function renderAlerts(status, direct = [], rows = []) {
@@ -2199,7 +2210,7 @@ function render({ status, rows: allRows }) {
                       : direct.filter(r => regionOf(r, status) !== NOT_WATCHED);
     keySel.value = sort.key;
     const words = { dest: ["A to Z", "Z to A"], trip: ["Soonest first", "Latest first"],
-                    status: ["Closest first", "Farthest first"], vs: ["Biggest drop first", "Smallest drop first"], usd: ["Biggest drop first", "Smallest drop first"] }[sort.key] || ["Low to high", "High to low"];
+                    status: ["Best first", "Worst first"], vs: ["Biggest drop first", "Smallest drop first"], usd: ["Biggest drop first", "Smallest drop first"] }[sort.key] || ["Low to high", "High to low"];
     dirBtn.textContent = sort.dir > 0 ? `↑ ${words[0]}` : `↓ ${words[1]}`; dirBtn.dataset.arrow = sort.dir > 0 ? "↑" : "↓";
     renderTable("direct", list, family, status, pick || sort.showAll ? 0 : DIRECT_ROWS, sort);
     showFareRow = key => {
