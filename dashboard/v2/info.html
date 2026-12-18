@@ -95,6 +95,13 @@ body { font-size: 17px; line-height: 1.65; }
 h2 { font: 600 26px/1.25 "IBM Plex Sans", system-ui, sans-serif; margin: 0 0 12px; display: flex; align-items: center; gap: 12px; }
 h2 .n { flex: none; min-width: 1.1em; color: var(--muted); font: 600 22px "IBM Plex Mono", monospace; }
 h2 .n::after { content: "."; }
+.gdet { border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
+.gdet summary { list-style: none; cursor: pointer; padding: 11px 14px; font-weight: 600; display: flex; align-items: center; }
+.gdet summary::-webkit-details-marker { display: none; }
+.gdet summary::after { content: "Show"; margin-left: auto; color: var(--link-ink); font-weight: 500; font-size: 14px; }
+.gdet[open] summary::after { content: "Hide"; }
+.gdet dl { margin: 0; padding: 0 14px 10px; }
+.gdet[open] summary { border-bottom: 1px solid var(--rule); }
 section.g { margin-top: 48px; scroll-margin-top: 20px; }
 .prose { max-width: 68ch; } .prose p { margin: 0 0 16px; }
 .page { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 48px; margin-top: 8px; }
@@ -197,9 +204,8 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
   <section class="g" id="what" style="margin-top:28px">
     <h2><span class="n">1</span>What you're looking at</h2>
     <div class="prose">
-      <p>I run this for trips out of SLC and PVU. It only follows places I'd actually fly to.</p>
-      <p>Every fare is a round trip from Salt Lake City (SLC) or Provo (PVU), about a week long, priced with a carry-on bag. Trips have at most one stop and a flight out of about 11 hours or less. Pick the number of travelers above the table and every total updates.</p>
-      <p>Abroad, it follows warm beach destinations (Mexico, the Caribbean, Central America) and Canada. Europe and other long-haul places aren't tracked.</p>
+      <p>I run this to keep an eye out for good deals on trips out of SLC and PVU.</p>
+      <p>Every fare is a round trip from Salt Lake City (SLC) or Provo (PVU), about a week long, priced with a carry-on. Trips have at most one stop and a flight out of about 11 hours or less. Pick the number of travelers above the table and every total updates. Abroad, it follows warm beach places and Canada, not Europe.</p>
     </div>
   </section>
 
@@ -220,10 +226,9 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
         <div class="l3"><b>Close:</b> $21 over the $278 alerts-at price; usual is $309.</div>
       </div>
     </div>
-    <p class="small" style="max-width:68ch">The fares page also has a star to follow a place and a Google Flights link on each row.</p>
     <div class="prose">
-      <p>The price is per person, round trip, with a carry-on. "est." after a price means part of it is an estimate, usually the bag fee. "vs. usual" compares the fare with what that place normally costs, its typical lowest fare over the past 30 days. It appears after about a week of data, and until then the row says "New, no history yet".</p>
-      <p>"Alerts at" is the price a fare has to be at or under to count as a deal and send an alert. In the example, Tampa is $299 against an alerts-at price of $278, so it is $21 over. That $21 is what the label shows for both Close and Over. The only difference between them is how far over the fare is.</p>
+      <p>Each row shows the price per person and one label. "est." after a price means part of it is an estimate, usually the bag fee. "vs. usual" compares the fare with that place's typical lowest fare over the past 30 days, and appears after about a week of data.</p>
+      <p>"Alerts at" is the price a fare has to be at or under to count as a deal. Tampa is $299 against $278, so it is $21 over. That is why it is Close.</p>
     </div>
     <p style="margin:20px 0 4px"><b>The four labels.</b> Each fare gets the first one that fits.</p>
     <div class="ladderbox"><ol class="ladder4" aria-label="The four statuses, from cheapest to priciest">
@@ -234,10 +239,7 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
     </ol>
     <div class="ladder-caption"><span>Cheaper</span><span>Pricier (not to scale)</span></div></div>
     <div class="prose" style="margin-top:20px">
-      <p>A <b>Bargain</b> sits outside those four. Google marks the fare as a big discount (65% or more below normal), so it is shown with the deals even when it is over its alerts-at price.</p>
-      <p>The cards at the top are every fare that is a Deal or a Bargain right now, biggest saving first. The yellow highlight marks the card with the biggest saving against its usual price. "Almost there" lists the fares that are Close. On the price map, grey dots are fares that aren't deals, and "Deals &amp; close only" hides them. The map shows one-person fares.</p>
-      <p>In Recent alerts, the Today column is the cheapest fare to that place in the latest scan, which can be for different dates than the trip that was alerted. It is judged by the same rules as the fares table. "Still available" means the fare is a Deal today. "Higher" means it costs more now and is Close, or still a Deal. "Expired" means it is no longer a Deal or Close; it may now be a Normal price or Over. "No price now" means the latest scan found no fare for that place.</p>
-      <p>"Price drop" means a fare is 10% or more under usual, and "Lowest seen" means it is the cheapest in the last 90 days. "Checked" means the watcher looked up the exact trip, both flights, to confirm the price; tap it to see them. Only some fares get one.</p>
+      <p>A <b>Bargain</b> sits outside the four: Google marks it 65% or more below normal, so it shows with the deals even when it is over its alerts-at price. The cards at the top are the Deals and Bargains right now, biggest saving first, and the yellow highlight marks the biggest saving against usual. "Almost there" lists the Close fares. On the map, grey dots are fares that aren't deals. "Deals &amp; close" hides them, but starred places always show.</p>
     </div>
   </section>
 
@@ -245,13 +247,13 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
     <h2><span class="n">3</span>What to keep in mind</h2>
     <div class="prose"><p>The watcher is free to run, which sets some limits.</p></div>
     <div class="cards">
-      <div class="card4"><b>A monthly search budget</b><p>250 searches a month on the free plan. Right now there are extra searches, so the count at the top can be higher. Either way it can't search every place every day, so some places and dates are checked only now and then.</p></div>
-      <div class="card4"><b>One date range per place</b><p>Each search gives one trip per destination, picked by Google. Cheaper dates may exist that the table doesn't show.</p></div>
+      <div class="card4"><b>A monthly search budget</b><p>250 a month on the free plan. For now there are extra searches, so the count at the top can be higher. It can't search every place every day.</p></div>
+      <div class="card4"><b>One date range per place</b><p>Each search gives one trip per place, picked by Google. Cheaper dates may exist that the table doesn't show.</p></div>
       <div class="card4"><b>About six months ahead</b><p>Searching further would use more of the budget.</p></div>
-      <div class="card4"><b>Prices are from the last scan</b><p>They are not live. They can change before you open the link, and Google Flights may show a different price.</p></div>
-      <div class="card4"><b>Groups can pay more</b><p>Totals scale with the travelers you choose, but airlines sell only a few seats at their lowest fare, so the same trip can cost more per person when you book for four.</p></div>
-      <div class="card4"><b>Some prices are estimates (est.)</b><p>When a search can't price the carry-on, a typical bag fee for that airline is added. It can be off by about $10. On a trip with two airlines, the bag may not be in the price until it is checked.</p></div>
-      <div class="card4"><b>Long layovers are left out</b><p>A trip with a layover over four hours isn't checked or shown in the Google Flights link, even if it's cheaper.</p></div>
+      <div class="card4"><b>Prices are from the last scan</b><p>They aren't live. Google Flights may show a different price.</p></div>
+      <div class="card4"><b>Groups can pay more</b><p>Airlines sell only a few seats at their lowest fare, so the same trip can cost more per person for four.</p></div>
+      <div class="card4"><b>Some prices are estimates (est.)</b><p>When a search can't price the carry-on, a typical bag fee is added. It can be off by about $10.</p></div>
+      <div class="card4"><b>Long layovers are left out</b><p>A layover over four hours isn't checked, even if the trip is cheaper.</p></div>
     </div>
   </section>
 
@@ -261,11 +263,11 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
       <div class="prose">
         <p>Looking at other dates in Google Flights doesn't use any of the watcher's searches.</p>
         <ol class="steps">
-          <li>On any row, click Google Flights. It opens that trip with the dates, airports, travelers and filters already set.</li>
-          <li>Click the date at the top. A calendar opens with a price under each day, and the cheapest are underlined in green. Click a start date, then a return date, then Done.</li>
-          <li>For a bigger view, use the buttons under the list of flights. Date grid shows prices for every start and return date together, and Price graph shows a bar for each start date.</li>
-          <li>The stop and layover filters stay on. Google Flights shows the total for all travelers, so divide by the number of travelers to compare with the table.</li>
-          <li>Before booking, check the flight back and the bag price. The table doesn't know the flight back until a trip is checked.</li>
+          <li>On any row, click Google Flights. It opens that trip with the dates, airports and travelers already set.</li>
+          <li>Click the date at the top. A calendar shows a price under each day, and the cheapest are underlined in green.</li>
+          <li>For a bigger view, use Date grid or Price graph under the list of flights.</li>
+          <li>Google Flights shows the total for all travelers, so divide by the number of travelers to compare with the table.</li>
+          <li>Before booking, check the flight back and the bag price.</li>
         </ol>
       </div>
       <figure class="shot"><img src="img/gf-calendar.jpg" width="782" height="583" loading="lazy" alt="Google Flights calendar for December and January with a price under each day">
@@ -276,25 +278,29 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
   <section class="g" id="sources">
     <h2><span class="n">5</span>Where the prices come from</h2>
     <div class="prose">
-      <p>Every fare is a Google Flights price. The watcher runs several kinds of search: the cheapest trips from SLC and PVU to anywhere (the core of the table), the same from PVU alone, which sometimes finds different airlines, Mexico, the Caribbean, Alaska and Hawaii on their own so more places show up, and a single-month search that finds fares the main one skips. Google's deals list can't include a bag price, so its fares show an estimate. When a fare looks like a deal, the exact trip is searched again with both flights, and those checks use searches too.</p>
-      <p>A scan runs about once or twice a day, and some searches run on certain days only. <a href="index.html#h-health">System status</a>, at the bottom of the fares page, shows when the last scan ran and how many searches are left this month.</p>
+      <p>Every fare is a Google Flights price. The watcher searches the cheapest trips from SLC and PVU to anywhere, plus PVU alone, Mexico, the Caribbean, Alaska, Hawaii and single months, so more places show up. When a fare looks like a deal, the exact trip is searched again with both flights. A scan runs once or twice a day. <a href="index.html#h-health">System status</a>, at the bottom of the fares page, shows when the last scan ran and how many searches are left.</p>
     </div>
   </section>
 
   <section class="g" id="glossary">
     <h2><span class="n">6</span>Glossary</h2>
+    <details class="gdet"><summary>Show the glossary</summary>
     <dl class="glossary">
       <dt>Usual price</dt><dd>A place's typical lowest fare over the past 30 days (the middle value of each day's cheapest fare).</dd>
       <dt>Alerts at</dt><dd>The price a fare must be at or under to be a deal and send an alert. It is the most a fare to that kind of trip can cost and still count as a deal, or 10% under the place's usual price if that is lower.</dd>
-      <dt>Checked</dt><dd>The exact trip looked up again, with both flights and a carry-on.</dd>
-      <dt>Estimate (*)</dt><dd>A price with a typical bag fee added.</dd>
-    </dl>
+      <dt>Price drop</dt><dd>A fare 10% or more under usual.</dd>
+      <dt>Lowest seen</dt><dd>The cheapest fare in the last 90 days.</dd>
+      <dt>Checked</dt><dd>The exact trip looked up again, with both flights and a carry-on, to confirm the price. Only some fares get one. Tap it to see the flights.</dd>
+      <dt>est.</dt><dd>A price with a typical bag fee added.</dd>
+      <dt>Today (Recent alerts)</dt><dd>The cheapest fare to that place in the latest scan, which can be for different dates than the trip that was alerted. Still available: it is a Deal today. Higher: it costs more now and is Close, or still a Deal. Expired: it is no longer a Deal or Close; it may be a Normal price or Over now. No price now: the latest scan found no fare for that place.</dd>
+    </dl></details>
   </section>
   </main>
   </div>
   <footer></footer>
 </div>
 <script>
+if (location.hash === "#glossary") document.querySelector(".gdet").open = true;
 if (/barlow/.test(location.hash)) document.documentElement.classList.add("fx-barlow");
 // Theme toggle, remembered per browser (same as the fares page).
 (function theme() {
