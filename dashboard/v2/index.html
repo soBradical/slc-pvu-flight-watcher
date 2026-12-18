@@ -69,7 +69,7 @@ button { font: inherit; color: inherit; }
 /* Masthead: a dark nameplate band */
 .masthead { background: var(--band); color: var(--band-ink); border-bottom: 1px solid var(--band-rule); }
 .mh-in { max-width: 1040px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 24px; padding: 14px 18px 12px; }
-.mh-in.wide, .wrap.wide { max-width: 1150px; }
+.mh-in.wide, .wrap.wide { max-width: 1240px; }
 h1 { font: 600 42px/1.05 var(--disp); margin: 0 0 2px; letter-spacing: -0.01em; color: var(--band-ink); }
 .subline { margin: 0; color: var(--band-muted); font-size: 15px; max-width: 60ch; }
 .scan { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 14px; font-size: 13px; color: var(--band-muted); text-align: right; }
@@ -350,7 +350,7 @@ table.alerts tr.s-gone td:first-child { box-shadow: inset 3px 0 0 var(--pin-grey
   .bar #sort-dir::before { content: attr(data-arrow); position: absolute; inset: 0; display: grid; place-items: center; text-indent: 0; font-size: 16px; }
 }
 
-@media (min-width: 720px) { .ledger td[data-k="vs"] .small { white-space: nowrap; } .ledger td[data-k="dest"] { min-width: 150px; } }
+@media (min-width: 720px) { .ledger td[data-k="dest"] { min-width: 150px; } }
 
 /* Hybrid pass: color and punch */
 h2 { font-size: 24px; }
@@ -474,11 +474,15 @@ html.fx-barlow .deal-card .big { font-size: 46px; }
 /* Round 5 */
 @media (min-width: 720px) {
   .ledger td[data-k="status"] .st { white-space: nowrap; }
-  .ledger td[data-k="trip"] details.checked summary { white-space: nowrap; }
   .ledger td[data-k="fare"] .fact { margin-top: 4px; display: inline-block; white-space: nowrap; font-family: "IBM Plex Sans", sans-serif; font-size: 12px; font-weight: 500; }
 }
 
-@media (min-width: 1100px) { .ledger td[data-k="dest"] { min-width: 215px; } .ledger td[data-k="dest"] .small { white-space: nowrap; } }
+@media (min-width: 1100px) { .ledger td[data-k="dest"] { min-width: 215px; } }
+
+/* Round 6: the fare table fits its card; "At the time" is quiet text */
+@media (min-width: 720px) { .ledger th, .ledger td { padding-left: 10px; padding-right: 10px; } }
+@media (min-width: 1240px) { .ledger td[data-k="vs"] .small, .ledger td[data-k="trip"] details.checked summary { white-space: nowrap; } }
+table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { background: none !important; border: 0 !important; padding: 0 !important; color: var(--muted) !important; font-weight: 400 !important; }
 </style>
 
 </head>
