@@ -553,31 +553,30 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 @media (max-width: 719px) { .bar #sort-dir { display: none; } }
 /* Round 18: Deal and Bargain rows get a solid green stripe on the left edge, so they stand out on a dim screen */
 .ledger tr.r-deal > td:first-child, .ledger tr.r-bargain > td:first-child, .ledger tr.r-deal > td.m-only, .ledger tr.r-bargain > td.m-only { box-shadow: inset 4px 0 0 var(--deal); }
-/* Round 19/20: with one or two deals, the near misses are a grid of tiles beside the cards */
-@media (min-width: 720px) {
+/* Round 19/21: with one or two deals, the near misses are one panel of boxes beside the cards */
+@media (min-width: 700px) {
   .deals-layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px 32px; }
   .deals-layout > .deal-more:empty { display: none; }
   .deals-layout > .deal-grid { flex: 0 1 auto; grid-template-columns: repeat(var(--n, 1), minmax(250px, 300px)); }
   .deals-layout > .deal-grid.many { flex: 1 1 100%; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
   .deals-layout > .almost:not(.near) { flex: 1 1 100%; margin-top: 0; }
-  .deals-layout > .almost.near { display: block; flex: 1 1 400px; min-width: 400px; max-width: 540px; margin-top: 0; }
-  .deals-layout > .almost.near.wide { flex-basis: 100%; max-width: none; }
-  .near-h { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); margin: 0 0 10px; }
-  .near-sq { width: 9px; height: 9px; background: var(--close); flex: none; }
-  .near-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
-  .almost.wide .near-list { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
-  .near-tile { display: flex; align-items: center; justify-content: space-between; gap: 10px; box-sizing: border-box; min-width: 0; height: 64px; padding: 3px 14px 0; text-align: left; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--close); border-radius: 4px; cursor: pointer; }
-  .near-tile:hover { border-color: var(--muted); border-top-color: var(--close); }
+  .deals-layout > .almost.near { display: block; box-sizing: border-box; flex: 1 1 360px; min-width: 360px; margin-top: 0; padding: 14px 16px 16px; background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--close); border-radius: 6px; }
+  .deals-layout > .almost.near.wide { flex-basis: 100%; }
+  .near-h { font-size: 13px; font-weight: 500; color: var(--ink); margin: 0 0 10px; }
+  .near-list { display: grid; grid-template-columns: repeat(var(--c, 2), minmax(0, 1fr)); gap: 8px; }
+  .near-tile { display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; min-width: 0; height: 60px; padding: 0 12px; text-align: left; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; cursor: pointer; }
+  .near-tile:hover { border-color: var(--muted); }
   .near-tile:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
   .near-tile .tl { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .near-tile .tname { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .near-tile .over { font-family: "IBM Plex Mono", monospace; font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; }
   .near-tile .over::before { content: ""; display: inline-block; width: 8px; height: 8px; background: var(--close); margin-right: 6px; }
-  .near-tile .tpr { font-size: 18px; font-weight: 500; white-space: nowrap; }
-  .near-more { margin-top: 10px; }
+  .near-tile .tpr { font-size: 17px; font-weight: 500; white-space: nowrap; }
+  .near-tile.near-more-box { justify-content: center; font-size: 14px; color: var(--muted); }
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .near-tile { background: #1C1F24; border-color: #33373E; border-top-color: var(--close); } :root:not([data-theme="light"]) .near-tile .over { color: var(--close); } :root:not([data-theme="light"]) .near-tile .over::before { content: none; } }
-:root[data-theme="dark"] .near-tile { background: #1C1F24; border-color: #33373E; border-top-color: var(--close); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .near-tile { background: #1C1F24; border-color: #33373E; } :root:not([data-theme="light"]) .near-tile:hover { border-color: var(--muted); } :root:not([data-theme="light"]) .near-tile .over { color: var(--close); } :root:not([data-theme="light"]) .near-tile .over::before { content: none; } }
+:root[data-theme="dark"] .near-tile { background: #1C1F24; border-color: #33373E; }
+:root[data-theme="dark"] .near-tile:hover { border-color: var(--muted); }
 :root[data-theme="dark"] .near-tile .over { color: var(--close); }
 :root[data-theme="dark"] .near-tile .over::before { content: none; }
 /* A deal card's "Checked" line showed the browser's own triangle next to ours */
@@ -2105,6 +2104,15 @@ function dealCard(r, family, status) {
       el("div", { class: "linkrow" }, el("a", { class: "gf", href: flightsLink(r, family, from), target: "_blank", rel: "noopener noreferrer",
         "aria-label": `${r.city}, ${fmtTrip(r.start_date, r.end_date)}, on Google Flights (opens in a new tab)`, text: "Google Flights" }))));
 }
+// How the near misses are laid out for a section this wide and this many deals: chips, or a panel of boxes
+// (beside the cards when 360px or more is free next to them, else full width).
+function nearPlan(W, n) {
+  if (W < 700 || n > 2) return { tiles: false };
+  const free = W - (n * 300 + Math.max(0, n - 1) * 14) - 32;
+  if (n && free >= 360) return { tiles: true, beside: true, cols: free >= 784 ? 3 : 2, rows: 3 };
+  const cols = W >= 1100 ? 4 : W >= 1000 ? 3 : 2;
+  return { tiles: true, beside: false, cols, rows: cols === 4 ? 2 : 3 };
+}
 function renderDeals(direct, family, status, onPick) {
   const grid = document.getElementById("deals-grid"), more = document.getElementById("deals-more"), almost = document.getElementById("deals-almost");
   const head = document.getElementById("h-deals");
@@ -2130,21 +2138,28 @@ function renderDeals(direct, family, status, onPick) {
   grid.style.setProperty("--n", String(Math.min(shown.length, 3)));
   grid.classList.toggle("many", shown.length > 3);
   almost.classList.remove("near", "wide");
-  if (close.length && deals.length <= 2 && window.matchMedia("(min-width: 720px)").matches) {
-    // Wide screens: the near misses are a short list beside the cards (or under them, or full width with no deals).
-    const max = deals.length ? 6 : 8;
-    almost.classList.add("near"); almost.classList.toggle("wide", !deals.length);
-    almost.append(el("div", { class: "near-h" }, el("i", { class: "near-sq", "aria-hidden": "true" }), "Almost there"));
+  const plan = nearPlan(document.getElementById("deals-now").clientWidth, deals.length);
+  window.__dealsN = deals.length; window.__dealsPlan = JSON.stringify(plan) + deals.length;
+  if (close.length && plan.tiles) {
+    // One panel beside the deal card(s) (or under them, or full width with no deals) holding a grid of boxes.
+    almost.classList.add("near"); almost.classList.toggle("wide", !plan.beside);
+    almost.style.setProperty("--c", String(plan.cols));
+    const cap = plan.cols * plan.rows, boxes = close.length > cap ? close.slice(0, cap - 1) : close;
+    almost.append(el("div", { class: "near-h", text: "Almost there" }));
     const rows = el("div", { class: "near-list" });
-    for (const r of close.slice(0, max)) {
+    for (const r of boxes) {
       const b = el("button", { type: "button", class: "near-tile", title: `${shownPlace(r)}: ${money(r.total)}, ${money(overLine(r, status))} over. Show in the fare table`, "aria-label": `${shownPlace(r)}, ${money(r.total)}, ${money(overLine(r, status))} over its alerts-at price. Show in the fare table` },
         el("span", { class: "tl" }, el("span", { class: "tname", text: shownPlace(r) }), el("span", { class: "over", text: `${money(overLine(r, status))} over` })),
         el("span", { class: "tpr num", text: money(r.total) }));
       b.addEventListener("click", () => onPick(r.key));
       rows.append(b);
     }
+    if (close.length > cap) {
+      const m = el("button", { type: "button", class: "near-tile near-more-box", text: `+${close.length - boxes.length} more in the table` });
+      m.addEventListener("click", () => document.getElementById("direct").scrollIntoView({ behavior: "smooth", block: "start" }));
+      rows.append(m);
+    }
     almost.append(rows);
-    if (close.length > max) almost.append(el("div", { class: "near-more small", text: `+${close.length - max} more in the table` }));
   } else if (close.length) {
     almost.append(el("span", { text: "Almost there" }));
     const chipMax = window.matchMedia("(max-width: 539px)").matches ? 3 : 6;
@@ -2156,7 +2171,13 @@ function renderDeals(direct, family, status, onPick) {
     if (close.length > chipMax) almost.append(el("span", { text: `+${close.length - chipMax} more in the table` }));
   }
   window.__dealsArgs = [direct, family, status, onPick];
-  if (!window.__dealsMq) { window.__dealsMq = window.matchMedia("(min-width: 720px)"); window.__dealsMq.addEventListener("change", () => renderDeals(...window.__dealsArgs)); }
+  if (!window.__dealsRo) {
+    window.__dealsRo = new ResizeObserver(() => {
+      const w = document.getElementById("deals-now").clientWidth;
+      if (JSON.stringify(nearPlan(w, window.__dealsN)) + window.__dealsN !== window.__dealsPlan) renderDeals(...window.__dealsArgs);
+    });
+    window.__dealsRo.observe(document.getElementById("deals-now"));
+  }
 }
 
 // "SJU · Puerto Rico": the destination airport, then the country or territory (once), or the region for US cities.
