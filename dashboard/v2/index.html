@@ -20,7 +20,7 @@
   --page: #ECF0F5; --surface: #FFFFFF; --rule: #D3DBE6; --ink: #142036; --muted: #4F5D73;
   --deal: #1B7F4E; --close: #D4900A; --over: #C23A2B; --link: #2A55B8; --hl: #FFD23F; --hl-ink: #142036;
   --deal-ink: #17683F; --close-ink: #142036; --over-ink: #C23A2B; --link-ink: #2A55B8;
-  --status-over: #4F5D73; --bar-normal: #7D8CA3; --bar-over: #4F5D73;
+  --status-over: #4F5D73; --bar-normal: #7D8CA3; --bar-over: #A8433F; --mark-over: #A8433F;
   --soft: color-mix(in srgb, var(--rule) 55%, transparent);
   --band: #17325C; --band-ink: #EEF3FA; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #33538A;
   --btn: #1B7F4E; --btn-ink: #FFFFFF; --btn-hover: #17683F;
@@ -34,7 +34,7 @@
     --page: #0E0F11; --surface: #15171A; --rule: #2A2C31; --ink: #E8E9EC; --muted: #A3A7B0;
     --deal: #3FD08E; --close: #F2B83A; --over: #F2727F; --link: #7FB2FF; --hl: #FFD23F; --hl-ink: #0E0F11;
     --deal-ink: #3FD08E; --close-ink: #F2B83A; --over-ink: #F2727F; --link-ink: #7FB2FF;
-    --status-over: #A3A7B0; --bar-normal: #6B707A; --bar-over: #A3A7B0;
+    --status-over: #A3A7B0; --bar-normal: #6B707A; --bar-over: #E58B86; --mark-over: #E58B86;
     --band: #1B1E23; --band-ink: #E8E9EC; --band-muted: #B4B8C0; --band-link: #7FB2FF; --band-rule: #2A2C31;
     --btn: #3FD08E; --btn-ink: #06281C; --btn-hover: #7BE0B2;
     --tint-deal: rgba(63,208,142,0.08); --tint-close: transparent; --deal-on-tint: #3FD08E; --close-on-tint: #F2B83A;
@@ -47,7 +47,7 @@
   --page: #0E0F11; --surface: #15171A; --rule: #2A2C31; --ink: #E8E9EC; --muted: #A3A7B0;
   --deal: #3FD08E; --close: #F2B83A; --over: #F2727F; --link: #7FB2FF; --hl: #FFD23F; --hl-ink: #0E0F11;
   --deal-ink: #3FD08E; --close-ink: #F2B83A; --over-ink: #F2727F; --link-ink: #7FB2FF;
-  --status-over: #A3A7B0; --bar-normal: #6B707A; --bar-over: #A3A7B0;
+  --status-over: #A3A7B0; --bar-normal: #6B707A; --bar-over: #E58B86; --mark-over: #E58B86;
   --band: #1B1E23; --band-ink: #E8E9EC; --band-muted: #B4B8C0; --band-link: #7FB2FF; --band-rule: #2A2C31;
   --btn: #3FD08E; --btn-ink: #06281C; --btn-hover: #7BE0B2;
   --tint-deal: rgba(63,208,142,0.08); --tint-close: transparent; --deal-on-tint: #3FD08E; --close-on-tint: #F2B83A;
@@ -96,7 +96,7 @@ h3 { font: 600 16px/1.3 "IBM Plex Sans", system-ui, sans-serif; margin: 0 0 6px;
 .st .mk { width: 9px; height: 9px; flex: none; background: var(--muted); display: inline-block; transform: translateY(0.5px); }
 .st.good { color: var(--deal-ink); } .st.good .mk { background: var(--deal); }
 .st.warning { color: var(--close-ink); } .st.warning .mk { background: var(--close); }
-.st.over { color: var(--status-over); } .st.over .mk { background: var(--status-over); }
+.st.over { color: var(--status-over); } .st.over .mk { background: var(--mark-over); }
 .st.neutral { color: var(--muted); } .st.neutral .mk { background: var(--muted); }
 .st.critical { color: var(--over-ink); } .st.critical .mk { background: var(--over); }
 .fact { font-weight: 500; font-size: 13px; }
