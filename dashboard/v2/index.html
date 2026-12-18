@@ -548,6 +548,9 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .ledger td[data-k="status"] .st.warning { margin: -1.5px 0 -1.5px -8.5px; } }
 /* Round 16: map legend explains the ↓ and ★ marks on the price labels */
 .map-legend .key-mark { color: var(--deal-ink); font-weight: 700; margin-right: 5px; }
+/* Round 17 */
+.spark .band { fill: color-mix(in srgb, var(--deal) 10%, transparent); }
+@media (max-width: 719px) { .bar #sort-dir { display: none; } }
 </style>
 
 </head>
@@ -1218,10 +1221,11 @@ function statusCell(r, status) {
 function statusSentence(r, status) {
   const st = fareStatus(r, status), v = vsInfo(r), line = money(alertAt(r, status)), usual = v ? `; usual is ${money(v.usual)}` : "";
   const lab = t => el("span", { class: "lab", text: t });
-  if (st.kind === "bargain") return el("div", { class: "l3" }, lab("Bargain: "), `${r.discount_pct}% below usual; alerts-at price is ${line}${usual}.`);
-  if (st.kind === "deal") return el("div", { class: "l3" }, lab("Deal: "), st.under === 0 ? `at the ${line} alerts-at price${usual}.` : `${money(st.under)} under the ${line} alerts-at price${usual}.`);
-  if (st.kind === "usual") return el("div", { class: "l3" }, lab("Normal price: "), `about what this place usually costs${usual}.`);
-  return el("div", { class: "l3" }, lab(st.kind === "close" ? "Close: " : "Over: "), `${money(st.over)} over the ${line} alerts-at price${usual}.`);
+  const u = v ? ` · usual ${money(v.usual)}` : "";
+  if (st.kind === "bargain") return el("div", { class: "l3" }, lab("Bargain"), ` · ${r.discount_pct}% below usual${u}`);
+  if (st.kind === "deal") return el("div", { class: "l3" }, lab("Deal"), st.under === 0 ? ` · at alerts-at ${line}${u}` : ` · ${money(st.under)} under alerts-at ${line}${u}`);
+  if (st.kind === "usual") return el("div", { class: "l3" }, lab("Normal price"), u);
+  return el("div", { class: "l3" }, lab(st.kind === "close" ? "Close" : "Over"), ` · ${money(st.over)} ${st.kind === "close" ? "over" : "above"} alerts-at ${line}${u}`);
 }
 // Sort keys for the fare tables. Ties fall back to "closest to a deal", then destination.
 const SORTS = {
@@ -2091,12 +2095,13 @@ function renderDeals(direct, family, status, onPick) {
   }
   if (close.length) {
     almost.append(el("span", { text: "Almost there" }));
-    for (const r of close.slice(0, 6)) {
+    const chipMax = window.matchMedia("(max-width: 539px)").matches ? 3 : 6;
+    for (const r of close.slice(0, chipMax)) {
       const b = el("button", { type: "button", class: "chip", title: `${r.city} in the fare table` }, `${shownPlace(r)} `, el("b", { text: money(r.total) }), el("span", { class: "over", text: `${money(overLine(r, status))} over` }));
       b.addEventListener("click", () => onPick(r.key));
       almost.append(b);
     }
-    if (close.length > 6) almost.append(el("span", { text: `+${close.length - 6} more in the table` }));
+    if (close.length > chipMax) almost.append(el("span", { text: `+${close.length - chipMax} more in the table` }));
   }
 }
 
@@ -2210,7 +2215,7 @@ function render({ status, rows: allRows }) {
   const family = Number(travelersSel.value) || 1;
   document.getElementById("tr-out").textContent = String(family);
   document.getElementById("tr-minus").disabled = family <= 1; document.getElementById("tr-plus").disabled = family >= 9;
-  const totalOpt = document.getElementById("sort-total");
+  const totalOpt = (window.__totalOpt ||= document.getElementById("sort-total"));
   totalOpt.textContent = `Total for ${family}`;
   totalOpt.hidden = totalOpt.disabled = family === 1;  // same order as per person
   const newest = rows.reduce((a, r) => (r.observed_at > a ? r.observed_at : a), "");
@@ -2229,6 +2234,18 @@ function render({ status, rows: allRows }) {
   const keySel = document.getElementById("sort-key"), dirBtn = document.getElementById("sort-dir");
   const sort = directSort;
   if (family === 1 && sort.key === "x4") { sort.key = "fare"; keySel.value = "fare"; }
+  // Phones: no separate direction button, so each way of sorting is its own option.
+  const DESK_OPTS = (window.__deskOpts ||= [...keySel.children]);
+  const PHONE_OPTS = (window.__phoneOpts ||= [["status", "Best deals first"], ["fare", "Cheapest first"], ["vs", "Biggest % drop first"], ["usd", "Biggest $ drop first"], ["trip", "Soonest trip"], ["dest", "Destination A to Z"]].map(([v, t]) => el("option", { value: v, text: t })));
+  const phoneMq = window.matchMedia("(max-width: 719px)");
+  const fitSort = () => {
+    keySel.replaceChildren(...(phoneMq.matches ? PHONE_OPTS : DESK_OPTS));
+    if (phoneMq.matches) { if (!PHONE_OPTS.some(o => o.value === sort.key)) sort.key = sort.key === "x4" ? "fare" : "status"; sort.dir = 1; }
+    keySel.value = sort.key;
+  };
+  fitSort();
+  window.__fitSort = () => { fitSort(); drawDirect(); };
+  if (!window.__sortMqBound) { window.__sortMqBound = true; phoneMq.addEventListener("change", () => window.__fitSort()); }
   sort.onChange = key => {
     // Clicking the current column reverses it; a new column starts low to high (A to Z, soonest first).
     sort.dir = sort.key === key ? -sort.dir : 1;
@@ -2297,7 +2314,7 @@ function render({ status, rows: allRows }) {
     if (!last) { building.push(g); continue; }  // named in one line below
     const med = Math.round(last.med), first = series[0].med;
     const trend = last.med - first > 2 ? "trending up" : last.med - first < -2 ? "trending down" : "flat";
-    const tone = med > 102 ? "over" : med < 90 ? "deal" : "";
+    const tone = med > 110 ? "over" : med < 90 ? "deal" : "";
     regionPcts.push({ g, med, tone });
     const id = `region-${rlist.children.length}`;
     const chart = el("div");
@@ -2328,7 +2345,7 @@ function render({ status, rows: allRows }) {
     for (const p of series) tableRows.push([g, p.d, Math.round(p.med) + "%", `${p.city} ${Math.round(p.min)}%`]);
   }
   {
-    const odd = regionPcts.filter(x => x.tone);
+    const odd = regionPcts.filter(x => Math.abs(x.med - 100) >= 5);   // the sentence names 5%+ moves; colour waits for 10%
     const parts = odd.map(x => x.med < 100 ? `${x.g} is ${100 - x.med}% below usual` : `${x.g} is ${x.med - 100}% above usual`);
     document.getElementById("region-line").textContent = !regionPcts.length ? "Regions are still building history."
       : odd.length ? `${parts.join("; ")}; ${odd.length === regionPcts.length ? "nothing else has enough history yet" : "everywhere else is about usual"}.` : "Everything is about its usual price.";
