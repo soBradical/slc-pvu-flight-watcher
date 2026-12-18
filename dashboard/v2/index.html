@@ -90,10 +90,21 @@ h1 { font: 600 42px/1.05 var(--disp); margin: 0 0 2px; letter-spacing: -0.01em; 
 .masthead .icon-btn { background: transparent; border-color: transparent; color: var(--band-link); width: 44px; height: 44px; }
 .masthead .icon-btn:hover { color: var(--band-ink); }
 /* Round 14: right column lines up with the left; Last scan is grey with a dashed link */
-@media (min-width: 720px) { .mh-in { align-items: stretch; } .scan { align-self: stretch; justify-content: space-between; } .scan a.last-run { font-size: 15px; line-height: 1.4; } .subline { line-height: 1.4; } }
+@media (min-width: 860px) { .mh-in { align-items: stretch; } .scan { align-self: stretch; justify-content: space-between; } .scan a.last-run { font-size: 15px; line-height: 1.4; } .subline { line-height: 1.4; } }
 .scan a.last-run { color: var(--band-muted); text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .scan a.last-run:hover { color: var(--band-ink); }
-@media (min-width: 720px) { .scan-row { height: 44px; } .scan { gap: 0; } }
+@media (min-width: 860px) { .scan-row { height: 44px; } .scan { gap: 0; } }
+/* Narrower than 860px the title and the right-hand column no longer fit side by side:
+   title and subtitle on top, then buttons on the left and Last scan on the right (wrapping if needed). */
+@media (max-width: 859px) {
+  .masthead .mh-in { display: block; position: static; padding: 12px 16px 12px; }
+  .masthead .mh-in h1 { padding-right: 0; }
+  .masthead .scan { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; align-self: auto; gap: 8px 14px; margin-top: 10px; text-align: left; font-size: 13px; }
+  .masthead .scan .scan-row { height: auto; }
+  .masthead .scan .scan-row .icon-btn { position: static; width: 34px; height: 34px; }
+  .masthead .scan a.last-run { font-size: 13px; line-height: 1.4; }
+}
+
 .scan a.last-run .mono { color: var(--band-ink); }
 .icon-btn { width: 40px; height: 40px; display: inline-grid; place-items: center; border: 1px solid var(--rule); background: var(--surface); border-radius: 4px; cursor: pointer; color: var(--ink); padding: 0; }
 .icon-btn:hover { border-color: var(--muted); }
