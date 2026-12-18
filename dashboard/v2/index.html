@@ -2065,7 +2065,7 @@ function todayCell(a, row, seen, status) {
 // The status an alert had when it was sent: the alerted price against the alert price, nothing from today.
 function alertStatusCell(a, seen) {
   const gap = a.price - seen.ceil;
-  if (gap <= 0) return badge("good", Math.round(-gap) <= 0 ? "Deal · at price" : `Deal · ${money(-gap)} under`);
+  if (gap <= 0) return badge("good", Math.round(-gap) <= 0 ? "At the price" : `${money(-gap)} under`);
   return gap <= seen.ceil * CLOSE_PCT ? badge("warning", `Close · ${money(gap)} over`) : badge("over", `Over · ${money(gap)} over`);
 }
 let EXPIRED_OPEN = false;
