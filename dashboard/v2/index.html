@@ -486,6 +486,11 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 /* Round 7: map note, starred on the left and the zoom tip pinned right */
 .map-note2 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 24px; }
 .map-note2 .zoom-tip { margin-left: auto; text-align: right; }
+
+/* Round 8: the Checked line shows it opens; favorites are the home-marker yellow */
+.ledger details.checked > summary::before, .deal-card details.checked > summary::before { content: "▸"; display: inline-block; width: 1em; font-size: 12px; transform: translateY(-1px); }
+.ledger details.checked[open] > summary::before, .deal-card details.checked[open] > summary::before { content: "▾"; }
+.star.on { color: var(--hl); -webkit-text-stroke: 1px var(--hl-ink); paint-order: stroke fill; }
 </style>
 
 </head>
