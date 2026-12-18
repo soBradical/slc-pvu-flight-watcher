@@ -542,6 +542,10 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 
 /* Round 13: the last-scan time in the sans face, so it sits closer together */
 .scan a.last-run .mono { font-family: "IBM Plex Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+/* Round 15: a pill around the status grows outward so the square and the text line up with the other rows */
+.ledger td[data-k="status"] .st.good { margin: -2px 0 -2px -9px; }
+:root[data-theme="light"] .ledger td[data-k="status"] .st.warning { margin: -1.5px 0 -1.5px -8.5px; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .ledger td[data-k="status"] .st.warning { margin: -1.5px 0 -1.5px -8.5px; } }
 </style>
 
 </head>
