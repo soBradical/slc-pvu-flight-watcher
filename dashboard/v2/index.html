@@ -551,6 +551,8 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 /* Round 17 */
 .spark .band { fill: color-mix(in srgb, var(--deal) 10%, transparent); }
 @media (max-width: 719px) { .bar #sort-dir { display: none; } }
+/* Round 18: Deal and Bargain rows get a solid green stripe on the left edge, so they stand out on a dim screen */
+.ledger tr.r-deal > td:first-child, .ledger tr.r-bargain > td:first-child, .ledger tr.r-deal > td.m-only, .ledger tr.r-bargain > td.m-only { box-shadow: inset 4px 0 0 var(--deal); }
 </style>
 
 </head>
