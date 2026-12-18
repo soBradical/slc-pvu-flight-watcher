@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-18T18:47:33+00:00",
- "credits_left": 611,
+ "last_run": "2026-12-18T21:47:29+00:00",
+ "credits_left": 607,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -24,7 +24,7 @@
   "Month": {
    "status": "ok",
    "results": 87,
-   "month": 4
+   "month": 5
   },
   "Mexico": {
    "status": "skipped"
@@ -292,6 +292,11 @@
    "usual": 194
   },
   {
+   "city": "Austin",
+   "price": 252,
+   "usual": 252
+  },
+  {
    "city": "Philadelphia",
    "price": 269,
    "usual": 249
@@ -300,11 +305,6 @@
    "city": "Dallas",
    "price": 195,
    "usual": 199
-  },
-  {
-   "city": "Las Vegas",
-   "price": 116,
-   "usual": 102
   }
  ],
  "deal_checks": {
