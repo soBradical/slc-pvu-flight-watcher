@@ -2327,6 +2327,7 @@ function render({ status, rows: allRows }) {
   const saveDest = () => { try { localStorage.setItem("destPick", destSel.value); } catch (e) {} };
   showDestChart = key => {
     if (!keys.includes(key)) return;
+    document.getElementById("tab-trends").click();   // the chart lives on the Trends tab
     if (!tracked.includes(key)) destSel.append(opt(key));   // a place that is tracked but never alerts
     destSel.value = key; saveDest(); drawDest();
     document.getElementById("h-dest").scrollIntoView({ behavior: "smooth", block: "start" });
