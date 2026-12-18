@@ -1435,7 +1435,7 @@ function renderMap(list, family, status, showInTable) {
       el("span", {}, el("i", { style: "background:var(--drop);box-shadow:0 0 0 3px color-mix(in srgb, var(--drop) 25%, transparent)" }), "Home"));
     box.append(el("div", { class: "map-bar" },
       el("span", { class: "seg", role: "group", "aria-label": "Which fares to show on the map" },
-        ...[[false, "Deals & close only"], [true, "Show all prices"]].map(([v, t]) => {
+        ...[[false, "Deals & close"], [true, "Show all prices"]].map(([v, t]) => {
           const b = el("button", { type: "button", text: t, "aria-pressed": String(showAll === v) });
           b.addEventListener("click", () => { showAll = v; try { localStorage.setItem("mapAll", v ? "1" : "0"); } catch (e) {} draw(); });
           return b; })),
@@ -1668,9 +1668,9 @@ function renderMap(list, family, status, showInTable) {
     setView(MAP_VIEW.x, MAP_VIEW.y, MAP_VIEW.w);
     if (missing > 0) box.append(el("div", { class: "map-note small",
       text: `${missing} destination${missing === 1 ? " isn't" : "s aren't"} on the map: ${missing === 1 ? "its" : "their"} location isn't known yet.` }));
-    box.append(el("div", { class: "map-note small", text: window.matchMedia("(pointer: coarse)").matches
+    box.append(el("div", { class: "map-note small", text: "Starred places always show. " + (window.matchMedia("(pointer: coarse)").matches
       ? "Pinch or use + and − to zoom; drag to move around once zoomed in."
-      : "Zoom with + and −, double-click, or Ctrl/⌘ + scroll; drag to move around once zoomed in." }));
+      : "Zoom with + and −, double-click, or Ctrl/⌘ + scroll; drag to move around once zoomed in.") }));
   };
   details._draw = draw;
   draw();
