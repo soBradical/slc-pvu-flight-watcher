@@ -90,6 +90,12 @@ h1 { font: 600 42px/1.05 var(--disp); margin: 0 0 2px; letter-spacing: -0.01em; 
 @media (max-width: 719px) { .scan { align-items: flex-start; } }
 .masthead .icon-btn { background: transparent; border-color: transparent; color: var(--band-link); width: 44px; height: 44px; }
 .masthead .icon-btn:hover { color: var(--band-ink); }
+/* Round 14: right column lines up with the left; Last scan is grey with a dashed link */
+@media (min-width: 720px) { .mh-in { align-items: stretch; } .scan { align-self: stretch; justify-content: space-between; } .scan a.last-run { font-size: 15px; line-height: 1.4; } .subline { line-height: 1.4; } }
+.scan a.last-run { color: var(--band-muted); text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.scan a.last-run:hover { color: var(--band-ink); }
+@media (min-width: 720px) { .scan-row { height: 44px; } .scan { gap: 0; } }
+.scan a.last-run .mono { color: var(--band-ink); }
 .icon-btn { width: 40px; height: 40px; display: inline-grid; place-items: center; border: 1px solid var(--rule); background: var(--surface); border-radius: 4px; cursor: pointer; color: var(--ink); padding: 0; }
 .icon-btn:hover { border-color: var(--muted); }
 .icon-btn svg { width: 18px; height: 18px; }
