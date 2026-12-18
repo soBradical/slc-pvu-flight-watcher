@@ -32,28 +32,28 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --page: #0A1322; --surface: #111C30; --rule: #233350; --ink: #EEF3FA; --muted: #A1AFC6;
-    --deal: #3FD08E; --close: #F2B83A; --over: #F2727F; --link: #82B4F5; --hl: #FFD23F; --hl-ink: #0A1322;
-    --deal-ink: #3FD08E; --close-ink: #F2B83A; --over-ink: #F2727F; --link-ink: #82B4F5;
-    --status-over: #A1AFC6; --bar-normal: #5A6A85; --bar-over: #A1AFC6;
-    --band: #163460; --band-ink: #EEF3FA; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #33558C;
+    --page: #0E0F11; --surface: #15171A; --rule: #2A2C31; --ink: #E8E9EC; --muted: #A3A7B0;
+    --deal: #3FD08E; --close: #F2B83A; --over: #F2727F; --link: #7FB2FF; --hl: #FFD23F; --hl-ink: #0E0F11;
+    --deal-ink: #3FD08E; --close-ink: #F2B83A; --over-ink: #F2727F; --link-ink: #7FB2FF;
+    --status-over: #A3A7B0; --bar-normal: #6B707A; --bar-over: #A3A7B0;
+    --band: #1B1E23; --band-ink: #E8E9EC; --band-muted: #B4B8C0; --band-link: #7FB2FF; --band-rule: #2A2C31;
     --btn: #3FD08E; --btn-ink: #06281C; --btn-hover: #7BE0B2;
     --tint-deal: rgba(63,208,142,0.08); --tint-close: transparent; --deal-on-tint: #3FD08E; --close-on-tint: #F2B83A;
-    --pill-deal-bg: rgba(63,208,142,0.16); --pill-deal-ink: #3FD08E; --pill-deal-border: transparent; --pill-blue-bg: rgba(130,180,245,0.16); --pill-blue-ink: #82B4F5;
-    --water: #0A1322; --land: #15223A; --land-line: #2F4468; --pin-grey: #7C8CA6;
+    --pill-deal-bg: rgba(63,208,142,0.16); --pill-deal-ink: #3FD08E; --pill-deal-border: transparent; --pill-blue-bg: rgba(127,178,255,0.16); --pill-blue-ink: #7FB2FF;
+    --water: #111316; --land: #1B1E23; --land-line: #33373E; --pin-grey: #7A7F89;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #0A1322; --surface: #111C30; --rule: #233350; --ink: #EEF3FA; --muted: #A1AFC6;
-  --deal: #3FD08E; --close: #F2B83A; --over: #F2727F; --link: #82B4F5; --hl: #FFD23F; --hl-ink: #0A1322;
-  --deal-ink: #3FD08E; --close-ink: #F2B83A; --over-ink: #F2727F; --link-ink: #82B4F5;
-  --status-over: #A1AFC6; --bar-normal: #5A6A85; --bar-over: #A1AFC6;
-  --band: #163460; --band-ink: #EEF3FA; --band-muted: #C5D3E8; --band-link: #9CC8FF; --band-rule: #33558C;
+  --page: #0E0F11; --surface: #15171A; --rule: #2A2C31; --ink: #E8E9EC; --muted: #A3A7B0;
+  --deal: #3FD08E; --close: #F2B83A; --over: #F2727F; --link: #7FB2FF; --hl: #FFD23F; --hl-ink: #0E0F11;
+  --deal-ink: #3FD08E; --close-ink: #F2B83A; --over-ink: #F2727F; --link-ink: #7FB2FF;
+  --status-over: #A3A7B0; --bar-normal: #6B707A; --bar-over: #A3A7B0;
+  --band: #1B1E23; --band-ink: #E8E9EC; --band-muted: #B4B8C0; --band-link: #7FB2FF; --band-rule: #2A2C31;
   --btn: #3FD08E; --btn-ink: #06281C; --btn-hover: #7BE0B2;
   --tint-deal: rgba(63,208,142,0.08); --tint-close: transparent; --deal-on-tint: #3FD08E; --close-on-tint: #F2B83A;
-  --pill-deal-bg: rgba(63,208,142,0.16); --pill-deal-ink: #3FD08E; --pill-deal-border: transparent; --pill-blue-bg: rgba(130,180,245,0.16); --pill-blue-ink: #82B4F5;
-  --water: #0A1322; --land: #15223A; --land-line: #2F4468; --pin-grey: #7C8CA6;
+  --pill-deal-bg: rgba(63,208,142,0.16); --pill-deal-ink: #3FD08E; --pill-deal-border: transparent; --pill-blue-bg: rgba(127,178,255,0.16); --pill-blue-ink: #7FB2FF;
+  --water: #111316; --land: #1B1E23; --land-line: #33373E; --pin-grey: #7A7F89;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 120px; }
@@ -68,10 +68,11 @@ button { font: inherit; color: inherit; }
 .muted { color: var(--muted); }
 
 /* Masthead: a dark nameplate band */
-.masthead { background: var(--band); color: var(--band-ink); }
-.mh-in { max-width: 1040px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 26px 18px 22px; }
-h1 { font: 600 48px/1.05 var(--disp); margin: 0 0 6px; letter-spacing: -0.01em; color: var(--band-ink); }
-.subline { margin: 0; color: var(--band-muted); font-size: 16px; max-width: 60ch; }
+.masthead { background: var(--band); color: var(--band-ink); border-bottom: 1px solid var(--band-rule); }
+.mh-in { max-width: 1040px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 24px; padding: 14px 18px 12px; }
+.mh-in.wide, .wrap.wide { max-width: 1150px; }
+h1 { font: 600 42px/1.05 var(--disp); margin: 0 0 2px; letter-spacing: -0.01em; color: var(--band-ink); }
+.subline { margin: 0; color: var(--band-muted); font-size: 15px; max-width: 60ch; }
 .scan { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 14px; font-size: 13px; color: var(--band-muted); text-align: right; }
 .scan .mono { color: var(--band-ink); }
 .scan a { white-space: nowrap; color: var(--band-link); }
