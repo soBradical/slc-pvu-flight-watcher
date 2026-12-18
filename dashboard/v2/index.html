@@ -562,7 +562,7 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
   .deals-layout > .almost:not(.near) { flex: 1 1 100%; margin-top: 0; }
   .deals-layout > .almost.near { display: block; box-sizing: border-box; flex: 1 1 360px; min-width: 360px; margin-top: 0; padding: 14px 16px 16px; background: var(--surface); border: 1px solid var(--rule); border-top: 6px solid var(--close); border-radius: 10px; }
   .deals-layout > .almost.near.wide { flex-basis: 100%; }
-  .near-h { font: 600 17px/1.2 var(--disp); color: var(--ink); margin: 0 0 12px; }
+  .near-h { font: 400 15px/1.2 var(--disp); color: var(--muted); margin: 0 0 12px; }
   .near-list { display: grid; grid-template-columns: repeat(var(--c, 2), minmax(0, 1fr)); gap: 6px; }
   .near-tile { display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; min-width: 0; height: 60px; padding: 0 12px; text-align: left; font: inherit; color: var(--ink); background: #F4F6F9; border: 1px solid var(--rule); border-radius: 6px; cursor: pointer; }
   .near-tile:hover { border-color: var(--muted); }
@@ -581,6 +581,16 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 /* A deal card's "Checked" line showed the browser's own triangle next to ours */
 .deal-card details.checked > summary { list-style: none; cursor: pointer; }
 .deal-card details.checked > summary::-webkit-details-marker { display: none; }
+/* Round 22: tighter gap under the masthead; the filter bar lets go at the end of the table */
+.wrap > section:first-of-type { margin-top: 8px; }
+@media (max-width: 719px) { .wrap > section:first-of-type { margin-top: 14px; } }
+
+/* Round 23: with three rows of boxes, the panel is as tall as the deal card */
+@media (min-width: 720px) {
+  .deals-layout > .almost.near.tall { align-self: stretch; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; text-align: left; }
+  .deals-layout > .almost.near.tall .near-list { flex: 1; grid-auto-rows: 1fr; }
+  .deals-layout > .almost.near.tall .near-tile { height: auto; }
+}
 </style>
 
 </head>
@@ -633,6 +643,7 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
         <p>A fare gets the first label that fits. A Bargain (65% or more below normal) is listed with the deals even when it is over. <a href="info.html">Read the full guide</a></p>
       </div>
     </details>
+    <div class="fares-box">
     <div class="bar" id="bar">
       <span class="f"><span id="tr-label">Travelers</span>
         <span class="stepper" role="group" aria-labelledby="tr-label"><button type="button" id="tr-minus" aria-label="Fewer travelers">&minus;</button><output id="tr-out" aria-live="polite">1</output><button type="button" id="tr-plus" aria-label="More travelers">+</button></span>
@@ -654,6 +665,7 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
         <button id="sort-dir" type="button" aria-label="Reverse the sort order">↑ Best first</button></span>
     </div>
     <div class="ledger" id="direct"></div>
+    </div>
     <p class="tip-line">Tip: in Google Flights, click the date to see a price calendar for nearby dates.</p>
   </section>
 
@@ -2159,6 +2171,7 @@ function renderDeals(direct, family, status, onPick) {
       rows.append(m);
     }
     almost.append(rows);
+    almost.classList.toggle("tall", plan.beside && close.length > plan.cols * 2);   // three rows: match the deal card height
   } else if (close.length) {
     almost.append(el("span", { text: "Almost there" }));
     const chipMax = window.matchMedia("(max-width: 539px)").matches ? 3 : 6;
