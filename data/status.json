@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-19T16:17:32+00:00",
- "credits_left": 587,
+ "last_run": "2026-12-19T18:47:36+00:00",
+ "credits_left": 583,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -15,7 +15,7 @@
   },
   "PVU": {
    "status": "ok",
-   "results": 86
+   "results": 87
   },
   "SLC-Hawaii": {
    "status": "ok",
@@ -24,7 +24,7 @@
   "Month": {
    "status": "ok",
    "results": 87,
-   "month": 5
+   "month": 2
   },
   "Mexico": {
    "status": "skipped"
@@ -272,6 +272,11 @@
    "usual": 102
   },
   {
+   "city": "Phoenix",
+   "price": 120,
+   "usual": 120
+  },
+  {
    "city": "Montreal",
    "price": 314,
    "usual": 340
@@ -280,11 +285,6 @@
    "city": "San Francisco",
    "price": 199,
    "usual": 195
-  },
-  {
-   "city": "Phoenix",
-   "price": 125,
-   "usual": 120
   },
   {
    "city": "Pittsburgh",
@@ -300,6 +300,31 @@
    "city": "Philadelphia",
    "price": 269,
    "usual": 249
+  },
+  {
+   "city": "Dallas",
+   "price": 195,
+   "usual": 199
+  },
+  {
+   "city": "Las Vegas",
+   "price": 107,
+   "usual": 102
+  },
+  {
+   "city": "San Francisco",
+   "price": 199,
+   "usual": 195
+  },
+  {
+   "city": "Phoenix",
+   "price": 130,
+   "usual": 120
+  },
+  {
+   "city": "Dallas",
+   "price": 195,
+   "usual": 199
   }
  ],
  "deal_checks": {
