@@ -591,6 +591,22 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
   .deals-layout > .almost.near.tall .near-list { flex: 1; grid-auto-rows: 1fr; }
   .deals-layout > .almost.near.tall .near-tile { height: auto; }
 }
+
+/* Round 24: boarding-pass strips (deal cards and the Almost there panel) */
+:root { --strip-deal-ink: #FFFFFF; --strip-near: #F2B83A; --strip-near-ink: #3A2600; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --strip-deal-ink: #0E2A1C; } }
+:root[data-theme="dark"] { --strip-deal-ink: #0E2A1C; }
+.dc-strip { box-sizing: border-box; height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px; margin: 0 -1px; border-radius: 10px 10px 0 0; background: var(--deal); color: var(--strip-deal-ink); font: 500 11px/1 "IBM Plex Sans", sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
+.dc-strip .s-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dc-strip .s-r { flex: none; white-space: nowrap; }
+.dc-strip.near-strip { background: var(--strip-near); color: var(--strip-near-ink); }
+.deal-card { padding: 0; border-top: 0; grid-row: span 4; }
+.deal-card .dc-head { padding: 12px 16px 0; }
+.deal-card .dc-mid { padding: 6px 16px 0; }
+.deal-card .dc-foot { padding: 8px 16px 14px; }
+@media (max-width: 719px) { .deal-card { grid-row: auto; } }
+.deals-layout > .almost.near { padding: 0; border-top: 0; }
+.deals-layout > .almost.near .near-list { margin: 14px 16px 16px; }
 </style>
 
 </head>
@@ -2088,6 +2104,12 @@ function alertContext(a, rows) {
 // the Close ones. Built from the same fareStatus() as the fare table, never hardcoded.
 let dealsExpanded = false;
 const fromAirport = (r, status) => checkFor(r, status)?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU";
+// Trip dates for the card strip: "Jan 21–27", or "Dec 28–Jan 3" across months (no year). CSS makes it capitals.
+const stripTrip = (a, b) => {
+  const A = new Date(a + "T12:00:00"), B = new Date(b + "T12:00:00");
+  const mon = d => d.toLocaleDateString("en-US", { month: "short" });
+  return mon(A) === mon(B) ? `${mon(A)} ${A.getDate()}–${B.getDate()}` : `${mon(A)} ${A.getDate()}–${mon(B)} ${B.getDate()}`;
+};
 function dealCard(r, family, status) {
   const st = fareStatus(r, status), v = vsInfo(r), usual = USUAL[r.key];
   const facts = [];
@@ -2102,15 +2124,16 @@ function dealCard(r, family, status) {
   const from = fromAirport(r, status);
   const check = checkedFold(checkFor(r, status), status);
   return el("div", { class: "deal-card" },
+    el("div", { class: "dc-strip" }, el("span", { class: "s-l", text: `${from} → ${r.airport || "?"}` }), el("span", { class: "s-r", text: stripTrip(r.start_date, r.end_date) })),
     el("div", { class: "dc-head" },
       el("div", { class: "dc-top" }, el("div", { class: "name", text: shownPlace(r) }), facts.length ? el("div", { class: "facts" }, ...facts) : null),
-      el("div", { class: "route", text: `${from.replace("SLC/PVU", "SLC or PVU")} → ${r.airport || "?"} · ${regionOf(r, status)}` })),
+      el("div", { class: "route", text: regionOf(r, status) })),
     el("div", { class: "dc-mid" },
       el("div", { class: "big" }, priceNode(r), el("span", { class: "per", text: "per person" })),
       family > 1 ? el("div", { class: "small num", text: `${money(r.total * family)} for ${family}` }) : null,
       el("div", { class: "save" }, el("span", { class: "savebig", text: saveBig }), saveSub)),
     el("div", { class: "dc-foot" },
-      dotted("small", `${fmtTrip(r.start_date, r.end_date)} · ${tripDetail(r)}`),
+      dotted("small", tripDetail(r)),
       el("div", { class: "note" }, check, isEstimate(r) ? el("div", { text: `Includes an estimated ${money(r.bag)} bag fee` }) : null, el("div", { text: ctx })),
       el("div", { class: "linkrow" }, el("a", { class: "gf", href: flightsLink(r, family, from), target: "_blank", rel: "noopener noreferrer",
         "aria-label": `${r.city}, ${fmtTrip(r.start_date, r.end_date)}, on Google Flights (opens in a new tab)`, text: "Google Flights" }))));
@@ -2156,7 +2179,7 @@ function renderDeals(direct, family, status, onPick) {
     almost.classList.add("near"); almost.classList.toggle("wide", !plan.beside);
     almost.style.setProperty("--c", String(plan.cols));
     const cap = plan.cols * plan.rows, boxes = close.length > cap ? close.slice(0, cap - 1) : close;
-    almost.append(el("div", { class: "near-h", text: "Almost there" }));
+    almost.append(el("div", { class: "dc-strip near-strip" }, el("span", { class: "s-l", text: `${close.length} Almost there` })));
     const rows = el("div", { class: "near-list" });
     for (const r of boxes) {
       const b = el("button", { type: "button", class: "near-tile", title: `${shownPlace(r)}: ${money(r.total)}, ${money(overLine(r, status))} over. Show in the fare table`, "aria-label": `${shownPlace(r)}, ${money(r.total)}, ${money(overLine(r, status))} over its alerts-at price. Show in the fare table` },
