@@ -607,6 +607,15 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 @media (max-width: 719px) { .deal-card { grid-row: auto; } }
 .deals-layout > .almost.near { padding: 0; border-top: 0; }
 .deals-layout > .almost.near .near-list { margin: 14px 16px 16px; }
+
+/* Round 25: monospace is for data only (prices, percentages, codes, dates); words and sentences are sans */
+.small, .small.num, .ledger td .small, .deal-card .small, .deal-card .note, .deal-card .route { font-family: "IBM Plex Sans", sans-serif; font-variant-numeric: tabular-nums; }
+.deal-card .route { font-size: 14px; }
+.small .mono, .l2 .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.95em; }
+.chip .over, .near-tile .over { font-family: "IBM Plex Sans", sans-serif; font-variant-numeric: tabular-nums; }
+.dc-strip:not(.near-strip) { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+.near-strip { font-family: "IBM Plex Sans", sans-serif; }
+.st, .t2 { font-variant-numeric: tabular-nums; }
 </style>
 
 </head>
@@ -1400,10 +1409,12 @@ function starButton(r) {
   return b;
 }
 // A line of facts split on " · ": each short fact stays on one line, so "2h 00m out" never breaks in the middle.
-function dotted(cls, text) {
+// Pieces that are plain data (a route like "SLC → SAN", an airport code, a date like "Mar 11–17") are set in the data font.
+const isDataPiece = p => /→|^[A-Z]{3}$|^[A-Z][a-z]{2} \d/.test(p);
+function dotted(cls, text, attrs) {
   const kids = [];
-  text.split(" · ").forEach((p, i) => { if (i) kids.push(" · "); kids.push(p.length <= 28 ? el("span", { class: "nw", text: p }) : p); });
-  return el("div", { class: cls }, ...kids);
+  text.split(" · ").forEach((p, i) => { if (i) kids.push(" · "); kids.push(p.length <= 28 ? el("span", { class: isDataPiece(p) ? "nw mono" : "nw", text: p }) : p); });
+  return el("div", { ...(attrs || {}), class: cls }, ...kids);
 }
 function tripSmall(r) {   // the flight line, with "4h 05m out" kept on one line
   const t = tripDetail(r), i = t.indexOf(" out"), k = i < 0 ? -1 : t.lastIndexOf(" · ", i);
@@ -1451,7 +1462,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
     const from = check?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU";
     const place = placeLine(r, status, true);
     tr.append(...[
-      el("td", { "data-k": "dest" }, el("div", { class: "city" }, starButton(r), cityLink(r)), el("div", { class: "small", text: place, title: from === "SLC/PVU" ? "Searched from both Salt Lake and Provo; Google didn't say which airport this fare leaves from." : null })),
+      el("td", { "data-k": "dest" }, el("div", { class: "city" }, starButton(r), cityLink(r)), dotted("small", place, { title: from === "SLC/PVU" ? "Searched from both Salt Lake and Provo; Google didn't say which airport this fare leaves from." : null })),
       el("td", { class: "r num", "data-k": "fare" }, el("div", { class: "city" }, priceNode(r)),
         r.bag ? el("div", { class: "small", text: `incl. ${money(r.bag)} bag` }) : null, priceBadge(r)),
       vsCell(r),
