@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-19T02:17:59+00:00",
- "credits_left": 599,
+ "last_run": "2026-12-19T14:47:33+00:00",
+ "credits_left": 591,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -24,7 +24,7 @@
   "Month": {
    "status": "ok",
    "results": 87,
-   "month": 2
+   "month": 4
   },
   "Mexico": {
    "status": "ok",
@@ -41,9 +41,9 @@
   "Deals": {
    "status": "ok",
    "results": 30,
-   "kept": 12,
-   "new": 9,
-   "with_usual": 12
+   "kept": 15,
+   "new": 12,
+   "with_usual": 15
   }
  },
  "feeds": {
@@ -284,11 +284,6 @@
    "usual": 120
   },
   {
-   "city": "Pittsburgh",
-   "price": 249,
-   "usual": 249
-  },
-  {
    "city": "Montreal",
    "price": 314,
    "usual": 340
@@ -296,7 +291,12 @@
   {
    "city": "San Francisco",
    "price": 199,
-   "usual": 194
+   "usual": 195
+  },
+  {
+   "city": "Pittsburgh",
+   "price": 259,
+   "usual": 249
   },
   {
    "city": "Austin",
@@ -304,34 +304,9 @@
    "usual": 252
   },
   {
-   "city": "Philadelphia",
-   "price": 269,
-   "usual": 249
-  },
-  {
    "city": "Las Vegas",
-   "price": 107,
+   "price": 116,
    "usual": 102
-  },
-  {
-   "city": "San Francisco",
-   "price": 199,
-   "usual": 194
-  },
-  {
-   "city": "Phoenix",
-   "price": 125,
-   "usual": 120
-  },
-  {
-   "city": "Montreal",
-   "price": 339,
-   "usual": 340
-  },
-  {
-   "city": "Dallas",
-   "price": 195,
-   "usual": 199
   },
   {
    "city": "Saint Croix",
@@ -1162,7 +1137,7 @@
   "direct|Seattle|United States": 195,
   "direct|Denver|United States": 135,
   "direct|San Diego|United States": 177,
-  "direct|San Francisco|United States": 174,
+  "direct|San Francisco|United States": 175,
   "direct|Boston|United States": 270,
   "direct|New York|United States": 270,
   "direct|Portland|United States": 213,
@@ -1175,9 +1150,9 @@
   "direct|Philadelphia|United States": 224,
   "direct|Toronto|Canada": 340,
   "direct|Austin|United States": 226,
-  "direct|Nashville|United States": 265,
+  "direct|Nashville|United States": 256,
   "direct|Montreal|Canada": 306,
-  "direct|Houston|United States": 237,
+  "direct|Houston|United States": 243,
   "direct|Charleston|United States": 270,
   "direct|Dallas|United States": 179,
   "direct|San Antonio|United States": 195,
@@ -1193,7 +1168,7 @@
   "direct|Santa Barbara|United States": 135,
   "direct|Baltimore|United States": 270,
   "direct|Pittsburgh|United States": 224,
-  "direct|Detroit|United States": 265,
+  "direct|Detroit|United States": 267,
   "direct|Minneapolis|United States": 235,
   "direct|Santa Fe|United States": 135,
   "direct|Charlotte|United States": 270,
@@ -1290,7 +1265,8 @@
   "direct|Valdosta|United States": 195,
   "direct|Ocean City|United States": 195,
   "direct|La Romana|Dominican Republic": 500,
-  "direct|Governor's Harbour|Bahamas": 500
+  "direct|Governor's Harbour|Bahamas": 500,
+  "direct|Fort Smith|United States": 195
  },
  "history_files": [
   "data/history/prices-2026-11.csv",
@@ -1469,7 +1445,8 @@
   "direct|La Romana|Dominican Republic": "Caribbean & Central America",
   "direct|Cap-Haitien|Haiti": "Not watched",
   "direct|Governor's Harbour|Bahamas": "Caribbean & Central America",
-  "direct|Faro|Portugal": "Not watched"
+  "direct|Faro|Portugal": "Not watched",
+  "direct|Fort Smith|United States": "Central US"
  },
  "places": {
   "Kenai|United States": [
