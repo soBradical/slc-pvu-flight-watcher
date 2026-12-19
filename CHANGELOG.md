@@ -73,7 +73,6 @@ item to that day's entry once it's done.
 
 **Alert prices and alerts**
 
-- [ ] **Guide search-budget line after Jan 8:** once twice-daily mode and the paid plan end on Jan 8, 2027, remove "For now there are extra searches, so the count at the top can be higher." from the Guide's "A monthly search budget" card (`info.html`; today only in the v2 Guide).
 - [ ] **If the alert rules change, update the info page sample.** `info.html` hard-codes the sample row (Tampa, alerts at $278, "Close · $21 over") and the legend and info wording of the four statuses. Change them together with the 15% close rule, the 10% under usual, or the alert prices.
 - [ ] **Alert prices:** recheck every alert price, including `CITY_CEILINGS` (Dec 8), against
   `data/history/prices-*.csv`. Philadelphia and Pittsburgh: their $249 fares sit under Google's
@@ -159,9 +158,14 @@ item to that day's entry once it's done.
 
 ## 2026-12-18
 
+### Added
+
+- **Fallback pages (`dashboard/index-old.html`, `dashboard/info-old.html`):** the previous fares page and Guide, kept in case the new ones have a problem. They link to each other, not to the new pages. Why: going back is then a file rename. Delete them, and the `dashboard/v2/` preview, once the new pages have run for a few days.
+
 ### Changed
 
 - **Map button and note:** the map button now says "Deals & close" (it said "Deals & close only"), and the note under the map says "Starred places always show." The filter always kept starred places on the map, so the old wording was wrong: Orlando showed as a grey pin at $419 against a $290 alerts-at price because it is starred. The Guide's price-map line says the same.
+- **New fares page and Guide:** the redesign that was in `dashboard/v2/` is now `dashboard/index.html` and `dashboard/info.html`. Prices, thresholds, status rules, alerts, the schedule and the stored data are unchanged; it reads the same files and keeps the same saved settings (stars, travelers, theme, map). What is different: the deals at the top are cards with a green strip (route and dates), and the close fares sit beside them in an amber "Almost there" panel (chips on phones); each table row has a status line, deal rows have a green edge, and the filter bar stays at the top until the table ends; on phones each fare is a card with its own sort choices; the map legend shows ↓ Price drop and ★ Lowest seen; the Region view names any region 5% or more away from usual; and monospace is now only for prices, percentages, codes and dates. The Guide was updated to match, and its wording on flight length, long layovers and the Recent alerts statuses was corrected. Why: the preview ran on real data from Dec 15 to Dec 18 and was checked at phone and desktop widths in light and dark, with no text under 4.5:1 contrast.
 
 ## 2026-12-15
 
