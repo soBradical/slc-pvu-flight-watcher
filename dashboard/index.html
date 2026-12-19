@@ -450,8 +450,6 @@ details.howto[open] > summary::after { content: "Hide"; }
 .st.good { background: var(--pill-deal-bg); color: var(--pill-deal-ink); border: 1px solid var(--pill-deal-border); border-radius: 4px; padding: 1px 8px; white-space: normal; }
 .st.good .mk { background: var(--deal); }
 .st.over { font-weight: 600; }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .st.warning { border: 1.5px solid var(--close); border-radius: 4px; padding: 0 7px; color: var(--ink); } }
-:root[data-theme="light"] .st.warning { border: 1.5px solid var(--close); border-radius: 4px; padding: 0 7px; color: var(--ink); }
 .t2.close, .t2.over, .t2.up { color: var(--over-ink); }
 .ladderbox { background: #FFFFFF; border: 1px solid var(--rule); border-radius: 8px; padding: 6px 12px 10px; }
 :root[data-theme="dark"] .ladderbox { background: var(--surface); }
@@ -544,8 +542,6 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 .scan a.last-run .mono { font-family: "IBM Plex Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 /* Round 15: a pill around the status grows outward so the square and the text line up with the other rows */
 .ledger td[data-k="status"] .st.good { margin: -2px 0 -2px -9px; }
-:root[data-theme="light"] .ledger td[data-k="status"] .st.warning { margin: -1.5px 0 -1.5px -8.5px; }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .ledger td[data-k="status"] .st.warning { margin: -1.5px 0 -1.5px -8.5px; } }
 /* Round 16: map legend explains the ↓ and ★ marks on the price labels */
 .map-legend .key-mark { color: var(--deal-ink); font-weight: 700; margin-right: 5px; }
 /* Round 17 */
@@ -623,11 +619,11 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 /* Round 27: desktop box "$X over" at regular weight, like the phone chips */
 .near-tile .over { font-weight: 400; }
 
-/* Round 28: dark mode only. "Close" status: amber outline, soft-white regular text (light mode unchanged) */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .ledger td[data-k="status"] .st.warning { background: none; border: 1px solid #F2B83A; border-radius: 4px; padding: 1px 8px; margin: -2px 0 -2px -9px; color: #C9CCD2; font-weight: 400; white-space: nowrap; }
-}
-:root[data-theme="dark"] .ledger td[data-k="status"] .st.warning { background: none; border: 1px solid #F2B83A; border-radius: 4px; padding: 1px 8px; margin: -2px 0 -2px -9px; color: #C9CCD2; font-weight: 400; white-space: nowrap; }
+/* Round 28: Close is a square plus plain text, like Over and Normal. Deal is the only filled, bold status. */
+.ledger td[data-k="status"] .st.warning { background: none; border: 0; padding: 0; margin: 0; color: var(--ink); font-weight: 500; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ledger td[data-k="status"] .st.warning { color: #C9CCD2; } }
+:root[data-theme="dark"] .ledger td[data-k="status"] .st.warning { color: #C9CCD2; }
+.ledger td[data-k="status"] .st.over, .ledger td[data-k="status"] .st.neutral { font-weight: 500; }
 </style>
 
 </head>
