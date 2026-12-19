@@ -635,6 +635,9 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .m-only .l3.k-warning .lab { color: #C9CCD2; } }
 :root[data-theme="dark"] .m-only .l3.k-warning .lab { color: #C9CCD2; }
 @media (max-width: 379px) { .m-only .l3 { font-size: 13px; } .m-only .l3 .lab { gap: 6px; } }
+
+/* Round 30: phone cards: the Google Flights link sits at the right edge, in the same place on every card */
+@media (max-width: 719px) { .m-only .l4 > a:last-child { margin-left: auto; } }
 </style>
 
 </head>
