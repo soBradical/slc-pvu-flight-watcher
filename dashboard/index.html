@@ -622,6 +622,12 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 
 /* Round 27: desktop box "$X over" at regular weight, like the phone chips */
 .near-tile .over { font-weight: 400; }
+
+/* Round 28: dark mode only. "Close" status: amber outline, soft-white regular text (light mode unchanged) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ledger td[data-k="status"] .st.warning { background: none; border: 1px solid #F2B83A; border-radius: 4px; padding: 1px 8px; margin: -2px 0 -2px -9px; color: #C9CCD2; font-weight: 400; white-space: nowrap; }
+}
+:root[data-theme="dark"] .ledger td[data-k="status"] .st.warning { background: none; border: 1px solid #F2B83A; border-radius: 4px; padding: 1px 8px; margin: -2px 0 -2px -9px; color: #C9CCD2; font-weight: 400; white-space: nowrap; }
 </style>
 
 </head>
