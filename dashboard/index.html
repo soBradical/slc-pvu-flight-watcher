@@ -624,6 +624,17 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ledger td[data-k="status"] .st.warning { color: #C9CCD2; } }
 :root[data-theme="dark"] .ledger td[data-k="status"] .st.warning { color: #C9CCD2; }
 .ledger td[data-k="status"] .st.over, .ledger td[data-k="status"] .st.neutral { font-weight: 500; }
+
+/* Round 29: phone status line: a square before the status word, same colours as the table */
+.m-only .l3 .lab { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; }
+.m-only .l3 .mk { width: 9px; height: 9px; flex: none; display: inline-block; transform: translateY(0.5px); }
+.m-only .l3.k-good .lab { color: var(--deal-ink); font-weight: 600; } .m-only .l3.k-good .mk { background: var(--deal); }
+.m-only .l3.k-warning .lab { color: var(--ink); } .m-only .l3.k-warning .mk { background: var(--close); }
+.m-only .l3.k-over .lab { color: var(--status-over); } .m-only .l3.k-over .mk { background: var(--mark-over); }
+.m-only .l3.k-neutral .lab { color: var(--muted); } .m-only .l3.k-neutral .mk { background: transparent; border: 1.5px solid var(--muted); box-sizing: border-box; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .m-only .l3.k-warning .lab { color: #C9CCD2; } }
+:root[data-theme="dark"] .m-only .l3.k-warning .lab { color: #C9CCD2; }
+@media (max-width: 379px) { .m-only .l3 { font-size: 13px; } .m-only .l3 .lab { gap: 6px; } }
 </style>
 
 </head>
@@ -1297,12 +1308,12 @@ function statusCell(r, status) {
 // The same status as a sentence, for the phone rows.
 function statusSentence(r, status) {
   const st = fareStatus(r, status), v = vsInfo(r), line = money(alertAt(r, status)), usual = v ? `; usual is ${money(v.usual)}` : "";
-  const lab = t => el("span", { class: "lab", text: t });
+  const lab = t => el("span", { class: "lab" }, el("span", { class: "mk" }), t);
   const u = v ? ` · usual ${money(v.usual)}` : "";
-  if (st.kind === "bargain") return el("div", { class: "l3" }, lab("Bargain"), ` · ${r.discount_pct}% below usual${u}`);
-  if (st.kind === "deal") return el("div", { class: "l3" }, lab("Deal"), st.under === 0 ? ` · at alerts-at ${line}${u}` : ` · ${money(st.under)} under alerts-at ${line}${u}`);
-  if (st.kind === "usual") return el("div", { class: "l3" }, lab("Normal price"), u);
-  return el("div", { class: "l3" }, lab(st.kind === "close" ? "Close" : "Over"), ` · ${money(st.over)} ${st.kind === "close" ? "over" : "above"} alerts-at ${line}${u}`);
+  if (st.kind === "bargain") return el("div", { class: "l3 k-good" }, lab("Bargain"), ` · ${r.discount_pct}% below usual${u}`);
+  if (st.kind === "deal") return el("div", { class: "l3 k-good" }, lab("Deal"), st.under === 0 ? ` · at alerts-at ${line}${u}` : ` · ${money(st.under)} under alerts-at ${line}${u}`);
+  if (st.kind === "usual") return el("div", { class: "l3 k-neutral" }, lab("Normal price"), u);
+  return el("div", { class: "l3 k-" + (st.kind === "close" ? "warning" : "over") }, lab(st.kind === "close" ? "Close" : "Over"), ` · ${money(st.over)} ${st.kind === "close" ? "over" : "above"} alerts-at ${line}${u}`);
 }
 // Sort keys for the fare tables. Ties fall back to "closest to a deal", then destination.
 const SORTS = {
