@@ -616,6 +616,9 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 .dc-strip:not(.near-strip) { font-family: "IBM Plex Mono", ui-monospace, monospace; }
 .near-strip { font-family: "IBM Plex Sans", sans-serif; }
 .st, .t2 { font-variant-numeric: tabular-nums; }
+
+/* Round 26: phone "Almost there" chips: "$X over" like the desktop boxes (regular, muted) */
+.chip .over { font-weight: 400; color: var(--muted); }
 </style>
 
 </head>
@@ -1413,7 +1416,7 @@ function starButton(r) {
 const isDataPiece = p => /→|^[A-Z]{3}$|^[A-Z][a-z]{2} \d/.test(p);
 function dotted(cls, text, attrs) {
   const kids = [];
-  text.split(" · ").forEach((p, i) => { if (i) kids.push(" · "); kids.push(p.length <= 28 ? el("span", { class: isDataPiece(p) ? "nw mono" : "nw", text: p }) : p); });
+  text.split(" · ").forEach((p, i) => { if (i) kids.push(" · "); kids.push(p.length <= 28 || isDataPiece(p) ? el("span", { class: isDataPiece(p) ? "nw mono" : "nw", text: p }) : p); });
   return el("div", { ...(attrs || {}), class: cls }, ...kids);
 }
 function tripSmall(r) {   // the flight line, with "4h 05m out" kept on one line
@@ -1421,7 +1424,7 @@ function tripSmall(r) {   // the flight line, with "4h 05m out" kept on one line
   return k < 0 ? el("div", { class: "small", text: t }) : el("div", { class: "small" }, t.slice(0, k + 3), el("span", { class: "nw", text: t.slice(k + 3, i + 4) }), t.slice(i + 4));
 }
 function mobileCell(r, family, status) {
-  const from = fromAirport(r, status).replace("SLC/PVU", "SLC or PVU");
+  const from = fromAirport(r, status);
   const route = r.airport ? `${from} → ${r.airport}` : from;
   const fact = rowFact(r, status, true);
   return el("td", { class: "m-only", "data-k": "m" },
@@ -2228,7 +2231,7 @@ function renderDeals(direct, family, status, onPick) {
 
 // "SJU · Puerto Rico": the destination airport, then the country or territory (once), or the region for US cities.
 function placeLine(r, status, withRoute = false) {
-  const from = fromAirport(r, status).replace("SLC/PVU", "SLC or PVU");
+  const from = fromAirport(r, status);
   const first = withRoute ? (r.airport ? `${from} → ${r.airport}` : from) : r.airport;
   return [first, regionOf(r, status)].filter(Boolean).join(" · ");   // the region, named as in the Region filter
 }
