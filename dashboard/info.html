@@ -155,6 +155,9 @@ nav.toc a:hover { color: var(--link-ink); }
 .callout .statusbox { }
 .callout .sentence { display: none; } .callout .mono .small { font-family: "IBM Plex Sans", sans-serif; }
 @media (max-width: 719px) { .callout .row { display: none; } .callout .sentence { display: block; } .callout .sentence .l1 { font-size: 19px; } .callout .sentence .l2 { color: var(--muted); font-size: 15px; } .callout .sentence .l3 { margin-top: 6px; } }
+.callout .sentence .l3 .slab { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; color: var(--ink); } .callout .sentence .l3 .mk { width: 9px; height: 9px; flex: none; display: inline-block; background: var(--close); transform: translateY(0.5px); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .callout .sentence .l3 .slab { color: #C9CCD2; } }
+:root[data-theme="dark"] .callout .sentence .l3 .slab { color: #C9CCD2; }
 .st.warning { color: var(--close-ink); } .st.warning .mk { background: var(--close); }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .st.warning { border: 1.5px solid var(--close); border-radius: 4px; padding: 0 7px; color: var(--ink); } }
 :root[data-theme="light"] .st.warning { border: 1.5px solid var(--close); border-radius: 4px; padding: 0 7px; color: var(--ink); }
@@ -251,7 +254,7 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
       <div class="sentence">
         <div class="l1"><b>Tampa, FL</b> &mdash; <span class="mono">$299</span></div>
         <div class="l2"><span class="mono">SLC &rarr; TPA</span> &middot; <span class="mono">Jan 17&ndash;Jan 26</span> &middot; Delta &middot; nonstop &middot; 4h 05m out</div>
-        <div class="l3"><b>Close</b> &middot; $21 over alerts-at $278 &middot; usual $309</div>
+        <div class="l3 k-warning"><span class="slab"><span class="mk"></span>Close</span> &middot; $21 over alerts-at $278 &middot; usual $309</div>
       </div>
     </div>
     <div class="prose">
