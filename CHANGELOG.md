@@ -160,22 +160,14 @@ item to that day's entry once it's done.
 
 ### Added
 
-- **Fallback pages (`dashboard/index-old.html`, `dashboard/info-old.html`):** the previous fares page and Guide, kept in case the new ones have a problem. They link to each other, not to the new pages. Why: going back is then a file rename. Delete them, and the `dashboard/v2/` preview, once the new pages have run for a few days.
+- **Fallback pages (`dashboard/index-old.html`, `dashboard/info-old.html`):** the previous fares page and Guide, kept in case the new ones have a problem. They link to each other, not to the new pages. Why: going back is then a file rename. Delete them once the new pages have run for a few days.
 
 ### Changed
 
 - **Map button and note:** the map button now says "Deals & close" (it said "Deals & close only"), and the note under the map says "Starred places always show." The filter always kept starred places on the map, so the old wording was wrong: Orlando showed as a grey pin at $419 against a $290 alerts-at price because it is starred. The Guide's price-map line says the same.
-- **New fares page and Guide:** the redesign that was in `dashboard/v2/` is now `dashboard/index.html` and `dashboard/info.html`. Prices, thresholds, status rules, alerts, the schedule and the stored data are unchanged; it reads the same files and keeps the same saved settings (stars, travelers, theme, map). What is different: the deals at the top are cards with a green strip (route and dates), and the close fares sit beside them in an amber "Almost there" panel (chips on phones); each table row has a status line, deal rows have a green edge, and the filter bar stays at the top until the table ends; on phones each fare is a card with its own sort choices; the map legend shows ↓ Price drop and ★ Lowest seen; the Region view names any region 5% or more away from usual; and monospace is now only for prices, percentages, codes and dates. The Guide was updated to match, and its wording on flight length, long layovers and the Recent alerts statuses was corrected. Why: the preview ran on real data from Dec 15 to Dec 18 and was checked at phone and desktop widths in light and dark, with no text under 4.5:1 contrast.
+- **New fares page and Guide:** `dashboard/index.html` and `dashboard/info.html` have a new look. Prices, thresholds, status rules, alerts, the schedule and the stored data are unchanged; it reads the same files and keeps the same saved settings (stars, travelers, theme, map). What is different: the deals at the top are cards with a green strip (route and dates), and the close fares sit beside them in an amber "Almost there" panel (chips on phones); each table row has a status line, deal rows have a green edge, and the filter bar stays at the top until the table ends; on phones each fare is a card with its own sort choices; the map legend shows ↓ Price drop and ★ Lowest seen; the Region view names any region 5% or more away from usual; and monospace is now only for prices, percentages, codes and dates. The Guide was updated to match, and its wording on flight length, long layovers and the Recent alerts statuses was corrected. Why: the new look was tried on real data first, and checked at phone and desktop widths in light and dark, with no text under 4.5:1 contrast.
 
 ## 2026-12-15
-
-### Added
-
-- **Redesign preview (`dashboard/v2/`):** a new look for the fares page and the Guide, built
-  next to the current pages without changing them. It reads the same data, uses the same
-  prices, thresholds and status rules, and shares the same saved settings (stars, travelers,
-  theme, map). The live pages don't link to it. Why: to see the redesign on real data, on a
-  phone and on a desktop, before deciding what to move over.
 
 ### Fixed
 
