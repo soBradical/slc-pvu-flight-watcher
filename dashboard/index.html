@@ -474,7 +474,6 @@ html.fx-barlow .deal-card .big { font-family: "Barlow Condensed", "IBM Plex Mono
 .dc-foot { padding-top: 8px; }
 .dc-head { align-content: start; }
 .deal-card .dc-foot .linkrow { margin-top: auto; }
-.bsl { font: 600 12px "IBM Plex Sans", sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); align-self: center; }
 .deal-card .save { align-items: baseline; }
 .sysbox > summary::after { content: "Show"; margin-left: auto; font-weight: 500; font-size: 13px; color: var(--link-ink); }
 .sysbox[open] > summary::after { content: "Hide"; }
@@ -646,6 +645,10 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 .dc-strip { font-size: 14px; font-weight: 500; letter-spacing: 0; line-height: 1; }
 .dc-strip .sp { font-size: 0; letter-spacing: 0; }
 .dc-strip .arr { margin: 0 3px; }
+
+/* Round 33: bigger Google Flights text on the deal cards; the button sits at the card bottom when two cards share a row below 720px */
+.deal-card a.gf { font-size: 16px; }
+@media (max-width: 719px) { .deal-card .dc-foot { flex: 1 1 auto; } }
 </style>
 
 </head>
@@ -2203,7 +2206,7 @@ function renderDeals(direct, family, status, onPick) {
   const pctOf = r => { const k = fareStatus(r, status).kind, v = vsInfo(r); return k === "bargain" ? Number(r.discount_pct) || 0 : v && v.pct < 0 ? -v.pct : -1; };
   let best = null;
   for (const r of deals) { const k = [pctOf(r), fareStatus(r, status).under ?? 0]; if (!best || k[0] > best.k[0] || (k[0] === best.k[0] && k[1] > best.k[1])) best = { r, k }; }
-  for (const r of shown) { const card = dealCard(r, family, status); if (best && r === best.r) { card.classList.add("lead"); if (deals.length > 1) card.querySelector(".savebig")?.after(el("span", { class: "bsl", text: "Biggest saving" })); } grid.append(card); }
+  for (const r of shown) { const card = dealCard(r, family, status); if (best && r === best.r) { card.classList.add("lead"); } grid.append(card); }
   if (shown.length < deals.length) {
     const rest = deals.slice(shown.length), names = rest.map(r => r.city);
     const btn = el("button", { type: "button", text: `See ${rest.length} more deal${rest.length === 1 ? "" : "s"}: ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}` });
