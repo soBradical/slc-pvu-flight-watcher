@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-20T16:17:34+00:00",
- "credits_left": 559,
+ "last_run": "2026-12-20T18:47:28+00:00",
+ "credits_left": 555,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -11,7 +11,7 @@
  "searches": {
   "general": {
    "status": "ok",
-   "results": 86
+   "results": 87
   },
   "PVU": {
    "status": "ok",
@@ -24,7 +24,7 @@
   "Month": {
    "status": "ok",
    "results": 87,
-   "month": 3
+   "month": 4
   },
   "Mexico": {
    "status": "skipped"
@@ -303,7 +303,7 @@
   },
   {
    "city": "Las Vegas",
-   "price": 107,
+   "price": 116,
    "usual": 102
   }
  ],
