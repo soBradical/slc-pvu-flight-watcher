@@ -641,6 +641,11 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 
 /* Round 31: map footer: the zoom tip is on the right beside the first note, and starts at the left once it drops to its own line */
 .map-note2 .zoom-tip { margin-left: 0; text-align: left; }
+
+/* Round 32: strips: 14px / 500, no letter-spacing, same 24px height; the arrow has 3px gaps in place of spaces */
+.dc-strip { font-size: 14px; font-weight: 500; letter-spacing: 0; line-height: 1; }
+.dc-strip .sp { font-size: 0; letter-spacing: 0; }
+.dc-strip .arr { margin: 0 3px; }
 </style>
 
 </head>
@@ -2160,7 +2165,7 @@ function dealCard(r, family, status) {
   const from = fromAirport(r, status);
   const check = checkedFold(checkFor(r, status), status);
   return el("div", { class: "deal-card" },
-    el("div", { class: "dc-strip" }, el("span", { class: "s-l", text: `${from} → ${r.airport || "?"}` }), el("span", { class: "s-r", text: stripTrip(r.start_date, r.end_date) })),
+    el("div", { class: "dc-strip" }, el("span", { class: "s-l" }, from, el("span", { class: "sp", text: " " }), el("span", { class: "arr", text: "→" }), el("span", { class: "sp", text: " " }), r.airport || "?"), el("span", { class: "s-r", text: stripTrip(r.start_date, r.end_date) })),
     el("div", { class: "dc-head" },
       el("div", { class: "dc-top" }, el("div", { class: "name", text: shownPlace(r) }), facts.length ? el("div", { class: "facts" }, ...facts) : null),
       el("div", { class: "route", text: regionOf(r, status) })),
