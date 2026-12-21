@@ -653,12 +653,14 @@ table.alerts .st.good, table.alerts .st.warning, table.alerts .st.over { backgro
 /* Round 34: the footer note uses the full width instead of wrapping at 68 characters */
 footer .note { max-width: none; }
 
-/* Round 35: "Almost there" tag at the start of the chip row: amber outline, chip background, no fill colour */
+/* Round 35: "Almost there" tag at the start of the chip row: amber outline, chip background, same type as the chips */
 :root { --tag-line: rgba(212,144,10,0.6); --tag-num: #8A5A00; --tag-words: #142036; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tag-line: rgba(242,184,58,0.55); --tag-num: #F2B83A; --tag-words: #C9CCD2; } }
 :root[data-theme="dark"] { --tag-line: rgba(242,184,58,0.55); --tag-num: #F2B83A; --tag-words: #C9CCD2; }
-.almost .near-tag { box-sizing: border-box; display: inline-flex; align-items: center; gap: 0.4em; min-height: 41px; padding: 0 12px; border: 1px solid var(--tag-line); border-radius: 4px; background: var(--surface); color: var(--tag-words); font: 500 11px "IBM Plex Sans", sans-serif; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
-.almost .near-tag b { font-weight: 500; color: var(--tag-num); }
+.almost .near-tag { box-sizing: border-box; display: inline-flex; align-items: center; gap: 0.4em; min-height: 41px; padding: 0 12px; border: 1px solid var(--tag-line); border-radius: 4px; background: var(--surface); color: var(--tag-words); font: 400 14px "IBM Plex Sans", system-ui, sans-serif; white-space: nowrap; }
+.almost .near-tag { color: var(--muted); }
+.almost .near-tag b { font-weight: 700; color: var(--tag-num); }
+.almost .near-tag b { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
 </style>
 
 </head>
