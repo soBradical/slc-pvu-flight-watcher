@@ -241,7 +241,7 @@ class TestCeilingsAndFees(unittest.TestCase):
         self.assertEqual(shipped.AREA_SCANS_FROM, "2026-12-27")
         self.assertEqual((shipped.MONTH_SCAN_DAYS, shipped.MONTH_SCAN_DAILY_FROM), ("Tue,Wed,Thu", "2026-12-27"))
         self.assertEqual((shipped.TWICE_DAILY_FROM, shipped.TWICE_DAILY_UNTIL), ("2026-12-08", "2027-01-08"))
-        self.assertEqual((shipped.DEAL_CHECK_BUDGET, shipped.DEAL_CHECK_BUDGET_TWICE_DAILY), (30, 100))
+        self.assertEqual((shipped.DEAL_CHECK_BUDGET, shipped.DEAL_CHECK_BUDGET_TWICE_DAILY), (30, 60))
         self.assertEqual(shipped.ALSO_WATCHED_ABROAD, {"Canada"})
         self.assertTrue(shipped.PVU_SEARCH)
         self.assertEqual(shipped.CITY_CEILINGS, {
@@ -400,7 +400,7 @@ class TestCarryOnPricing(InTempDir):
     def test_bags_param_sent_only_when_asked(self):
         m = load(stub_network=False)
         urls = []
-        m.urlopen = lambda req, timeout=0: (urls.append(req.full_url), FakeResp(b'{"destinations": []}'))[1]
+        m.urlopen = lambda req, timeout=0: (urls.append(req.full_url), FakeResp(b'{"destinations": [{"name": "Las Vegas"}]}'))[1]
         m.fetch_explore_deals(2, bags=1)
         m.fetch_explore_deals(2)
         self.assertIn("bags=1", urls[0])
@@ -868,7 +868,13 @@ class TestDealCheckOnAlerts(InTempDir):
         m = self.env(price=150, credits=None)
         self.quiet(m.run)
         self.assertEqual(self.calls, [])
-        self.assertEqual(self.pushes, [])
+        # A skipped run is never silent: one error push, and the dashboard says "problem", not "out of credits".
+        self.assertEqual(len(self.pushes), 1)
+        self.assertIn("quota check failed", self.pushes[0][1])
+        with open("status.json") as fh:
+            saved = json.load(fh)
+        self.assertFalse(saved["out_of_credits"])
+        self.assertTrue(any("quota check failed" in e for e in saved["errors"]))
         conn = m.init_db()
         self.assertTrue(m.out_of_credits(conn))
         self.assertFalse(m.can_afford_deal_check(conn))
@@ -1321,7 +1327,7 @@ class TestManualCommands(InTempDir):
     def test_explore_month(self):
         m = load(stub_network=False)
         urls = []
-        m.urlopen = lambda req, timeout=0: (urls.append(req.full_url), FakeResp(b'{"destinations": []}'))[1]
+        m.urlopen = lambda req, timeout=0: (urls.append(req.full_url), FakeResp(b'{"destinations": [{"name": "Las Vegas"}]}'))[1]
         m.fetch_explore_deals(2)
         self.assertIn("travel_mode=1", urls[0])
         self.assertNotIn("month=", urls[0])
@@ -1438,7 +1444,7 @@ class TestManualCommands(InTempDir):
         m = load(stub_network=False)
         urls = []
         m.SERPAPI_KEY = "k"
-        m.urlopen = lambda req, timeout=0: (urls.append(req.full_url), FakeResp(b'{"destinations": []}'))[1]
+        m.urlopen = lambda req, timeout=0: (urls.append(req.full_url), FakeResp(b'{"destinations": [{"name": "Las Vegas"}]}'))[1]
         m.fetch_explore_deals(2, extra={"interest": "/m/0b3yr"})
         m.fetch_explore_deals(2, extra={"max_price": 300})
         self.assertNotIn("travel_mode", urls[0])
@@ -1738,6 +1744,88 @@ class TestBagEstimate(unittest.TestCase):
         m.fix_stored_checks(conn)
         m.fix_stored_checks(conn)
         self.assertEqual(json.loads(conn.execute("SELECT data FROM deal_checks").fetchone()[0])["price"], 205)
+
+
+class TestReviewFixes(InTempDir):
+    """Fixes from the Dec 22 review: partial deal checks, empty answers, the quota retry, safe status writes."""
+
+    def put_check(self, conn, key, data, hours_ago=1):
+        when = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat(timespec="seconds")
+        conn.execute("INSERT OR REPLACE INTO deal_checks (deal_key, checked_at, data) VALUES (?, ?, ?)",
+                     (key, when, json.dumps({**data, "checked_at": when})))
+        conn.commit()
+
+    def test_only_finished_deal_checks_are_reused(self):
+        m = load()
+        conn = m.init_db()
+        self.put_check(conn, "done", {"status": "ok", "out": {"from": "SLC"}, "price": 300})
+        self.put_check(conn, "none", {"status": "no-flights"})
+        self.put_check(conn, "partial", {"status": "partial", "out": {"from": "SLC"}, "price": 300})
+        self.put_check(conn, "failed", {"status": "partial", "out": {"from": "SLC"}, "error": "HTTP 429"})
+        self.put_check(conn, "old", {"status": "ok", "out": {"from": "SLC"}}, hours_ago=30)
+        self.assertIsNotNone(m._cached_deal_check(conn, "done"))
+        self.assertIsNotNone(m._cached_deal_check(conn, "none"))
+        self.assertIsNone(m._cached_deal_check(conn, "partial"))
+        self.assertIsNone(m._cached_deal_check(conn, "failed"))
+        self.assertIsNone(m._cached_deal_check(conn, "old"))
+        conn.close()
+
+    def test_an_answer_without_destinations_counts_as_empty_results(self):
+        m = load(stub_network=False)
+        m.STATUS = {"searches": {}, "feeds": {}}
+        m.urlopen = lambda req, timeout=0: FakeResp(b'{"search_metadata": {"status": "Success"}}')
+        with self.assertRaises(RuntimeError) as ctx:
+            m.fetch_explore_deals(2)
+        self.assertTrue(m.is_empty_results(ctx.exception))
+        conn = m.init_db()
+        self.quiet(m.safe_fetch, "SLC-Hawaii", 2, conn=conn)
+        self.assertEqual(m.STATUS["searches"]["SLC-Hawaii"], {"status": "empty", "runs_in_a_row": 1})
+
+    def test_a_deals_answer_without_deals_counts_as_empty_results(self):
+        m = load()
+        m.STATUS = {"searches": {}, "feeds": {}}
+        m.fetch_deals = lambda departure: {"search_metadata": {"status": "Success"}}
+        conn = m.init_db()
+        result, _ = self.quiet(m.fetch_deal_destinations, conn)
+        self.assertEqual(result, [])
+        self.assertEqual(m.STATUS["searches"]["Deals"], {"status": "empty", "runs_in_a_row": 1})
+
+    def test_status_is_written_whole_or_not_at_all(self):
+        m = load()
+        with open("status.json", "w") as fh:
+            fh.write("old")
+        m.write_text_atomic("status.json", "new")
+        self.assertEqual(open("status.json").read(), "new")
+        self.assertFalse(os.path.exists("status.json.tmp"))
+        real_replace = os.replace
+        def broken(src, dst):
+            raise OSError("stopped")
+        os.replace = broken
+        try:
+            with self.assertRaises(OSError):
+                m.write_text_atomic("status.json", "half")
+        finally:
+            os.replace = real_replace
+        self.assertEqual(open("status.json").read(), "new", "the old file is untouched")
+
+    def test_the_quota_check_tries_twice(self):
+        m = load(stub_network=False)
+        m.time.sleep = lambda seconds: None
+        calls = []
+        def flaky(req, timeout=0):
+            calls.append(1)
+            if len(calls) == 1:
+                raise OSError("timed out")
+            return FakeResp(json.dumps({"total_searches_left": 77}).encode())
+        m.urlopen = flaky
+        m.CREDITS_LEFT = None
+        self.quiet(m.check_quota, m.init_db())
+        self.assertEqual((len(calls), m.CREDITS_LEFT), (2, 77))
+        calls.clear()
+        m.CREDITS_LEFT = None
+        m.urlopen = lambda req, timeout=0: (_ for _ in ()).throw(OSError("down"))
+        self.quiet(m.check_quota, m.init_db())
+        self.assertIsNone(m.CREDITS_LEFT)
 
 
 if __name__ == "__main__":
