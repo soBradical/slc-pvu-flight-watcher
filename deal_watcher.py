@@ -338,7 +338,6 @@ def init_db(dry_run: bool = False):
                              (sent_at, f"${price}: {parts[1]}", parts[1], price))
     conn.commit()
     fix_stored_checks(conn)
-    fix_alert_prices(conn)
     return conn
 
 
@@ -1542,23 +1541,6 @@ def fix_stored_checks(conn: sqlite3.Connection) -> None:
             continue
         apply_bag_estimate(data)
         conn.execute("UPDATE deal_checks SET data = ? WHERE deal_key = ?", (json.dumps(data), key))
-    conn.commit()
-
-
-# Two alerts from the Dec 9 7:18 PM scan went out before alert prices included the carry-on: the push said
-# the fare without the $90 bag. (sent_at, city, price sent, price with the carry-on, from that scan's own rows)
-ALERT_PRICE_FIXES = (
-    ("2026-12-10T02:18:26.679155+00:00", "Houston", 120, 202),
-    ("2026-12-10T02:18:36.635270+00:00", "Orlando", 197, 287),
-)
-
-
-def fix_alert_prices(conn: sqlite3.Connection) -> None:
-    """One-time: record the carry-on price on the alerts listed in ALERT_PRICE_FIXES. It matches the exact
-    alert and its old price, so it changes nothing once fixed and nothing else."""
-    for sent_at, city, old, new in ALERT_PRICE_FIXES:
-        conn.execute("UPDATE alerts SET price = ?, title = REPLACE(title, ?, ?) WHERE sent_at = ? AND city = ? AND price = ?",
-                     (new, f"${old} RT", f"${new} RT", sent_at, city, old))
     conn.commit()
 
 
