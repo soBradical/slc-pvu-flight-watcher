@@ -168,9 +168,14 @@ item to that day's entry once it's done.
 
 ## 2026-12-23
 
+### Changed
+
+- **Today column wording (Recent alerts):** the word "now" before the dates is gone, and "Expired · Normal" reads "Expired · Normal price". Why: the column is already headed Today, and "Normal price" is the label the fare table uses.
+
 ### Fixed
 
 - **One destination over time shows the real alert line:** the dashed line, green area, hover text and data table now use the same "alerts at" price as the fare table. Before, they used the city's fixed maximum and left out the 10% under usual rule (Dec 7). Why: San Diego's chart said $215 while the table said $177, so most days looked like deals when they weren't. About 21 of 131 places were affected, including Las Vegas ($135 on the chart, $91 in the table). The line is today's, so past days are compared with today's price. Display only: no alert changes.
+- **Alert and layover wording:** the Deal label on the fares page and Guide said "You get an alert"; it now says "Can send an alert". The Guide card "Long layovers are left out" is now "Some fares have long layovers". Why: a Deal doesn't always send a push (San Diego at $177 had already alerted at $147), and the card's own text says a fare can include a long layover.
 
 ## 2026-12-22
 
