@@ -197,10 +197,6 @@ item to that day's entry once it's done.
 
 ## 2026-12-18
 
-### Added
-
-- **Fallback pages (`dashboard/index-old.html`, `dashboard/info-old.html`):** the previous fares page and Guide, kept in case the new ones have a problem. They link to each other, not to the new pages. Why: going back is then a file rename. Delete them once the new pages have run for a few days.
-
 ### Changed
 
 - **Map button and note:** the map button now says "Deals & close" (it said "Deals & close only"), and the note under the map says "Starred places always show." The filter always kept starred places on the map, so the old wording was wrong: Orlando showed as a grey pin at $419 against a $290 alerts-at price because it is starred. The Guide's price-map line says the same.
