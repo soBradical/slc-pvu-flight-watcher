@@ -146,7 +146,7 @@ nav.toc a .s { display: none; }
   nav.toc a { min-height: 34px; padding: 0 9px; gap: 6px; font-size: 14px; border: 1px solid var(--rule); background: var(--surface); border-radius: 4px; }
   nav.toc a:hover { border-color: var(--link-ink); }
 }
-.callout { border: 1px solid var(--rule); border-left: 6px solid var(--close); background: var(--surface); border-radius: 8px; padding: 14px 16px 16px; margin: 20px 0; }
+.callout { border: 1px solid var(--rule); background: var(--surface); border-radius: 8px; padding: 14px 16px 16px; margin: 20px 0; }
 .callout .lab { font: 600 12px "IBM Plex Sans", sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
 .callout .row { display: grid; grid-template-columns: 1.3fr .6fr .9fr 1.2fr 1.2fr; gap: 12px; align-items: start; font-size: 15px; line-height: 1.45; }
 .callout .city { font-weight: 600; font-size: 17px; }
@@ -156,9 +156,14 @@ nav.toc a .s { display: none; }
 .callout .sentence .l3 .slab { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; color: var(--ink); } .callout .sentence .l3 .mk { width: 9px; height: 9px; flex: none; display: inline-block; background: var(--close); transform: translateY(0.5px); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .callout .sentence .l3 .slab { color: #C9CCD2; } }
 :root[data-theme="dark"] .callout .sentence .l3 .slab { color: #C9CCD2; }
-.st.warning { color: var(--close-ink); } .st.warning .mk { background: var(--close); }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .st.warning { border: 1.5px solid var(--close); border-radius: 4px; padding: 0 7px; color: var(--ink); } }
-:root[data-theme="light"] .st.warning { border: 1.5px solid var(--close); border-radius: 4px; padding: 0 7px; color: var(--ink); }
+.st.warning { color: var(--ink); font-weight: 500; } .st.warning .mk { background: var(--close); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .st.warning { color: #C9CCD2; } }
+:root[data-theme="dark"] .st.warning { color: #C9CCD2; }
+.arr { margin: 0 3px; }
+.gstrip { box-sizing: border-box; min-height: 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 5px 16px; margin: 0 0 16px; border-radius: 10px; background: #DCE2EB; color: var(--ink); font: 500 13px/1.3 "IBM Plex Mono", ui-monospace, monospace; letter-spacing: 0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .gstrip { background: #24262B; color: #E8E9EC; } }
+:root[data-theme="dark"] .gstrip { background: #24262B; color: #E8E9EC; }
+.gstrip .s-r { white-space: nowrap; }
 .ladderbox { background: #FFFFFF; border: 1px solid var(--rule); border-radius: 8px; padding: 6px 12px 10px; }
 :root[data-theme="dark"] .ladderbox { background: var(--surface); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ladderbox { background: var(--surface); } }
@@ -170,7 +175,7 @@ nav.toc a .s { display: none; }
 .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 8px; }
 #sources .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 719px) { .cards, #sources .cards { grid-template-columns: 1fr; } }
-.card4 { background: var(--surface); border: 1px solid var(--rule); border-top: 4px solid var(--ink); border-radius: 8px; padding: 14px 16px 16px; font-size: 16px; line-height: 1.55; }
+.card4 { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 14px 16px 16px; font-size: 16px; line-height: 1.55; }
 .card4 b { display: block; font-size: 17px; margin-bottom: 4px; }
 .card4 p { margin: 0; color: var(--muted); }
 .glossary { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px 28px; margin: 8px 0 0; }
@@ -179,7 +184,7 @@ nav.toc a .s { display: none; }
 .glossary dt { font-weight: 600; } .glossary dd { margin: 0; color: var(--muted); }
 @media (max-width: 560px) { .glossary { grid-template-columns: 1fr; gap: 0; } .glossary dd { margin: 0 0 14px; } }
 .datesplit { display: grid; grid-template-columns: 1fr; gap: 18px; align-items: start; }
-.shot { max-width: 806px; }
+.shot { max-width: 552px; }
 @media (max-width: 979px) { .datesplit { grid-template-columns: 1fr; } }
 .steps { margin: 0; padding-left: 22px; } .steps li { margin: 0 0 12px; padding-left: 4px; }
 .shot { margin: 0; }
@@ -237,9 +242,10 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
 
   <section class="g" id="what" style="margin-top:28px">
     <h2><span class="n">1</span>What you're looking at</h2>
+    <div class="gstrip" role="note" aria-label="Round trips from SLC or PVU to warm places and Canada, about one week, one stop at most, carry-on included"><span class="s-l" aria-hidden="true">SLC/PVU<span class="arr">&rarr;</span>WARM PLACES &amp; CANADA</span><span class="s-r" aria-hidden="true">~1 WEEK &middot; &le;1 STOP &middot; CARRY-ON</span></div>
     <div class="prose">
       <p>I run this to keep an eye out for good deals on trips out of SLC and PVU.</p>
-      <p>Every fare is a round trip from Salt Lake City (SLC) or Provo (PVU), about a week long, priced with a carry-on. Trips have at most one stop. Most flights out are 11 hours or less; Caribbean and South Pacific trips can be longer. Pick the number of travelers above the table and every total updates. Abroad, it follows warm beach places and Canada, not Europe.</p>
+      <p>Flights out are mostly 11 hours or less, though Caribbean and South Pacific trips can be longer, and Europe isn't covered. Pick the number of travelers above the table and every total updates.</p>
     </div>
   </section>
 
@@ -248,7 +254,7 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
     <div class="callout">
       <div class="lab">Example &middot; Tampa on Dec 12</div>
       <div class="row">
-        <div><div class="city">Tampa, FL</div><div class="small"><span class="mono">SLC &rarr; TPA</span> &middot; Florida &amp; Gulf</div></div>
+        <div><div class="city">Tampa, FL</div><div class="small"><span class="mono">SLC<span class="arr">&rarr;</span>TPA</span> &middot; Florida &amp; Gulf</div></div>
         <div><div class="city mono">$299</div><div class="small">per person</div></div>
         <div><div class="mono">&minus;3%</div><div class="small">usual $309</div></div>
         <div class="statusbox"><span class="st warning"><i class="mk"></i>Close &middot; $21 over</span><div class="small">alerts at $278</div></div>
@@ -256,7 +262,7 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
       </div>
       <div class="sentence">
         <div class="l1"><b>Tampa, FL</b> &mdash; <span class="mono">$299</span></div>
-        <div class="l2"><span class="mono">SLC &rarr; TPA</span> &middot; <span class="mono">Jan 17&ndash;Jan 26</span> &middot; Delta &middot; nonstop &middot; 4h 05m out</div>
+        <div class="l2"><span class="mono">SLC<span class="arr">&rarr;</span>TPA</span> &middot; <span class="mono">Jan 17&ndash;Jan 26</span> &middot; Delta &middot; nonstop &middot; 4h 05m out</div>
         <div class="l3 k-warning"><span class="slab"><span class="mk"></span>Close</span> &middot; $21 over alerts-at $278 &middot; usual $309</div>
       </div>
     </div>
@@ -295,7 +301,7 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
           <li>Before booking, check the flight back and the bag price.</li>
         </ol>
       </div>
-      <figure class="shot"><img class="lt" src="img/gf-calendar-light.png" width="806" height="588" loading="lazy" alt="Google Flights calendar for December and January with a price under each day"><img class="dk" src="img/gf-calendar-dark.png" width="806" height="584" loading="lazy" alt="Google Flights calendar for December and January with a price under each day">
+      <figure class="shot"><img class="lt" src="img/gf-calendar-light.png" width="552" height="578" loading="lazy" alt="Google Flights calendar for January 2027 with a price under each day"><img class="dk" src="img/gf-calendar-dark.png" width="552" height="578" loading="lazy" alt="Google Flights calendar for January 2027 with a price under each day">
         <figcaption>The calendar after clicking the date (Salt Lake City to Tampa, 9-day trips, 1 traveler).</figcaption></figure>
     </div>
   </section>
