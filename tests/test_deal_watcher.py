@@ -316,6 +316,31 @@ class TestPruneAlerts(InTempDir):
 
 
 # ---------------------------------------------------------------------------
+class TestAlertPriceFixes(InTempDir):
+    def test_two_early_alerts_get_the_carry_on_price_once(self):
+        m = load()
+        m.DRY_RUN = False
+        conn = m.init_db()
+        rows = [("2026-12-10T02:18:26.679155+00:00", "$120 RT/person: PVU -> Houston (HOU)", "Houston", 120),
+                ("2026-12-10T02:18:36.635270+00:00", "$197 RT/person: PVU -> Orlando (SFB)", "Orlando", 197),
+                ("2026-12-16T02:18:00+00:00", "$120 RT/person: PVU -> Houston (HOU)", "Houston", 120),
+                ("2026-12-10T02:18:26.679155+00:00", "$150 RT/person: PVU -> Denver (DEN)", "Denver", 150)]
+        for sent, title, city, price in rows:
+            conn.execute("INSERT INTO alerts VALUES (?, ?, ?, ?, NULL)", (sent, title, city, price))
+        conn.commit()
+        for _ in range(2):  # starting the watcher again must not change anything further
+            m.fix_alert_prices(conn)
+            got = {(s, c): (p, t) for s, t, c, p in conn.execute("SELECT sent_at, title, city, price FROM alerts")}
+            self.assertEqual(got[(rows[0][0], "Houston")], (202, "$202 RT/person: PVU -> Houston (HOU)"))
+            self.assertEqual(got[(rows[1][0], "Orlando")], (287, "$287 RT/person: PVU -> Orlando (SFB)"))
+            self.assertEqual(got[(rows[2][0], "Houston")][0], 120, "a later alert at that price is left alone")
+            self.assertEqual(got[(rows[3][0], "Denver")][0], 150)
+        conn.close()
+        conn = m.init_db()  # init_db applies it too
+        self.assertEqual(conn.execute("SELECT price FROM alerts WHERE city = 'Orlando'").fetchone()[0], 287)
+
+
+# ---------------------------------------------------------------------------
 class TestLiveRun(InTempDir):
     def test_alerts_once_then_dedupes_and_logs_history(self):
         pushes = []
