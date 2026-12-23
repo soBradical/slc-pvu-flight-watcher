@@ -12,7 +12,8 @@ import sqlite3
 import sys
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
-from urllib.parse import urlencode
+from urllib.error import HTTPError
+from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
 SERPAPI_KEY = os.environ.get("SERPAPI_KEY", "")
@@ -362,11 +363,28 @@ def places_for(conn: sqlite3.Connection, keys) -> dict:
             if (c, n) in wanted}
 
 
+def _safe_http_url(url, fallback: str = "") -> str:
+    """Allow only http:// and https:// URLs with a host; otherwise return fallback."""
+    if not isinstance(url, str):
+        return fallback
+    text = url.strip()
+    if not text:
+        return fallback
+    try:
+        parsed = urlparse(text)
+    except ValueError:
+        return fallback
+    if parsed.scheme.lower() in ("http", "https") and parsed.netloc:
+        return text
+    return fallback
+
+
 def log_alert(conn: sqlite3.Connection, title: str, city: str | None, price, url: str):
     """Remember a sent alert (the newest ALERTS_KEEP are kept)."""
+    safe_url = _safe_http_url(url)
     conn.execute("INSERT INTO alerts VALUES (?, ?, ?, ?, ?)",
                  (datetime.now(timezone.utc).isoformat(), title, city,
-                  price if isinstance(price, (int, float)) else None, url))
+                  price if isinstance(price, (int, float)) else None, safe_url))
     conn.execute("DELETE FROM alerts WHERE rowid NOT IN "
                  "(SELECT rowid FROM alerts ORDER BY sent_at DESC LIMIT ?)", (ALERTS_KEEP,))
     conn.commit()
@@ -510,6 +528,37 @@ def get_carry_on_surcharge(airline: str, country: str) -> int:
     return surcharge
 
 
+def _serpapi_get_json(url: str, timeout: int = 30) -> dict:
+    """Fetch a SerpAPI JSON endpoint, surfacing redacted error bodies and distinguishing HTTP 429."""
+    try:
+        with urlopen(Request(url), timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except HTTPError as exc:
+        detail = ""
+        try:
+            raw = exc.read().decode("utf-8", errors="replace") if exc.fp is not None else ""
+            parsed = json.loads(raw) if raw else None
+            if isinstance(parsed, dict) and parsed.get("error"):
+                detail = str(parsed["error"])
+            else:
+                detail = raw.strip()[:200]
+        except Exception:
+            detail = str(exc.reason or "")
+        detail = redact(detail)
+        if exc.code == 429:
+            raise RuntimeError(f"SerpAPI rate limit (HTTP 429): {detail or 'Too Many Requests'}") from exc
+        raise RuntimeError(f"SerpAPI HTTP {exc.code}: {detail or exc.reason}") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError("Unexpected non-object JSON response from SerpAPI")
+    if "error" in data:
+        raise RuntimeError(redact(str(data["error"])))
+    return data
+
+
+def _is_num(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
 def fetch_explore_deals(
     travel_duration: int,
     departure_id: str = DEPARTURE_AIRPORTS,
@@ -550,12 +599,9 @@ def fetch_explore_deals(
             params.pop("travel_mode", None)  # Explore doesn't allow travel_mode together with interest
 
     query = urlencode(params)
-    req = Request(f"https://serpapi.com/search?{query}")
-    with urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    if "error" in data:
-        raise RuntimeError(data["error"])
-    return data.get("destinations", [])
+    data = _serpapi_get_json(f"https://serpapi.com/search?{query}", timeout=30)
+    destinations = data.get("destinations") or []
+    return [d for d in destinations if isinstance(d, dict)] if isinstance(destinations, list) else []
 
 
 def send_push(
@@ -730,7 +776,10 @@ def out_of_credits(conn: sqlite3.Connection) -> bool:
     Searches would only fail, so the run skips them and sends one push a month
     instead of an error push (and a failed run) twice a day until the reset.
     """
-    if CREDITS_LEFT is None or CREDITS_LEFT > 0:
+    if CREDITS_LEFT is None:
+        print("SerpAPI credits unknown (quota check unavailable): skipping flight searches this run.")
+        return True
+    if CREDITS_LEFT > 0:
         return False
     print("SerpAPI credits used up: skipping flight searches this run.")
     key = f"quota-empty|{billing_cycle()}"
@@ -821,7 +870,7 @@ def month_scan_due(conn: sqlite3.Connection) -> bool:
         return True
     # This run's slot already had its month search: an extra run of the day adds another month.
     return (MONTH_SCAN_EXTRA and twice_daily_on() and month_scans_today(conn) < MONTH_SCAN_PER_DAY
-            and (CREDITS_LEFT is None or CREDITS_LEFT >= MONTH_EXTRA_MIN_CREDITS))
+            and CREDITS_LEFT is not None and CREDITS_LEFT >= MONTH_EXTRA_MIN_CREDITS)
 
 
 def month_scans_today(conn: sqlite3.Connection) -> int:
@@ -1137,18 +1186,19 @@ def check_rss_feeds(conn: sqlite3.Connection):
 
             push_title = f"[{source_name}] {title_text[:90]}"
             push_body = f"{title_text}\nTap to view deal details"
+            safe_link = _safe_http_url(link_text)
             try:
                 send_push(
                     push_title,
                     push_body,
-                    link_text or "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD",
+                    safe_link or "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD",
                 )
             except Exception as exc:
                 # Not saved as seen, so it is retried on the next run.
                 record_error(f"RSS push failed ('{title_text[:60]}'): {exc}")
                 continue
             print(f"RSS alert sent: {push_title}")
-            log_alert(conn, push_title, None, None, link_text or "")
+            log_alert(conn, push_title, None, None, safe_link)
 
             conn.execute(
                 """
@@ -1223,14 +1273,24 @@ def log_prices(destinations: list[dict], origin_label: str, bags_included: bool 
     now = datetime.now(timezone.utc)
     rows = []
     for dest in destinations:
+        if not isinstance(dest, dict):
+            continue
         base_price = dest.get("flight_price")
         city = dest.get("name")
         start_date = dest.get("start_date")
         end_date = dest.get("end_date")
-        if not all([base_price, city, start_date, end_date]):
+        if (not _is_num(base_price) or base_price <= 0
+                or not isinstance(city, str) or not city.strip()
+                or not isinstance(start_date, str) or not start_date.strip()
+                or not isinstance(end_date, str) or not end_date.strip()):
             continue
-        country = dest.get("country", "United States")
-        airline = dest.get("airline", "Multiple airlines")
+        country_raw = dest.get("country")
+        country = country_raw if isinstance(country_raw, str) and country_raw.strip() else "United States"
+        airline_raw = dest.get("airline")
+        airline = airline_raw if isinstance(airline_raw, str) and airline_raw.strip() else "Multiple airlines"
+        dest_airport = dest.get("destination_airport") if isinstance(dest.get("destination_airport"), dict) else {}
+        stops = dest.get("number_of_stops")
+        duration = dest.get("flight_duration")
         bag_fee = 0 if bags_included else get_carry_on_surcharge(airline, country)
         total_price = base_price + bag_fee
         rows.append([
@@ -1239,20 +1299,20 @@ def log_prices(destinations: list[dict], origin_label: str, bags_included: bool 
             origin_label,
             city,
             country,
-            (dest.get("destination_airport") or {}).get("code", ""),
+            dest_airport.get("code", "") if isinstance(dest_airport.get("code"), str) else "",
             start_date,
             end_date,
             airline,
-            dest.get("number_of_stops", ""),
-            dest.get("flight_duration", ""),
+            stops if stops is not None else "",
+            duration if duration is not None else "",
             base_price,
             bag_fee,
             total_price,
             get_threshold(city, country),
             departure_airport(dest, DEPARTURE_AIRPORTS.split(",")),
-            dest.get("_source", "explore"),
-            dest.get("_usual", ""),
-            dest.get("_discount", ""),
+            dest.get("_source") or "explore",
+            dest.get("_usual") if dest.get("_usual") is not None else "",
+            dest.get("_discount") if dest.get("_discount") is not None else "",
         ])
     if not rows:
         return
@@ -1283,12 +1343,7 @@ def fetch_flights(params: dict) -> dict:
         "hl": "en",
         "api_key": SERPAPI_KEY,
     })
-    req = Request(f"https://serpapi.com/search?{query}")
-    with urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    if "error" in data:
-        raise RuntimeError(data["error"])
-    return data
+    return _serpapi_get_json(f"https://serpapi.com/search?{query}", timeout=30)
 
 
 def flight_options(data: dict) -> list[dict]:
@@ -1360,7 +1415,10 @@ def can_afford_deal_check(conn: sqlite3.Connection) -> bool:
     if deal_check_budget() - deal_credits_used(conn) < 3:
         print("  Deal check skipped: this period's deal-check budget is used up.")
         return False
-    if CREDITS_LEFT is not None and CREDITS_LEFT - 3 < CREDIT_RESERVE:
+    if CREDITS_LEFT is None:
+        print("  Deal check skipped: SerpAPI credits unknown.")
+        return False
+    if CREDITS_LEFT - 3 < CREDIT_RESERVE:
         print("  Deal check skipped: SerpAPI credits too low.")
         return False
     return True
@@ -1461,10 +1519,42 @@ def fix_stored_checks(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+DEAL_CHECK_CACHE_HOURS = 24
+
+
+def _cached_deal_check(conn: sqlite3.Connection, deal_key: str) -> dict | None:
+    """Return a deal check cached within the last DEAL_CHECK_CACHE_HOURS, or None."""
+    row = conn.execute(
+        "SELECT checked_at, data FROM deal_checks WHERE deal_key = ?", (deal_key,)
+    ).fetchone()
+    if not row:
+        return None
+    checked_at, raw = row
+    try:
+        checked_dt = datetime.fromisoformat(checked_at)
+        if checked_dt.tzinfo is None:
+            checked_dt = checked_dt.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - checked_dt >= timedelta(hours=DEAL_CHECK_CACHE_HOURS):
+            return None
+        cached = json.loads(raw)
+        if isinstance(cached, dict) and ("out" in cached or cached.get("status") == "no-flights"):
+            return cached
+    except (TypeError, ValueError):
+        return None
+    return None
+
+
 def check_deal(conn: sqlite3.Connection, deal_key: str, airport_code: str, start_date: str, end_date: str) -> dict | None:
     """Look up the exact trip from SLC/PVU with a carry-on: outbound, return and booking
-    options (3 credits). Returns a summary, or None when no check was made."""
-    if not airport_code or not can_afford_deal_check(conn):
+    options (3 credits). Returns a cached summary if checked within DEAL_CHECK_CACHE_HOURS,
+    or None when no check was made."""
+    if not airport_code:
+        return None
+    cached = _cached_deal_check(conn, deal_key)
+    if cached is not None:
+        print(f"  Using cached deal check for {deal_key} ({cached.get('checked_at', 'recent')}).")
+        return cached
+    if not can_afford_deal_check(conn):
         return None
     base = {
         "departure_id": DEPARTURE_AIRPORTS, "arrival_id": airport_code,
@@ -1485,7 +1575,7 @@ def check_deal(conn: sqlite3.Connection, deal_key: str, airport_code: str, start
             return result
         result["out"] = trip_summary(outbound)
         result["price"] = outbound["price"]
-        priced = [o for o in options if isinstance(o.get("price"), (int, float))]
+        priced = [o for o in options if _is_num(o.get("price"))]
         cheapest = min(priced, key=lambda o: o["price"]) if priced else None
         if cheapest is not None and cheapest["price"] < outbound["price"]:
             # Google's round-trip price for its cheapest outbound, skipped because of a long
@@ -1496,7 +1586,8 @@ def check_deal(conn: sqlite3.Connection, deal_key: str, airport_code: str, start
                           "booking_token")
         if ret is not None:
             result["back"] = trip_summary(ret)
-            result["price"] = ret.get("price", result["price"])
+            if _is_num(ret.get("price")):
+                result["price"] = ret["price"]
             airlines = f"{result['out']['airline']} / {result['back']['airline']}".lower()
             if not (any(a in airlines for a in CARRY_ON_FEES_RT) or "united" in airlines):
                 # These airlines include a carry-on on every fare, and the price above already
@@ -1669,6 +1760,7 @@ def process_destinations(
     origin_label: str,
     bags_included: bool = False,
 ):
+    destinations = [d for d in (destinations or []) if isinstance(d, dict)]
     log_prices(destinations, origin_label, bags_included)
     remember_places(conn, destinations)
 
@@ -1676,12 +1768,17 @@ def process_destinations(
         """Best deals first, so limited deal-check credits go to them: fares under their
         ceiling by how far under, then bargains over the ceiling by discount."""
         price = dest.get("flight_price")
-        if not isinstance(price, (int, float)):
+        if not _is_num(price) or price <= 0:
             return (2, 0)
-        city, country = dest.get("name") or "", dest.get("country", "United States")
-        est = price + (0 if bags_included else get_carry_on_surcharge(dest.get("airline", ""), country))
+        city_raw = dest.get("name")
+        city = city_raw if isinstance(city_raw, str) else ""
+        country_raw = dest.get("country")
+        country = country_raw if isinstance(country_raw, str) and country_raw.strip() else "United States"
+        airline_raw = dest.get("airline")
+        airline = airline_raw if isinstance(airline_raw, str) else ""
+        est = price + (0 if bags_included else get_carry_on_surcharge(airline, country))
         ratio = est / get_threshold(city, country)
-        discount = dest.get("_discount") if isinstance(dest.get("_discount"), (int, float)) else 0
+        discount = dest.get("_discount") if _is_num(dest.get("_discount")) else 0
         return (0, ratio) if ratio <= 1 else (1, -discount)
 
     shown_as, merged_away = metro_twins(destinations)
@@ -1691,18 +1788,26 @@ def process_destinations(
             continue  # the same flight as a city listed before it (e.g. Baltimore under Washington, D.C.)
         base_price = dest.get("flight_price")
         city = dest.get("name")
-        country = dest.get("country", "United States")
+        country_raw = dest.get("country")
+        country = country_raw if isinstance(country_raw, str) and country_raw.strip() else "United States"
         start_date = dest.get("start_date")
         end_date = dest.get("end_date")
-        airline = dest.get("airline", "Multiple airlines")
-        stops = dest.get("number_of_stops")
-        duration_mins = dest.get("flight_duration")
-        airport_code = (dest.get("destination_airport") or {}).get("code", "")
+        airline_raw = dest.get("airline")
+        airline = airline_raw if isinstance(airline_raw, str) and airline_raw.strip() else "Multiple airlines"
+        stops_raw = dest.get("number_of_stops")
+        stops = stops_raw if isinstance(stops_raw, int) and not isinstance(stops_raw, bool) else None
+        duration_raw = dest.get("flight_duration")
+        duration_mins = duration_raw if _is_num(duration_raw) else None
+        dest_airport = dest.get("destination_airport") if isinstance(dest.get("destination_airport"), dict) else {}
+        airport_code = dest_airport.get("code", "") if isinstance(dest_airport.get("code"), str) else ""
 
-        if not all([base_price, city, start_date, end_date]):
+        if (not _is_num(base_price) or base_price <= 0
+                or not isinstance(city, str) or not city.strip()
+                or not isinstance(start_date, str) or not start_date.strip()
+                or not isinstance(end_date, str) or not end_date.strip()):
             continue
 
-        if country == "United States" and duration_mins and duration_mins > (MAX_DOMESTIC_HOURS * 60):
+        if country == "United States" and duration_mins is not None and duration_mins > (MAX_DOMESTIC_HOURS * 60):
             continue
 
         # With bags_included the search already priced a carry-on, so nothing is added.
@@ -1768,8 +1873,9 @@ def process_destinations(
             continue
         rose = False  # a checked price over the line is skipped above, so every alert is within it
 
-        flights_url = dest.get("link") or (
-            "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD"
+        flights_url = _safe_http_url(
+            dest.get("link"),
+            "https://www.google.com/travel/flights?hl=en&gl=us&curr=USD",
         )
 
         code_label = f" ({airport_code})" if airport_code else ""
@@ -2064,11 +2170,8 @@ def fetch_calendar_prices(airport: str, start: date, end: date, departure: str =
                        "date_range_start": str(start), "date_range_end": str(end),
                        "round_trip_days": CALENDAR_SWEEP_TRIP_DAYS, "stops": MAX_STOPS,
                        "currency": "USD", "gl": "us", "hl": "en", "api_key": SERPAPI_KEY})
-    with urlopen(Request(f"https://serpapi.com/search?{query}"), timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    if "error" in data:
-        raise RuntimeError(data["error"])
-    return [p for p in data.get("prices") or [] if isinstance(p.get("price"), (int, float))]
+    data = _serpapi_get_json(f"https://serpapi.com/search?{query}", timeout=30)
+    return [p for p in (data.get("prices") or []) if isinstance(p, dict) and _is_num(p.get("price"))]
 
 
 def run_calendar_sweep():
@@ -2192,11 +2295,7 @@ def fetch_deals(departure_id: str | None = None, week: bool = False, one_stop: b
         "hl": "en",
         "api_key": SERPAPI_KEY,
     })
-    with urlopen(Request(f"https://serpapi.com/search?{query}"), timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    if "error" in data:
-        raise RuntimeError(data["error"])
-    return data
+    return _serpapi_get_json(f"https://serpapi.com/search?{query}", timeout=30)
 
 
 def describe_option(option: dict) -> str:
@@ -2640,12 +2739,23 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
             "bags": SEARCH_BAGS if fixture is None else int(bags_included),
             "general_bags": int(general_bags),
         }
+        general_names = {d.get("name") for d in general_batch if isinstance(d, dict) and d.get("name")}
+        general_trips = {
+            (d.get("name"), d.get("start_date"), d.get("end_date"))
+            for d in general_batch
+            if isinstance(d, dict) and d.get("name")
+        }
+        hawaii_batch = [d for d in hawaii_batch if isinstance(d, dict) and d.get("name") not in general_names]
+        month_batch = [
+            d for d in month_batch
+            if isinstance(d, dict) and (d.get("name"), d.get("start_date"), d.get("end_date")) not in general_trips
+        ]
         area_batch: list[dict] = []
-        seen = {d.get("name") for d in general_batch}
+        seen = set(general_names)
         for name, batch in area_batches.items():
             # Only what the everywhere search (or an earlier region search) didn't already return.
-            new = [d for d in batch if d.get("name") not in seen]
-            seen |= {d.get("name") for d in new}
+            new = [d for d in batch if isinstance(d, dict) and d.get("name") not in seen]
+            seen |= {d.get("name") for d in new if d.get("name")}
             print(f"{name}: {len(new)} destinations not in the everywhere search.")
             area_batch += new
         if deals_batch:

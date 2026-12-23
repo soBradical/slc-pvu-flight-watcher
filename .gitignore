@@ -6,3 +6,6 @@ __pycache__/
 .env
 fixture*.json
 *.fixture.json
+
+# Node.js dependencies
+node_modules/

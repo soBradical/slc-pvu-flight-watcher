@@ -105,6 +105,7 @@ def load(stub_network=True):
         m.fetch_deals = no_network
         m.fetch_explore_deals = no_network
         m.check_quota = lambda conn: None
+        m.CREDITS_LEFT = 500
     return m
 
 
@@ -372,6 +373,7 @@ class TestCarryOnPricing(InTempDir):
         calls = []
         m = load()
         m.DRY_RUN = True
+        m.CREDITS_LEFT = 500
 
         def fake(dur, departure_id=None, arrival_area_id=None, bags=0):
             calls.append(bags)
@@ -679,7 +681,7 @@ BOOKING = {"booking_options": [{"together": {"book_with": "American", "option_ti
 
 
 class TestDealCheckOnAlerts(InTempDir):
-    def env(self, price=150, fail_at=None, credits=None, spent=0, alert_price=None):
+    def env(self, price=150, fail_at=None, credits=500, spent=0, alert_price=None):
         self.pushes, self.calls = [], []
         m = live_module(self.pushes)
         if alert_price:
@@ -861,6 +863,48 @@ class TestDealCheckOnAlerts(InTempDir):
         self.quiet(m.run)
         self.assertEqual(self.calls, [])
         self.assertEqual(len(self.pushes), 1)
+
+    def test_unknown_credits_fail_closed(self):
+        m = self.env(price=150, credits=None)
+        self.quiet(m.run)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.pushes, [])
+        conn = m.init_db()
+        self.assertTrue(m.out_of_credits(conn))
+        self.assertFalse(m.can_afford_deal_check(conn))
+        m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2000-01-01", "2999-01-01"
+        m.remember_price(conn, m.month_scan_key(), 0)
+        self.assertFalse(m.month_scan_due(conn))
+        conn.close()
+
+    def test_safe_http_url_filters_unsafe_schemes(self):
+        m = load()
+        self.assertEqual(m._safe_http_url("https://example.com/deal"), "https://example.com/deal")
+        self.assertEqual(m._safe_http_url("http://example.com/deal"), "http://example.com/deal")
+        self.assertEqual(m._safe_http_url("javascript:alert(1)", "https://fallback.example/"), "https://fallback.example/")
+        self.assertEqual(m._safe_http_url("data:text/html,hi"), "")
+        self.assertEqual(m._safe_http_url("not-a-url"), "")
+
+    def test_month_batch_dedupes_by_city_and_dates(self):
+        m = live_module([])
+        m.ALLOW_LOOKUPS = False
+        seen = []
+        m.process_destinations = lambda conn, dests, origin, bags_included=False: seen.append(
+            [(d.get("name"), d.get("start_date"), d.get("end_date")) for d in dests]
+        )
+        m.run(fixture={"2": {
+            "general": [dest("Las Vegas", 120, code="LAS", start="2027-01-10", end="2027-01-17")],
+            "hawaii": [],
+            "month": [
+                dest("Las Vegas", 120, code="LAS", start="2027-01-10", end="2027-01-17"),
+                dest("Las Vegas", 140, code="LAS", start="2027-04-10", end="2027-04-17"),
+            ],
+            "areas": {},
+            "deals": [],
+            "bags": 1,
+        }})
+        self.assertEqual(seen[0], [("Las Vegas", "2027-01-10", "2027-01-17")])
+        self.assertEqual(seen[2], [("Las Vegas", "2027-04-10", "2027-04-17")])
 
 
 class TestWarmBeachesOnly(InTempDir):

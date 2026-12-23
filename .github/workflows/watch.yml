@@ -36,6 +36,7 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -101,5 +102,15 @@ jobs:
           for old in deals.db status.json history; do git add -A -- "$old" 2>/dev/null || true; done
           git diff --staged --quiet || git commit -m "Update seen deals, price history and status"
           # Pick up any commit you made (e.g. from the GitHub web editor) mid-run.
-          git pull --rebase
-          git push
+          for attempt in 1 2 3; do
+            if git pull --rebase && git push; then
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            if [ "$attempt" -lt 3 ]; then
+              echo "git pull --rebase && git push failed (attempt $attempt/3); retrying in 5s..."
+              sleep 5
+            fi
+          done
+          echo "Failed to push updated data after 3 attempts."
+          exit 1
