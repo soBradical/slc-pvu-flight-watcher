@@ -156,6 +156,28 @@ item to that day's entry once it's done.
   alert, from the deal-check budget).
 - **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
 
+## 2026-12-22
+
+### Added
+
+- **Link checks:** an alert or Flight Deal link is only kept if it starts with `http://` or `https://` and has a site name; anything else is dropped. In the watcher (`_safe_http_url`) a Flight Deal alert with a bad link falls back to the Google Flights link, and the alert is saved without a link. On the dashboard (`safeHttpUrl`) the Recent alerts "Google Flights" link is only shown for a safe link. Why: those links come from outside the watcher (The Flight Deal's feed), and a `javascript:` or other odd link should never be clickable. No bad link has been seen; this is a precaution.
+- **Clearer search errors (`_serpapi_get_json`):** a failed SerpAPI search now reports the HTTP code and SerpAPI's own message with the key hidden, and a rate limit (HTTP 429) is named as one. Why: an HTTP error used to show only the status text.
+- **Fare checks:** a fare is skipped, and the rest of that search is still used, unless its price is a positive number and its city and dates are text (`_is_num`, applied in `log_prices` and `process_destinations`). Fares with a missing value were skipped before; now a wrong type (a text price, say) is skipped too. Why: one odd row in a SerpAPI answer should not stop the whole run.
+
+### Changed
+
+- **Unknown credits stop searching, and say so:** when the watcher can't read its credit count from SerpAPI at the start of a run, it skips that run's flight searches, the extra month search and deal checks (the deal feed is still checked). It used to search anyway. The free credit check is now tried twice, 3 seconds apart, and a run that still can't read it records an error: one push a day, the run shows as failed in GitHub, and the dashboard says "Search problem" (not "out of searches"). Why: the paid plan ends Jan 8 and unused credits are lost, but a blind run could overspend; on Dec 22 there were 503 credits left, about 39 to 57 spare after the scheduled runs. Without the error, a skipped run left only a line in the log.
+- **Finished deal checks are reused for 24 hours (`DEAL_CHECK_CACHE_HOURS`):** a deal check for the same trip (route and dates) that finished in the last 24 hours is shown again instead of searching again. A half-finished check (the return flight or bag lookup failed, say with a rate limit) is looked up again. Why: each check costs 3 credits, and a second alert for the same trip within a day gets no new information; a test with a failed return-flight lookup showed that reusing half-finished checks would send alerts without the return flight for a day.
+- **Recent alerts table:** it now has four columns (Destination, Alerted, Today, Flights); it had five (Destination, Alerted at, Today, At the time, Trip). The status when alerted ("$33 under", "Close · $X over") and the % against usual sit under the alerted price, followed by its dates; "Sent Dec 9" moved under the place name. Repeat alerts for the same city fold into the newest row with a "prev." line (Miami / Fort Lauderdale and Kauai each appeared twice among the 15 recent alerts). Live alerts list Deals first, then Close. The "Google Flights" link opens today's fare and dates when the place is still in the fares table, and the alert's own link otherwise. "Today" says "Still $257" when a Deal has the same price and dates, "▼ $X lower" when it is cheaper, and "Expired · Normal" or "Expired · Over" (it said "now Normal" and "now Over"). Why: the status and the % against usual each had their own column, so an alert took a tall row on a phone, and a city alerted twice showed up as two separate rows.
+- **Deal-check budget while twice-daily mode is on: 100 to 60 credits (`DEAL_CHECK_BUDGET_TWICE_DAILY`):** Why: 25 of the 100 were used by Dec 22, leaving 75 against about 39 to 57 credits to spare until Jan 8, and a burst of alerts could have used the spare and left the last scheduled scans short. Now 35 are left; the pace so far is about 2 a day.
+- **An answer with no destinations (or no deals) counts as empty results:** it used to be saved as "ok, 0 results" with no warning. It now counts like SerpAPI's own "Empty results" error: a warning in the log, one error after 3 runs in a row, and the dashboard shows the search as empty. Why: if SerpAPI changed its answer format, the data would have gone blank without any message.
+- **Run time limit:** the scan job now stops after 15 minutes. Why: scans run one at a time (`concurrency`), so a stuck run would hold up every run after it.
+
+### Fixed
+
+- **`status.json` is saved whole or not at all:** it is written to a temporary file and then renamed into place (`write_text_atomic`; the Clean up alerts mode uses it too). Why: a run stopped partway through writing (for example by the new 15-minute limit) would have left a half-written file, which the always-run save step commits and the dashboard cannot read.
+- **Saving the run's data to GitHub:** the last step (`git pull --rebase`, then `git push`) now retries up to 3 times, 5 seconds apart, and fails the run if all 3 attempts fail. It tried once. Why: a commit made in the GitHub web editor while a run is going can make the pull or push fail, and the run's prices, alerts and status would be lost.
+
 ## 2026-12-18
 
 ### Added
