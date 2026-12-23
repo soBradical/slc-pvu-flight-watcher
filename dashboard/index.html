@@ -718,6 +718,13 @@ table.alerts .vs-n { font-family: "IBM Plex Mono", ui-monospace, monospace; font
 table.alerts .vs-inline .vs-n { margin-right: 3px; }
 table.alerts .al-meta { white-space: nowrap; overflow: hidden; }
 table.alerts .al-meta.noreg .reg, table.alerts .al-meta.noreg .sep0 { display: none; }
+
+/* Recent alerts: one line grid across the columns (line 1 = 24px, lines 2 and 3 = 20px) so text lines up along each row */
+table.alerts td[data-k="sent"] .sent-d, table.alerts td[data-k="fare"] .t1, table.alerts td.today .t1 { height: 24px; line-height: 24px; }
+table.alerts td[data-k="sent"] .ago, table.alerts td[data-k="sent"] .vs-line, table.alerts td[data-k="fare"] .t3, table.alerts td.today .t2, table.alerts td.today .t3 { height: 20px; line-height: 20px; }
+table.alerts td[data-k="fare"] .alert-cue { display: flex; margin-top: 0; height: 20px; }
+table.alerts td[data-k="since"] .sp-short:first-child, table.alerts td[data-k="since"] .sp-long:first-child { line-height: 24px; margin-top: 0; }
+@media (min-width: 720px) { table.alerts td[data-k="link"] .gf { display: inline-block; line-height: 24px; } }
 </style>
 
 </head>
