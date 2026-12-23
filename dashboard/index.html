@@ -768,7 +768,7 @@ table.alerts td[data-k="since"] .sp-short:first-child, table.alerts td[data-k="s
     <details class="howto" id="howto"><summary>How to read these fares</summary>
       <div class="inner">
         <ol class="ladder4" aria-label="The four statuses, from cheapest to priciest">
-          <li class="s-deal"><b>Deal</b>At or under the alerts-at price. You get an alert.</li>
+          <li class="s-deal"><b>Deal</b>At or under the alerts-at price. Can send an alert.</li>
           <li class="s-normal"><b>Normal price</b>A bit above it, but about what the place usually costs. No alert.</li>
           <li class="s-close"><b>Close</b>Over it, by no more than 15%.</li>
           <li class="s-over"><b>Over</b>More than 15% over it.</li>
@@ -2417,9 +2417,9 @@ function todayCell(a, row, seen, status) {
       ? (diff <= 0 ? el("div", { class: "t2 deal", text: diff < 0 ? `▼ ${money(-diff)} lower` : "● Deal now" })
                    : el("div", { class: "t2 up", text: `▲ ${money(diff)} higher` }))
     : kind === "close" ? el("div", { class: "t2 close", text: diff > 0 ? `▲ ${money(diff)} higher` : "Close now" })
-    : kind === "usual" ? el("div", { class: "t2 over", text: "Expired · Normal" })
+    : kind === "usual" ? el("div", { class: "t2 over", text: "Expired · Normal price" })
     : el("div", { class: "t2 over", text: diff > 0 ? `Expired · ▲ ${money(diff)}` : "Expired · Over" }));
-  td.append(el("div", { class: "t3" }, "now ", el("span", { class: "mono", text: fmtTrip(row.start_date, row.end_date) })));
+  td.append(el("div", { class: "t3" }, el("span", { class: "mono", text: fmtTrip(row.start_date, row.end_date) })));
   return td;
 }
 function alertStatusText(a, seen) {
