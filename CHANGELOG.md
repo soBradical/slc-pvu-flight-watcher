@@ -99,6 +99,11 @@ item to that day's entry once it's done.
   was the price on most days, so the line is $177, and a $177 fare showed as a Deal although 11 of
   the last 27 days were lower ($142 to $157). Whatever replaces the median should not count $177
   as a deal there; a simpler alternative to try is also requiring the fare to be near its 30-day low.
+  Tested on Dec 23: requiring a fare to be within 15% of its 30-day low would have dropped 1 of the
+  4 current deals (San Diego, 25% above its low) and, of the 17 alerts sent, only Portland $190
+  (a one-month-search fare, so not comparable). A place with under about 7 days of history passes
+  by default, so it needs a minimum, and one very low day raises the bar for 30 days. Try it with
+  a 7-day minimum on Jan 1 and compare it with the per-city line before choosing.
 - [ ] **Canada alert price:** check which Canadian fares alerted or came close at $340
   (`CANADA_MAX`; Montreal was $341 on Dec 8, Toronto $602) and decide whether $340 is too low.
   Canadian fares from SLC run $340 to $630.
