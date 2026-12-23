@@ -2029,7 +2029,7 @@ function lineChart(container, points, ceiling, opts = {}) {
     const diff = Math.round(p.v - ceiling);
     tip.replaceChildren(...[el("strong", { text: money(p.v) + (p.est ? "*" : "") }), fmtDay(p.d) + (p.note ? ` · ${p.note}` : ""),
       p.est ? el("div", { class: "small", text: "* includes an estimate" }) : null,
-      el("div", { class: "small", text: Math.abs(diff) < 0.5 ? "At the alert price (would alert)" : diff < 0 ? `${money(-diff)} under alert price` : `${money(diff)} over alert price` })].filter(Boolean));
+      el("div", { class: "small", text: Math.abs(diff) < 0.5 ? "At today's alerts-at price" : diff < 0 ? `${money(-diff)} under today's alerts-at price` : `${money(diff)} over today's alerts-at price` })].filter(Boolean));
     tip.style.display = "block";
     const box = svg.getBoundingClientRect(), scale = box.width / W;
     const px = x(p.d) * scale, tw = tip.offsetWidth;
@@ -2739,12 +2739,12 @@ function render({ status, rows: allRows }) {
     const k = destSel.value;
     const mine = rows.filter(r => r.key === k);
     const pts = dailyCheapest(mine).map(p => ({ ...p, note: null }));
-    const ceiling = mine.length ? mine[mine.length - 1].ceil : 0;
+    const ceiling = mine.length ? alertAt(mine[mine.length - 1], status) : 0;   // today's line, the same as the table's "alerts at"
     const box = document.getElementById("dest-chart");
     document.getElementById("dest-sub").textContent = mine.length
-      ? `Cheapest fare seen each day · alert price ${money(ceiling)} · ${regionOf(mine[0], status)}` : "";
+      ? `Cheapest fare seen each day · alerts at ${money(ceiling)} today · ${regionOf(mine[0], status)}` : "";
     lineChart(box, pts, ceiling, { height: 240, label: `${labelOf(k)}: cheapest fare per day` });
-    dataTable(document.getElementById("dest-table"), ["Day", "Cheapest", "Alert price"], pts.map(p => [p.d, money(p.v) + (p.est ? "*" : ""), money(ceiling)]));
+    dataTable(document.getElementById("dest-table"), ["Day", "Cheapest", "Alerts at (today)"], pts.map(p => [p.d, money(p.v) + (p.est ? "*" : ""), money(ceiling)]));
   };
   destSel.onchange = () => { saveDest(); drawDest(); };
   window.__redrawDest = () => { if (keys.length) drawDest(); };
