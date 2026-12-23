@@ -163,7 +163,7 @@ item to that day's entry once it's done.
 - **Link checks:** an alert or Flight Deal link is only kept if it starts with `http://` or `https://` and has a site name; anything else is dropped. In the watcher (`_safe_http_url`) a Flight Deal alert with a bad link falls back to the Google Flights link, and the alert is saved without a link. On the dashboard (`safeHttpUrl`) the Recent alerts "Google Flights" link is only shown for a safe link. Why: those links come from outside the watcher (The Flight Deal's feed), and a `javascript:` or other odd link should never be clickable. No bad link has been seen; this is a precaution.
 - **Clearer search errors (`_serpapi_get_json`):** a failed SerpAPI search now reports the HTTP code and SerpAPI's own message with the key hidden, and a rate limit (HTTP 429) is named as one. Why: an HTTP error used to show only the status text.
 - **Fare checks:** a fare is skipped, and the rest of that search is still used, unless its price is a positive number and its city and dates are text (`_is_num`, applied in `log_prices` and `process_destinations`). Fares with a missing value were skipped before; now a wrong type (a text price, say) is skipped too. Why: one odd row in a SerpAPI answer should not stop the whole run.
-- **Since alert (Recent alerts):** a new column shows how the cheapest fare to that place has moved since the alert: a small line chart (one point per Utah day, the same smooth curve as the other charts) with a dashed line at the alerted price, and a phrase under it ("Held steady", "Back to alert price", "Above alert price", "Expired"). Within 5% of the alerted price counts as steady. A row with less than two days of data, or whose fare never came within 5% of the alerted price, shows only a phrase ("Cheapest now $277, any dates"). When repeat alerts fold into one row, the line starts at the first alert. The line is the cheapest fare for any dates, the same basis as the Today column, and uses only history the page already loads. Why: the table showed the price at alert time and today's price, so a fare that went up and came back (Gulfport $257, then $313, then $257) looked unchanged.
+- **Since alert (Recent alerts):** a new column shows how the cheapest fare to that place has moved since the alert: a small line chart (one point per Utah day) with a dashed line at the alerted price, and a phrase under it ("Held steady", "Back to alert price", "Above alert price", "Expired"). Within 5% of the alerted price counts as steady. A row with under two days of data, or whose fare never came within 5% of the alerted price, shows only a phrase ("Cheapest now $277, any dates"). Repeat alerts folded into one row start the line at the first alert. The line is the cheapest fare for any dates, the same basis as the Today column, from history the page already loads. Why: the table showed only the price at alert time and today's price, so a fare that went up and came back (Gulfport $257, then $313, then $257) looked unchanged.
 
 ### Changed
 
@@ -175,7 +175,7 @@ item to that day's entry once it's done.
 
 ### Fixed
 
-- **Houston and Orlando alerts show the price with the carry-on:** both went out in the Dec 9 7:18 PM scan, before alerts included the carry-on, so the push said $120 and $197. That scan's own rows put the fares at $112 + $90 = $202 and $197 + $90 = $287. Recent alerts now records $202 and $287 (`ALERT_PRICE_FIXES`, applied once when the watcher starts; it matches those two alerts and their old prices only). The push already on a phone can't be changed. Why: Houston read "$135 under" and "−57%" against its $247 alert line, when it was $45 under; the Dec 10 fix had already made every later alert include the bag.
+- **Houston and Orlando alerts show the price with the carry-on:** both went out in the Dec 9 7:18 PM scan, before alerts included the carry-on, so the push said $120 and $197. That scan's own rows put the fares at $112 + $90 = $202 and $197 + $90 = $287. Recent alerts now records $202 and $287. The push already on a phone can't be changed. Why: Houston read "$135 under" and "−57%" against its $247 alert line, when it was $45 under; the Dec 10 fix had already made every later alert include the bag.
 - **`status.json` is saved whole or not at all:** it is written to a temporary file and then renamed into place (`write_text_atomic`; the Clean up alerts mode uses it too). Why: a run stopped partway through writing (for example by the new 15-minute limit) would have left a half-written file, which the always-run save step commits and the dashboard cannot read.
 - **Saving the run's data to GitHub:** the last step (`git pull --rebase`, then `git push`) now retries up to 3 times, 5 seconds apart, and fails the run if all 3 attempts fail. It tried once. Why: a commit made in the GitHub web editor while a run is going can make the pull or push fail, and the run's prices, alerts and status would be lost.
 
@@ -188,7 +188,7 @@ item to that day's entry once it's done.
 ### Changed
 
 - **Map button and note:** the map button now says "Deals & close" (it said "Deals & close only"), and the note under the map says "Starred places always show." The filter always kept starred places on the map, so the old wording was wrong: Orlando showed as a grey pin at $419 against a $290 alerts-at price because it is starred. The Guide's price-map line says the same.
-- **New fares page and Guide:** `dashboard/index.html` and `dashboard/info.html` have a new look. Prices, thresholds, status rules, alerts, the schedule and the stored data are unchanged; it reads the same files and keeps the same saved settings (stars, travelers, theme, map). What is different: the deals at the top are cards with a green strip (route and dates), and the close fares sit beside them in an amber "Almost there" panel (chips on phones); each table row has a status line, deal rows have a green edge, and the filter bar stays at the top until the table ends; on phones each fare is a card with its own sort choices; the map legend shows ↓ Price drop and ★ Lowest seen; the Region view names any region 5% or more away from usual; and monospace is now only for prices, percentages, codes and dates. The Guide was updated to match, and its wording on flight length, long layovers and the Recent alerts statuses was corrected. Why: the new look was tried on real data first, and checked at phone and desktop widths in light and dark, with no text under 4.5:1 contrast.
+- **New fares page and Guide:** `dashboard/index.html` and `dashboard/info.html` have a new look. Prices, thresholds, alerts, the schedule and the stored data are unchanged, and saved settings (stars, travelers, theme, map) carry over. Deals are cards with a green strip and close fares sit in an amber "Almost there" panel; table rows have a status line; on phones each fare is a card with its own sort choices; the Region view names any region 5% or more away from usual; monospace is only for prices, percentages, codes and dates. The Guide was updated to match, including its wording on flight length, long layovers and Recent alerts statuses. Why: tried on real data first and checked at phone and desktop widths in light and dark, with no text under 4.5:1 contrast.
 
 ## 2026-12-15
 
@@ -210,12 +210,8 @@ item to that day's entry once it's done.
 - **Status wording simplified (legend and info page).** Both name only the "alerts at" price (the one printed under each fare), list Deal, Normal price, Close and Over from cheapest to priciest, say a fare gets the first label that fits, and describe Bargain in one sentence; the deals subtitle says the same. The info page's sample row is now Tampa ($299, Close · $21 over, alerts at $278) because the old Minneapolis row would read Normal price under today's alert price, and the glossary explains how "alerts at" is set. Wording also clearer for Today, Price drop, Checked, "New, no history yet", two-airline trips and travelers. Why: a visitor can see only "alerts at" on a row, and two near-identical prices were hard to follow.
 - **"Usual price" label renamed "Normal price".** The status label (a fare about normal for that place) no longer shares a name with the glossary's usual price (typical lowest fare over 30 days). Display text only; the rules are unchanged.
 - **"Searches" instead of "credits".** The header pill, System status and info page say searches (deal checks use searches too), with "a limited monthly search budget (250 on the free plan)" on the info page.
-- **Map toolbar and heading:** the "▼ Map" label and the duplicate "Per person, round trip" note are gone. One toolbar holds the toggle ("Deals & close only | Show all prices") on the left and the legend on the right (it wraps under the toggle on a phone). The heading is "Price map" (renamed from "Where the deals are"; the chevron's screen-reader labels say "price map") and its spacing matches the other headings. Hiding the map is a chevron after the heading, and the subheading hides with the map: the map opens on a computer and starts closed on a phone, remembered per browser. While hidden, a muted line reads "Map hidden · 4 deals, 6 close" and opens the map when tapped ("4 deals" when nothing is close, "no deals, 6 close", or "no deals right now"). On a phone the toggle starts on "Deals & close only"; a saved choice wins on any screen. The subheading is "Per person, round trip. Tap a city for its fare and booking link." Display only.
-- **Deals right now cards line up:** from 540px wide the cards in a row share seven rows (heading, price, total for the group, savings line, trip line, note, button), so prices and Google Flights buttons sit level even when one card has an extra line; older browsers keep the stacked layout. The savings line is shorter ("−49% vs usual · $63 under") and the note carries the usual price ("Usual $409 from Google, not yet our own history." or "Usual $309, from our own history."; new cities still say it builds after 7 days). Phones (under 540px) show two cards and a full-width "See N more deals" button. Display only.
-- **Prices by region opens in place:** tapping a region grows its chart under that row (200px tall, 160px on phones) instead of opening a separate panel; the small line fades into the chart, one region is open at a time, and motion is skipped for people who ask their device for reduced motion. The chart is drawn at the width you see, so its 12px labels stay 12px, and it names the cheapest city at the band's lowest point ("Seattle 65%"). The tooltip reads "Dec 6 · typical 100% · cheapest Santa Barbara 99%". The small lines now use the same 70–125% scale as the chart. A key under the heading says "Line = typical city. Shaded band = cheapest city that day", and "green band" became "green zone". Display only: the numbers, the 7-day usual rule and the 90% line are unchanged.
-- **System status is one fold:** the nested "Search schedule" fold is gone; the table sits under the status tiles with a small heading, so opening System status shows everything (`scheduleOpen` is no longer used). A link ending in `#h-health` or `#system`, like the one on the info page, opens it. Display only.
+- **Display tidy-ups:** the map has one toolbar (the "Deals & close only | Show all prices" toggle on the left, the legend on the right) and is headed "Price map"; it opens on a computer and starts closed on a phone (remembered per browser), and while hidden a line reads "Map hidden · 4 deals, 6 close" and opens it when tapped. From 540px wide the Deals right now cards share rows so prices and Google Flights buttons sit level; the savings line is shorter ("−49% vs usual · $63 under") and the note carries the usual price and its source; phones show two cards and a "See N more deals" button. Tapping a region in Prices by region grows its chart under that row (one open at a time, no motion for people who ask for reduced motion) and the tooltip names the cheapest city ("Dec 6 · typical 100% · cheapest Santa Barbara 99%"). System status is one fold (the nested "Search schedule" fold is gone; `#system` opens it), and the Recent alerts link reads "Google Flights ↗". Display only: the numbers and rules are unchanged.
 - **"SLC/PVU" origin shows less often and reads "SLC or PVU":** when a fare's origin isn't known (American flies from both airports) the dashboard says "SLC or PVU - STX" with a hover note that Google didn't say which airport. American leaves Provo only for Dallas/Fort Worth (until Apr 5, 2027) and Phoenix (until Jan 5, 2027), so an American-only fare for a trip after Apr 5, 2027, or a nonstop anywhere except Dallas or Phoenix, now shows SLC, and its Google Flights link searches Salt Lake only. A deal check still wins with the real airport. Today all six unresolved rows are before April and connect, so nothing changes yet. Display only; `PVU_AIRLINES` in the watcher is unchanged (see the Jan 1 checklist).
-- **Recent alerts link label:** it reads "Google Flights ↗" like the one in All fares (it said "Check ↗"). The card button stays "Check on Google Flights".
 - **Lists and labels:** "One destination over time" lists the places that are currently watched (the same set as All fares) first, then everything else the history holds under "Other places in the history". In the Region filter, "Not watched" reads "Tracked, never alerts" (the places are logged but never alert); the stored region name is unchanged.
 
 ### Fixed
@@ -232,11 +228,11 @@ item to that day's entry once it's done.
 - **Clean up alerts list (new run option and `--prune-alerts`):** removes alerts from Recent alerts whose price is over today's alert line ("alerts at") for that destination, in `deals.db` and `status.json`; add `--dry-run` to only list them. It uses no credits and sends nothing. Why: ten alerts from Nov 28 to Dec 10 (set-up period, before the 10%-under-usual rule and the Dec 10 fix) were still listed as if they were true deals. Run it once; it is not part of normal scans.
 - **Map toggle:** "Deals & close only | Show all prices" above the map. All prices stays the default (it keeps the grey reference prices); the choice is remembered in the browser. Display only.
 - **Deals right now cards and Today column (dashboard only):** a new section above the fares shows every Deal or Bargain as a card (price, saving, dates, Google Flights link), with "Almost there" buttons for Close fares and a "No deals right now" state; phones show two cards and a "See more" button. Recent alerts gained a Today column showing what the alerted fare costs now. Why: the deals were buried in a 3,000-row table, and an old alert gave no way to tell if it was still available. Nothing in alert logic, thresholds or stored data changed.
-- **Info page and "About" link:** `dashboard/info.html` explains the dashboard: how to read a row (with a Minneapolis example), what to keep in mind (250 searches a month, one date range per place, about 6 months ahead, prices for one traveler, estimates, mixed-airline fares, long layovers), how to look at more dates in Google Flights, where the prices come from, and a glossary. The header has an "About" link and "How to read these fares" ends with "More in the guide". One picture, `dashboard/img/gf-calendar.jpg`. Why: the limits kept needing explaining one at a time (San Juan's $384 fare on dates the table never shows, the Minneapolis price without its bag), and Google's own calendar finds other dates without using any watcher searches. Keep it current: the 250-search line and the schedule line when the free plan starts on Jan 8, and the picture if Google changes its calendar.
+- **Info page and "About" link:** `dashboard/info.html` explains the dashboard: how to read a row (with a Minneapolis example), what to keep in mind (250 searches a month, one date range per place, about 6 months ahead, prices for one traveler, estimates, mixed-airline fares, long layovers), how to look at more dates in Google Flights, where the prices come from, and a glossary. The header has an "About" link. One picture, `dashboard/img/gf-calendar.jpg`. Why: the limits kept needing explaining one at a time (San Juan's $384 fare on dates the table never shows, the Minneapolis price without its bag), and Google's own calendar finds other dates without using any watcher searches. Keep it current: the 250-search line and the schedule line when the free plan starts on Jan 8, and the picture if Google changes its calendar.
 
 ### Changed
-- **Recent alerts, live vs expired:** live alerts (today's fare still meets the alert price, or is within the 15% Close rule) are table rows, newest first, with a green or amber left stripe and a Google Flights link. One row, "9 expired alerts ▾", opens the rest (muted, grey stripe) in place, closed by default; with no live alerts the table says "No live alerts right now". Today is stacked lines: today's price, a status ("● Still available", "▲ $X higher", "Price rose · ▲ $X" or "No price now"), then "now <dates>" when the trip dates differ. The status column is now "At the time", judged only from the alerted price against the alert price (Nashville $269 against $270 reads "Deal · $1 under", not "Usual price"), and the usual-price comparison became a line under the alerted price ("−12% vs usual", shown only when known; hover for whether it was Google's or ours). The 5-row cut-off is gone, since live alerts are few. Why: a sent alert is a deal by definition, and it wasn't clear which alerts could still be booked. Display only.
-- **Dashboard restyle and Prices by region rows:** new colors (a token list for light and dark), the Inter font from Google Fonts (the only outside request; `info.html` too), rounder cards, uppercase table headers, a 1200px page, and a layout order of header, Deals right now, map ("Where the deals are"), All fares, Recent alerts, Prices by region, One destination over time, then a footer with System status and the disclaimer. Deal cards put the badge top-right and pin the Google Flights button to the bottom, four to a row on desktop; "Almost there" fares are chips. Prices by region is one list with a sparkline per region (typical city as a percent of usual, with the green zone at 90% and below), the percent now and the cheapest city, which opens that region's chart; regions without history (Alaska, Puerto Rico & USVI) are one line ("Still building history: …") until their cities have 7 days of data. This also ends the 2,000px phone scroll. The dark-mode Google Flights button is #23864b (the mockup's #2f9e5b with white text is 3.4:1, under the 4.5:1 minimum). Display only.
+- **Recent alerts, live vs expired:** live alerts (today's fare still meets the alert price or is within the 15% Close rule) are rows with a green or amber stripe and a Google Flights link; the rest sit behind a closed "9 expired alerts ▾" row, and with none live the table says "No live alerts right now". Today shows the price, a status ("● Still available", "▲ $X higher", "No price now") and "now <dates>" when the dates differ. The status column became "At the time", judged only from the alerted price against the alert price (Nashville $269 against $270 reads "Deal · $1 under"), and the usual-price comparison moved under the alerted price ("−12% vs usual"). The 5-row cut-off is gone. Why: it wasn't clear which alerts could still be booked. Display only.
+- **Dashboard restyle and Prices by region rows:** new colors for light and dark, the Inter font from Google Fonts (the only outside request), rounder cards, a 1200px page, and a new section order (Deals right now, map, All fares, Recent alerts, Prices by region, One destination over time, footer). Deal cards put the badge top-right and the Google Flights button at the bottom; "Almost there" fares are chips. Prices by region is one list with a sparkline per region (typical city as a percent of usual, green at 90% and below) and the cheapest city; regions with under 7 days of history show one "Still building history" line. Why: the old page was a 2,000px scroll on phones. The dark-mode button is #23864b because the mockup's green gave 3.4:1 contrast, under the 4.5:1 minimum. Display only.
 - **Status words:** Recent alerts use the fare table's words (Minneapolis reads "Close · $19 over" under the 15% rule). A fare more than 15% over the alert price says "Over · $44 over" (a new grey badge) instead of sharing a label with Close, a fare under the alert price but within 10% of usual says "Usual price" in neutral grey, and a row with no usual price yet says "New, no history yet" instead of a blank. Why: one word covered several different situations. The rules for alerts are unchanged.
 - **Location lines:** a destination shows its airport and the country once ("YUL · Canada", "SJU · Puerto Rico"), or the region for US cities, instead of "Puerto Rico · Puerto Rico & USVI".
 - **Smaller display touches:** the vs. usual column says "our usual" when the baseline is the watcher's own 30-day history and "Google usual" when it is Google's; the footer says prices are per person, one traveler's carry-on, with a link to the guide; keyboard focus rings are visible on all links, buttons and dropdowns.
@@ -260,31 +256,14 @@ item to that day's entry once it's done.
 ## 2026-12-09
 
 ### Added
-- **Extra one-month searches** (`MONTH_SCAN_EXTRA`, `MONTH_SCAN_PER_DAY` 4, `MONTH_EXTRA_MIN_CREDITS`
-  200): in twice-daily mode, every extra run of the day (the cron-job.org scans at 9:17 AM,
-  11:47 AM and 2:47 PM, besides the first run of each half-day) now also runs a one-month search for
-  the next month in turn (1 credit), so all four months (2 to 5 ahead) are searched every day instead
-  of two. Why: the paid plan's credits end on Jan 8 and unused ones are lost, and months with a deal
-  are only found when they are searched; the Calendar sweep (Dec 9) showed prices vary only about
-  10% by month, so two more sweeps were not worth 66 credits. It stops by itself below 200 credits.
-  Each such run costs 4 credits, about 87 over the month. `month_to_scan()` takes an `index` for the
-  day's Nth month search, and the day's searches are counted in `seen_deals` (`month-run|DATE|N`).
+- **Extra one-month searches** (`MONTH_SCAN_EXTRA`, `MONTH_SCAN_PER_DAY` 4, `MONTH_EXTRA_MIN_CREDITS` 200): in twice-daily mode, each extra run of the day (9:17 AM, 11:47 AM and 2:47 PM) also runs a one-month search for the next month in turn (1 credit), so all four months (2 to 5 ahead) are searched every day instead of two. It stops by itself below 200 credits and costs about 87 credits over the month. Why: the paid plan's credits end on Jan 8 and unused ones are lost, and a month with a deal is only found when it is searched; the Calendar sweep showed prices vary only about 10% by month, so two more sweeps were not worth 66 credits. The day's searches are counted in `seen_deals` (`month-run|DATE|N`).
 - **Fallback renewal date** (`PLAN_RENEWS_FALLBACK` "2027-01-08"): the paid plan was cancelled on
   Dec 8, ending Jan 8, and since the Dec 8 evening run SerpAPI's account response no longer gives a
   renewal date (`plan.renews` in `status.json` went to null). The watcher then fell back to the
   calendar month for the deal-check budget, which restarted the count at 0 and would have restarted
   it again on Jan 1. Until Jan 8 it now uses that date when SerpAPI gives none; a date from SerpAPI
   always wins. "" turns it off.
-- **"Alerts at" line on each fare:** under each fare's status the dashboard now shows the most it can
-  cost and still alert, for example "alerts at $94" for Las Vegas, instead of the group's alert
-  price ($135). Why: on Dec 9 Las Vegas ($102), Phoenix ($120), San Francisco ($194), San Diego
-  ($197), Philadelphia and Pittsburgh ($249) all sat under their alert prices but said "Usual price",
-  because none was 10% under its own usual price (`ALERT_MIN_DROP_PCT`), and the row gave no way to
-  see that. The watcher works the line out (new `alert_line()`: the alert price, or 10% under the
-  city's usual price once it has 7 days of history, whichever is lower) and writes it to
-  `status.json` as `alert_lines`; the dashboard only displays it, and shows the alert price until
-  a run has written the lines. The green "Deal · $X under" badge now counts from that line too (Dallas: $184 against
-  "alerts at $186" is $2 under; it used to say $11 under, counted from the $195 alert price). The Jan 1 per-city alert line only needs to change `alert_line()`.
+- **"Alerts at" line on each fare:** under each fare's status the dashboard shows the most it can cost and still alert (for example "alerts at $94" for Las Vegas) instead of the group's alert price ($135). The watcher works it out (`alert_line()`: the alert price, or 10% under the city's usual price once it has 7 days of history, whichever is lower) and writes it to `status.json` as `alert_lines`. The green "Deal · $X under" badge counts from that line too (Dallas $184 against "alerts at $186" is $2 under, not $11). Why: on Dec 9 Las Vegas ($102), Phoenix ($120), San Francisco ($194), San Diego ($197), Philadelphia and Pittsburgh ($249) sat under their alert prices but said "Usual price", because none was 10% under its own usual price, and the row gave no way to see that. The Jan 1 per-city alert line only needs to change `alert_line()`.
 
 ### Changed
 - **"Alert price" replaces "ceiling":** the dashboard, the alerts, the log lines and the README now
@@ -301,15 +280,7 @@ item to that day's entry once it's done.
   as the rest of the page ("Every evening" stays for evening-only searches).
 
 ### Fixed
-- **Deal checks left the bag fee out for Allegiant and Breeze:** the Orlando row showed "$287*
-  (incl. est. $90 bag)" and, under it, "Checked $197 with a carry-on". Google's price with a carry-on
-  asked for is the fare that includes one for Frontier ("1 free carry-on": Las Vegas $102, Phoenix
-  $130), but Allegiant sells the bag separately and Google's $197 had no bag in it (no fare listed a
-  carry-on; Houston's Expedia fare said "No carry-on bags"). So the check, the alert and the family
-  estimate were about $90 too low: the Dec 9 alerts for Houston ($120) and Orlando ($197) both
-  went out at the bag-free price. A check now adds the estimated fee (`CARRY_ON_FEES_RT`) when no
-  fare lists a free carry-on, says so under "Bags:", and marks the dashboard's line "(est.)"; checks
-  saved before this are corrected once when the watcher starts. New `apply_bag_estimate()`.
+- **Deal checks left the bag fee out for Allegiant and Breeze:** the Orlando row showed "$287* (incl. est. $90 bag)" and, under it, "Checked $197 with a carry-on". Frontier's fares list "1 free carry-on" (Las Vegas $102, Phoenix $130), but Allegiant sells the bag separately and Google's $197 had none in it (Houston's Expedia fare said "No carry-on bags"). So the check, the alert and the family estimate were about $90 too low, and the Dec 9 alerts for Houston ($120) and Orlando ($197) went out at the bag-free price. A check now adds the estimated fee (`CARRY_ON_FEES_RT`, `apply_bag_estimate()`) when no fare lists a free carry-on, says so under "Bags:", and marks the dashboard's line "(est.)"; checks saved before this are corrected once when the watcher starts.
 - **One-month search asked for a month Explore rejects:** the 7:17 PM run on Dec 9 logged
   `SerpAPI 'Month' call failed: HTTP Error 400: Bad Request` (the workflow run ended red, but the
   other searches, alerts and data were saved). The rotation took months 2 to 6 ahead, and the
@@ -322,58 +293,20 @@ item to that day's entry once it's done.
 ## 2026-12-08
 
 ### Added
-- **Search test:** a new "Search test (4 credits)" option in the workflow (`--search-test`). It
-  tries three other Explore options (`max_price` $300, the beaches `interest`, and the United
-  States as `arrival_area_id`) and the Calendar search (a price for each departure date, SLC to
-  St. Thomas, 9-day trips, about 6 months ahead). It compares each with the cities already in the
-  price history and saves the results to `data/history/search-tests.json`. Why: in Nov 28 to
-  Dec 8 the normal search returned the same 62 cities every run, so about 120 credits a month
-  re-check places already known, while Deals found 28 new cities for 4 credits. This shows
-  whether another option returns places the normal search never does.
-  Result (Dec 8, 4 credits): `max_price` $300 returned 17 priced cities, all already known. The
-  beaches interest found 8 new places ($412 to $686, for example Sarasota, Havana, Nassau) and the
-  United States area 5 (Kansas City $300, Myrtle Beach $404, Alaska $633 and up). None came close
-  to a ceiling, so the normal search already covers the cheap places and the Explore options
-  aren't worth searching regularly. The Calendar search reached 181 days from one lookup.
+- **Search test:** a new "Search test (4 credits)" workflow option (`--search-test`). It tries three other Explore options (`max_price` $300, the beaches `interest`, the United States as `arrival_area_id`) and the Calendar search, compares each with the cities already in the price history, and saves the results to `data/history/search-tests.json`. Why: from Nov 28 to Dec 8 the normal search returned the same 62 cities every run, while Deals found 28 new cities for 4 credits. Result (Dec 8): `max_price` returned 17 cities, all known; the beaches interest found 8 new places ($412 to $686) and the United States area 5 ($300 to $633). None came close to a ceiling, so the other Explore options aren't worth searching regularly. The Calendar search reached 181 days from one lookup.
 - **Google's price data on deal checks:** the first lookup of a deal check already returns Google's
   price level, typical range and about 60 days of daily prices for that route. It's now kept in
   `deal_checks` (`insights`), shown on the alert ("Google: low price; typical $385-$690, last 61
   days $296-$655") and in the dashboard's Trip details. It costs no extra credits. Shown only
   when Google returns it for that search.
-- **Calendar sweep:** a new "Calendar sweep (33 credits)" workflow option
-  (`--calendar-sweep`, destinations in `CALENDAR_SWEEP`). One Calendar lookup prices every
-  departure date for about 6 months, 7-day trips from SLC, up to 1 stop. It saves one row per
-  date and destination to `data/history/calendar-sweep.csv`. Why: the Search test showed one lookup
-  returns 181 days for 1 credit; 33 lookups give each main destination its own price curve and
-  usual price by month, which can feed the ceilings and a fallback usual price.
-  Result (Dec 8, 33 credits): 30 destinations returned 181 days each (5,430 prices); Saint Croix,
-  San Diego and Los Angeles returned no results. The prices are base fares, not carry-on prices:
-  Las Vegas shows $38 where a Deal check (3 credits) found Frontier's $38 basic fare and its
-  $102 bundle with a carry-on. Where the cheapest fare is American, Delta or Alaska the sweep
-  matches Explore to the dollar (Montreal $341, Vancouver $590, Anchorage $633). So the sweep is
-  for the shape of each route's prices, not exact budget-airline amounts, and the `bags` option
-  isn't passed. What it shows: Saint Thomas's $288 is about 58% under its $678 median and only 2
-  days are flagged low; Nassau, Aruba, Montego Bay and Punta Cana never go under $686; Hawaii's
-  cheapest in 6 months is $482 to $486 against a $400 ceiling.
+- **Calendar sweep:** a new "Calendar sweep (33 credits)" workflow option (`--calendar-sweep`). One Calendar lookup prices every departure date for about 6 months (7-day trips from SLC, up to 1 stop) and saves one row per date and destination to `data/history/calendar-sweep.csv`. Why: the Search test showed one lookup returns 181 days for 1 credit, so 33 lookups give each main destination a price curve by month. Result (Dec 8): 30 destinations returned 181 days each; Saint Croix, San Diego and Los Angeles returned nothing. Prices are base fares without a carry-on (Las Vegas shows $38 where a Deal check found $102 with one), so the sweep shows the shape of a route's prices, not exact budget-airline amounts. Examples: Saint Thomas's $288 is about 58% under its $678 median; Hawaii's cheapest is $482 against a $400 ceiling.
 - **Provo-only search (data only):** while twice-daily mode is on (`PVU_SEARCH`), each run also
   searches Explore from PVU alone (1 credit) and saves each city's price next to the everywhere
   search's price to `data/history/pvu-search.csv`. No alerts. Why: the combined SLC/PVU search
   returns only the cheaper airport, so Provo's price was hidden whenever Salt Lake was cheaper;
   this shows what Provo costs and settles the open Provo question. It shows as "Provo only" on
   the dashboard's schedule.
-- **Per-city ceilings:** a new `CITY_CEILINGS` list replaces the group ceiling for 10 cities
-  (US cities only): Seattle $195, San Diego $215, San Francisco $215, Portland $235 (group West
-  Coast $135); Austin $255, Houston $255, Minneapolis $235, New Orleans $300 (Central US $195); Fort
-  Lauderdale $300, Pensacola $300 (Florida & Gulf $290). Why: Price research for 30 more airports
-  (Dec 8, Mar 2-9, 2027) showed the cities in a group differ more than the group ceilings allow.
-  Typical low price plus the carry-on fee (about the cheapest 20%, the Nov 29 rule): Dallas $190
-  and Orange County $190 but Houston $255 and Austin $255; Denver $125, Las Vegas $135 and Phoenix
-  $135 but Seattle $195, San Diego $215, San Francisco $215 and Portland $235. New Orleans (typical
-  $295 to $475), Fort Lauderdale ($310 to $510) and Pensacola ($280 to $480) are set lower than
-  that rule gives ($375, $390, $360) to keep only real deals. The 10% drop rule (Dec 7) keeps
-  everyday fares from alerting at the higher ceilings. The other groups already fit: Eastern US,
-  Florida, Hawaii, territories and Canada. Caribbean stays $500, so Nassau (typical low $570),
-  Punta Cana ($620), Montego Bay ($780) and Aruba ($790) alert only on fares far under typical.
+- **Per-city ceilings:** a new `CITY_CEILINGS` list replaces the group ceiling for 10 US cities: Seattle $195, San Diego $215, San Francisco $215, Portland $235 (West group $135); Austin $255, Houston $255, Minneapolis $235, New Orleans $300 (Central US $195); Fort Lauderdale $300, Pensacola $300 (Florida & Gulf $290). Why: price research for 30 more airports (Dec 8) showed cities in a group differ more than one ceiling allows (Dallas $190 but Houston $255; Denver $125 but Seattle $195). New Orleans, Fort Lauderdale and Pensacola are set below the 20% rule ($375, $390, $360) to keep only real deals, and the 10% drop rule (Dec 7) stops everyday fares from alerting at the higher ceilings. Caribbean stays $500, so Nassau, Punta Cana, Montego Bay and Aruba (typical lows $570 to $790) alert only on fares far under typical.
 - **Canada watched:** a new `ALSO_WATCHED_ABROAD` setting ({"Canada"}) lets Canadian cities alert
   under the $340 Canada ceiling (now `CANADA_MAX`, which was `NEAR_INTL_MAX` when this was added);
   an empty set goes back to beaches only. No new search: the everywhere search already returns Canada (Montreal, Victoria, Ottawa,
@@ -389,26 +322,7 @@ item to that day's entry once it's done.
   - Oceania (`/m/05nrg`): 82 places, only 2 with a price (Kailua-Kona and Hilo, which we already
     watch). No South Pacific fares came back from SLC.
   Decision: keep the three region searches, and add no Central America or South Pacific search.
-- **Google Flights link sets stops, flight length and layover:** the dashboard's "Google Flights ↗"
-  link (fare table and map) now opens a search with the exact dates, airports and travelers and
-  these filters on: up to 1 stop (`MAX_STOPS` 2), a flight-length limit of 11 hours
-  (`MAX_FLIGHT_HOURS`) or the fare's own flight out rounded up to the hour, if longer, plus 3 hours
-  of room for the flight back, and no layover over 4 hours (`DEAL_CHECK_MAX_LAYOVER_MIN` 240) in
-  either direction. Google applies one length limit to the whole trip, and the flight back's length
-  is mostly unknown. The watcher writes the settings to
-  `status.json` as `link_filters` (new `link_filters()`), so changing one changes the link. A city
-  with no airport code keeps the old plain-language link, which can't set filters. Why: opening
-  other dates from the link showed itineraries with 2 stops and very long layovers that the
-  searches had excluded. Saint Croix's fare (11 h 14 min, found by the Caribbean search's 14-hour
-  limit) showed nothing under a flat 11-hour limit, hence the per-fare length. Saint Thomas (8 h 27 m
-  out, 11 h 1 m back, layovers of 66 and 84 minutes) showed nothing because its flight back was
-  1 minute over 11 hours, hence the 3 hours of room. The link's encoding
-  was checked byte for byte against the fast-flights library. The layover cap can hide a fare the
-  search priced with a long layover, so the price on Google may be higher than the table's. Alert
-  taps now open the same filtered search (new `flights_search_link()`, `LINK_SLACK_MIN` 180,
-  4 travelers = `FAMILY_SIZE`), where they used to open Google's Explore page, which has no stop or
-  length filter. When the departure airport or the destination's airport code is unknown, the alert
-  keeps the old link. Same encoding as the dashboard's; a test pins the two together.
+- **Google Flights link sets stops, flight length and layover:** the dashboard's "Google Flights ↗" link and alert taps now open a search with the exact dates, airports and travelers and these filters: up to 1 stop (`MAX_STOPS` 2), a flight-length limit of 11 hours (`MAX_FLIGHT_HOURS`) or the fare's own flight out rounded up, if longer, plus 3 hours of room for the flight back, and no layover over 4 hours (`DEAL_CHECK_MAX_LAYOVER_MIN` 240). The watcher writes the settings to `status.json` as `link_filters`, so changing one changes the link. A city or departure airport with no known code keeps the old link, which can't set filters. Why: opening other dates from the link showed 2-stop itineraries with very long layovers that the searches had excluded; alert taps used to open Google's Explore page, which has no filters. A flat 11-hour limit hid Saint Croix's 11 h 14 min fare, hence the per-fare length; Saint Thomas's flight back was 1 minute over 11 hours, hence the 3 hours of room. The layover cap can hide a fare the search priced with a long layover, so Google's price may be higher than the table's.
 
 ### Changed
 - **Twice-daily searches until Jan 8:** the Mexico, Caribbean, Alaska, one-month and Deals
@@ -424,30 +338,8 @@ item to that day's entry once it's done.
   `DEAL_CHECK_BUDGET_TWICE_DAILY` of 100 applies while twice-daily mode is on. Why: about 500 of
   the 1,000 credits are spare, and checking more alerts shows how often the Explore price holds up
   on Google Flights, which decides how small the budget can be on 250.
-- **Regions regrouped:** the dashboard's region groups now match geography. "Alaska & territories"
-  became **Alaska** (Anchorage, Juneau and the other Alaska airports) and **Puerto Rico & USVI**
-  (San Juan, Saint Thomas, Saint Croix). "West" became **West Coast** (California, Oregon and
-  Washington, `WEST_COAST_CITIES`) and **Mountain & desert** (Las Vegas, Phoenix, Denver,
-  Albuquerque, Boise, Montana, Wyoming and the rest). "Mexico beaches" is now **Mexico** (only the
-  beach towns still alert; the rest of Mexico stays under "Not watched"). "Near international"
-  became **Canada**; Guatemala moved to "Caribbean & Central America". Settings renamed:
-  `ALASKA_TERRITORY_MAX` ($430) is now `ALASKA_MAX` and `PR_USVI_MAX` (both $430),
-  `SHORT_HAUL_WEST_MAX` ($135) is now `WEST_COAST_MAX` and `MOUNTAIN_DESERT_MAX` (both $135), and
-  `NEAR_INTL_MAX` ($340) is now `CANADA_MAX`; `ALASKA_TERRITORY_CITIES` is split into
-  `ALASKA_CITIES` and `PR_USVI_CITIES`. Every new group keeps its old ceiling, so no alert
-  changes. Why: Alaska is nowhere near the territories, and West mixed Seattle with Las Vegas, so
-  one always-cheap city (Las Vegas, usually about $107) set the whole group's line on the region
-  charts. The history files don't store regions, so past data is unaffected.
-- **Region charts show price level, not the cheapest fare:** each region's panel now draws the
-  typical city (the median of each city's daily cheapest fare as a percent of its own usual, the
-  median over the last 30 days with 7 days needed) with a band down to the cheapest city that day
-  and a green zone 10% or more under usual (`status.alert_min_drop_pct`). Regions where no city has
-  7 days of data say "Needs 7 days of data per city". The heading is "Price level by region" (was
-  "Cheapest fare per day, by region") and "Show as a table" now lists the typical and cheapest
-  percents. Chart lines (these and the destination chart) are drawn as smooth curves that never
-  overshoot the real prices. Why: the old chart drew the single cheapest fare in each region, so
-  one always-cheap city (Las Vegas, about $107) set the line for the whole region; each city is now
-  compared with itself, so only real dips show. "One destination over time" stays in dollars.
+- **Regions regrouped:** the region groups now match geography. "Alaska & territories" became **Alaska** and **Puerto Rico & USVI**; "West" became **West Coast** (California, Oregon, Washington) and **Mountain & desert**; "Mexico beaches" is now **Mexico**; "Near international" became **Canada**; Guatemala moved to "Caribbean & Central America". Settings were renamed and split to match (`ALASKA_MAX`, `PR_USVI_MAX`, `WEST_COAST_MAX`, `MOUNTAIN_DESERT_MAX`, `CANADA_MAX`). Every new group keeps its old ceiling, so no alert changes, and the history files don't store regions, so past data is unaffected. Why: Alaska is nowhere near the territories, and West mixed Seattle with Las Vegas, so one always-cheap city (Las Vegas, about $107) set the whole group's line on the region charts.
+- **Region charts show price level, not the cheapest fare:** each region's panel now draws the typical city (the median of each city's daily cheapest fare as a percent of its own usual) with a band down to the cheapest city that day and a green zone 10% or more under usual. Regions where no city has 7 days of data say "Needs 7 days of data per city". The heading is "Price level by region" and "Show as a table" lists both percents. Chart lines (these and the destination chart) are now smooth curves that never overshoot the real prices. Why: the old chart drew the single cheapest fare in each region, so one always-cheap city (Las Vegas) set the line for the whole region; each city is now compared with itself, so only real dips show. "One destination over time" stays in dollars.
 - **Best-month grid dropped:** the planned grid of each city's cheapest months (approved Dec 5,
   due Jan 22) isn't being built. Mockups from the calendar sweep (a grid, price curves, a month
   picker) were reviewed on Dec 8 and rejected: the fare table and Recent alerts already show the
@@ -464,18 +356,7 @@ item to that day's entry once it's done.
 ## 2026-12-07
 
 ### Added
-- **Alerts need a real drop:** `ALERT_MIN_DROP_PCT` (10), `USUAL_DAYS` (30) and `USUAL_MIN_DAYS` (7).
-  A fare under its ceiling now alerts only if it's also 10% or more under the destination's usual
-  price (the median of its cheapest fare per day over the 30 days before, from the price history).
-  Destinations with under 7 days of history use the ceiling alone. The alert adds a "Usual here"
-  line. Why: one ceiling per region can't fit both Las Vegas (usually $107) and Los Angeles
-  (usually $190). 7 of the 13 alerts since Nov 28 were everyday prices (Las Vegas, Phoenix,
-  Philadelphia, Pittsburgh twice, Atlanta, Detroit), each with a deal check, and they would have
-  re-alerted on Dec 14 under `RE_ALERT_AFTER_DAYS`. With Dec 7's data, Las Vegas alerts at $96 or
-  less, Phoenix $105, Philadelphia and Pittsburgh $224, Atlanta and Detroit $231, Dallas $186.
-  Kauai's $351 (usual $453) and fares with no history yet, like Saint Thomas and Akron, still alert.
-  The ceilings themselves are unchanged. Each run lists the fares it held back in `status.json`
-  (`not_a_drop`), so the Jan 1 recheck can see whether 10% is too strict.
+- **Alerts need a real drop:** a fare under its ceiling now alerts only if it's also 10% or more under the destination's usual price (the median of its cheapest fare per day over the last 30 days; `ALERT_MIN_DROP_PCT`, `USUAL_DAYS`). Destinations with under 7 days of history (`USUAL_MIN_DAYS`) use the ceiling alone, and the alert adds a "Usual here" line. Why: one ceiling per region can't fit both Las Vegas (usually $107) and Los Angeles (usually $190). 7 of the 13 alerts since Nov 28 were everyday prices (Las Vegas, Phoenix, Philadelphia, Pittsburgh, Atlanta, Detroit), each with a deal check. With Dec 7's data Las Vegas alerts at $96 or less and Phoenix $105; Kauai's $351 (usual $453) and cities with no history yet still alert. Ceilings are unchanged. Each run lists the fares it held back in `status.json` (`not_a_drop`), so the Jan 1 recheck can see whether 10% is too strict.
 - **Airport locations file:** `dashboard/airports.json` has the coordinates and US state of 1,128
   airports with scheduled flights in North America, the Caribbean and Hawaii, plus the state of each
   US city name that's in only one state (from OurAirports, public domain).
@@ -571,24 +452,7 @@ item to that day's entry once it's done.
 - **Dashboard: favorites:** a star that keeps a destination at the top; saved per browser.
 
 ### Changed
-- **Dashboard layout and wording:**
-  - Fares (map and table) come first, then Recent alerts, the charts and Watcher health at
-    the bottom. The header shows a status pill ("All OK · 130 credits") that links to Watcher
-    health, and the theme button says what it's set to (Auto, Light or Dark).
-  - The fare section is "Fares from SLC & PVU" with a one-line summary and a "How to read
-    these fares" note you can open, with one short line per term (Deal, Close, vs. usual,
-    Price drop, Lowest seen, Flight time, Flight back, Checked, Google Flights).
-  - "Search" links are now "Google Flights ↗" (also on the map) and use the number of
-    travelers picked and the trip's departure airport. The map's "Show in table" is
-    "Trip details ↓".
-  - The Ceiling column is now a line under each status, so the table has room for vs. usual.
-  - Checked trips fold into one line in the fare table; tap it for the flights and bags.
-  - Recent alerts are a small table with the fare table's columns in the same order: city,
-    alert price, vs. its usual price at the time, status vs. the ceiling, and the trip and
-    day sent; 5 at first, and a city jumps to its row. Opening a checked trip no longer
-    repeats the "Checked $X" line.
-  - Readable chart labels (12 px), a destination's name opens its chart, and the phone
-    filters fit on two rows.
+- **Dashboard layout and wording:** Fares (map and table) now come first, then Recent alerts, the charts and Watcher health. A status pill in the header ("All OK · 130 credits") links to Watcher health. A "How to read these fares" note explains each term in one line. "Search" links became "Google Flights ↗" and use the chosen travelers and the trip's departure airport. The Ceiling column became a line under each status, checked trips fold into one line, and Recent alerts became a small table in the fare table's column order. Chart labels are 12 px and the phone filters fit on two rows. Why: the page was long and the fare table was hard to scan.
 - **Dashboard travelers:** the heading says how many ("×4 Travelers"). "of 250 / mo" sits next
   to the number of credits left. The Per person, total and Ceiling columns are centered under
   their headings (the sort arrow no longer shifts the heading); phones are unchanged.
@@ -722,13 +586,7 @@ item to that day's entry once it's done.
   The dashboard's "next scheduled" time follows, including daylight saving time.
 
 ### Changed
-- **New price ceilings and groups**, set from Google's typical price range for one week
-  (Mar 2–9, 2027, from SLC or PVU) plus the carry-on fee where the cheapest airline
-  charges one: about the cheapest 20% of fares. Kayak's 12-month route pages for SLC and
-  PVU and the watcher's own history agreed. Most old ceilings were below the cheapest
-  fares seen, so they could almost never alert. To be rechecked after the Dec 27 credit
-  reset with 4 weeks of history and shoulder-season research.
-
+- **New price ceilings and groups**, set from Google's typical price range for one week (Mar 2–9, 2027, from SLC or PVU) plus the carry-on fee where the cheapest airline charges one: about the cheapest 20% of fares. Why: most old ceilings were below the cheapest fares ever seen, so they could almost never alert; Kayak's 12-month route pages and the watcher's own history agreed with the new levels. To be rechecked after the Dec 27 credit reset.
   | Group | Old | New | Evidence (typical low, base fare) |
   |---|---|---|---|
   | West | $110 | $135 | Las Vegas $55, Phoenix $55, LAX $65 (Frontier, +$80 carry-on) |
@@ -739,11 +597,7 @@ item to that day's entry once it's done.
   | Alaska & territories | $340 | $430 | Anchorage $410, San Juan $470 (today $384, "low") |
   | Mexico beaches (new) | $340 | $400 | Cancún $355, Puerto Vallarta $415, Los Cabos $425 |
   | Caribbean & Central America (new) | $340 | $500 | Kayak about $500+; the 65% bargain alert covers the rest |
-
-  Eastern US is everything east of the Mississippi except Florida and the Gulf
-  (`EASTERN_US_CITIES`, e.g. Atlanta, Chicago, Nashville, New York, Boston). Canada and the
-  rest of Mexico keep the $340 "Near international" ceiling but stay not watched. Hub to
-  Hawaii ($300) and South Pacific ($750) are unchanged.
+  Eastern US is everything east of the Mississippi except Florida and the Gulf (`EASTERN_US_CITIES`). Canada and the rest of Mexico keep the $340 ceiling but stay not watched. Hub to Hawaii ($300) and South Pacific ($750) are unchanged.
 - **Limit on the flight out: 11 hours** (`MAX_FLIGHT_HOURS`; 16 for Deals). Explore's
   travel time turned out to be the flight out only, layovers included, and its cheapest
   fare often hid an overnight layover: Dallas $123 with 21h 58m in Las Vegas became $133
