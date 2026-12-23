@@ -10,6 +10,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from urllib.error import HTTPError
@@ -133,7 +134,7 @@ DEALS_SCAN_DAYS = "Mon,Wed,Fri"  # Google Flights Deals search
 LINK_SLACK_MIN = 180          # extra flight-length room for the flight back in Google Flights links
 DEALS_DEPARTURE = "SLC"       # Deals finds nothing when given two airports, so it searches from SLC only
 DEAL_CHECK_BUDGET = 30        # SerpAPI credits per billing period for checking alerted fares (3 per deal)
-DEAL_CHECK_BUDGET_TWICE_DAILY = 100  # ...while twice-daily mode is on (the paid plan's 1,000 searches)
+DEAL_CHECK_BUDGET_TWICE_DAILY = 60   # ...while twice-daily mode is on (was 100). Kept below the credits left to spare until Jan 8, so deal checks can't use up the scheduled scans' credits
 DEAL_CHECK_MAX_LAYOVER_MIN = 240  # A deal check prefers flights with no layover longer than this (or overnight)
 EXCEPTIONAL_DISCOUNT_PCT = 65 # A Deals fare this far below Google's usual price alerts even over its ceiling
 EMPTY_RESULTS_ALERT_RUNS = 3  # SerpAPI "Empty results" is usually a passing hiccup: only a warning until a
@@ -417,6 +418,15 @@ def prune_alerts(conn: sqlite3.Connection) -> list[str]:
     return removed
 
 
+def write_text_atomic(path: str, text: str):
+    """Write the whole file or none of it: a run stopped mid-write (the time limit, say) must not
+    leave a half-written status.json for the dashboard to choke on."""
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
+
+
 def run_prune_alerts():
     """--prune-alerts: clean the alerts list in deals.db and in status.json (uses no credits)."""
     conn = init_db(DRY_RUN)
@@ -428,8 +438,7 @@ def run_prune_alerts():
         with open(STATUS_PATH, encoding="utf-8") as fh:
             status = json.load(fh)
         status["recent_alerts"] = recent_alerts(conn)
-        with open(STATUS_PATH, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(status, indent=1, ensure_ascii=False) + "\n")
+        write_text_atomic(STATUS_PATH, json.dumps(status, indent=1, ensure_ascii=False) + "\n")
     conn.close()
 
 
@@ -600,8 +609,13 @@ def fetch_explore_deals(
 
     query = urlencode(params)
     data = _serpapi_get_json(f"https://serpapi.com/search?{query}", timeout=30)
-    destinations = data.get("destinations") or []
-    return [d for d in destinations if isinstance(d, dict)] if isinstance(destinations, list) else []
+    destinations = data.get("destinations")
+    found = [d for d in destinations if isinstance(d, dict)] if isinstance(destinations, list) else []
+    if not found:
+        # An answer without destinations (a changed format, or nothing found) is counted like
+        # SerpAPI's own "Empty results" error: a warning, then one error after a few runs in a row.
+        raise RuntimeError("Empty results: SerpAPI's answer had no destinations")
+    return found
 
 
 def send_push(
@@ -717,15 +731,21 @@ def check_quota(conn: sqlite3.Connection):
     global CREDITS_LEFT
     if not SERPAPI_KEY:
         return
-    try:
-        req = Request(
-            f"https://serpapi.com/account.json?{urlencode({'api_key': SERPAPI_KEY})}"
-        )
-        with urlopen(req, timeout=15) as resp:
-            # Never print this response: it contains the API key and account email.
-            account = json.loads(resp.read().decode("utf-8"))
-    except Exception as exc:
-        print(f"Quota check skipped: {redact(str(exc))}")
+    account = None
+    for attempt in (1, 2):  # the account check is free, so one more try costs nothing
+        try:
+            req = Request(
+                f"https://serpapi.com/account.json?{urlencode({'api_key': SERPAPI_KEY})}"
+            )
+            with urlopen(req, timeout=15) as resp:
+                # Never print this response: it contains the API key and account email.
+                account = json.loads(resp.read().decode("utf-8"))
+            break
+        except Exception as exc:
+            print(f"Quota check failed (attempt {attempt}/2): {redact(str(exc))}")
+            if attempt == 1:
+                time.sleep(3)
+    if not isinstance(account, dict):
         return
     left = account.get("total_searches_left")
     if not isinstance(left, int):
@@ -777,7 +797,8 @@ def out_of_credits(conn: sqlite3.Connection) -> bool:
     instead of an error push (and a failed run) twice a day until the reset.
     """
     if CREDITS_LEFT is None:
-        print("SerpAPI credits unknown (quota check unavailable): skipping flight searches this run.")
+        # Shown on the dashboard and pushed once a day, so a skipped run is never silent.
+        record_error("SerpAPI credits unknown (the quota check failed): this run skipped its flight searches.")
         return True
     if CREDITS_LEFT > 0:
         return False
@@ -990,8 +1011,12 @@ def fetch_deal_destinations(conn: sqlite3.Connection) -> list[dict]:
             record_error(f"SerpAPI 'Deals' call failed: {exc}")
             STATUS["searches"]["Deals"] = {"status": "failed"}
         return []
+    deals = data.get("deals")
+    deals = [d for d in deals if isinstance(d, dict)] if isinstance(deals, list) else []
+    if not deals:
+        note_empty_results(conn, "Deals", RuntimeError("Empty results: SerpAPI's answer had no deals"))
+        return []
     clear_empty_results(conn, "Deals")
-    deals = data.get("deals") or []
     kept = [d for d in deals if deal_trip_fits(d)]
     print(f"Deals: kept {len(kept)} of {len(deals)} ({DEALS_MIN_NIGHTS}-{DEALS_MAX_NIGHTS} nights, "
           f"up to 1 stop, flight out {DEALS_MAX_FLIGHT_HOURS}h or less).")
@@ -1523,7 +1548,7 @@ DEAL_CHECK_CACHE_HOURS = 24
 
 
 def _cached_deal_check(conn: sqlite3.Connection, deal_key: str) -> dict | None:
-    """Return a deal check cached within the last DEAL_CHECK_CACHE_HOURS, or None."""
+    """Return a finished deal check made within the last DEAL_CHECK_CACHE_HOURS, or None."""
     row = conn.execute(
         "SELECT checked_at, data FROM deal_checks WHERE deal_key = ?", (deal_key,)
     ).fetchone()
@@ -1537,7 +1562,9 @@ def _cached_deal_check(conn: sqlite3.Connection, deal_key: str) -> dict | None:
         if datetime.now(timezone.utc) - checked_dt >= timedelta(hours=DEAL_CHECK_CACHE_HOURS):
             return None
         cached = json.loads(raw)
-        if isinstance(cached, dict) and ("out" in cached or cached.get("status") == "no-flights"):
+        # Only a finished check is reused. A partial one (a later lookup failed, say with a rate
+        # limit) is looked up again, so an alert never goes out with the return flight missing.
+        if isinstance(cached, dict) and cached.get("status") in ("ok", "no-flights") and "error" not in cached:
             return cached
     except (TypeError, ValueError):
         return None
@@ -2666,8 +2693,7 @@ def write_status(conn: sqlite3.Connection, out_of_credits_now: bool):
     }
     try:
         os.makedirs(os.path.dirname(STATUS_PATH) or ".", exist_ok=True)
-        with open(STATUS_PATH, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(status, indent=1, ensure_ascii=False) + "\n")
+        write_text_atomic(STATUS_PATH, json.dumps(status, indent=1, ensure_ascii=False) + "\n")
     except Exception as exc:
         print(f"Status not saved: {redact(str(exc))}")
 
@@ -2823,7 +2849,7 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
         if removed:
             print(f"Removed {removed} old bookkeeping row(s) from deals.db.")
     if fixture is None and not DRY_RUN:
-        write_status(conn, skip_searches)
+        write_status(conn, skip_searches and CREDITS_LEFT is not None)  # unknown credits are not "out of credits"
     conn.close()
 
 
