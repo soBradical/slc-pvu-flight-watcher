@@ -2363,8 +2363,9 @@ function alertNow(a, row, status) {
 }
 // How the cheapest fare to this place has moved since the alert went out. Same basis as the Today column:
 // the cheapest fare for any dates, one number per Utah day. Phrases come from the real series.
-function sinceInfo(a, city, rows, now) {
-  const P = a.price, sentDay = utahDay(a.sent_at), sd = fmtDay(sentDay);
+// fromIso: where the line starts, the first alert for this place when later alerts were folded into the same row.
+function sinceInfo(a, city, rows, now, fromIso) {
+  const P = a.price, sentDay = utahDay(fromIso || a.sent_at), sd = fmtDay(sentDay);
   const days = Math.max(1, dayNum(utahDay(Date.now())) - dayNum(sentDay));
   const by = new Map();
   for (const r of rows) {
@@ -2451,8 +2452,10 @@ function renderAlerts(status, direct = [], rows = [], family = 1) {
     if (!byCity.has(key)) {
       byCity.set(key, it);
       items.push(it);
-    } else if (!byCity.get(key).prev) {
-      byCity.get(key).prev = it.a;
+    } else {
+      const top = byCity.get(key);
+      if (!top.prev) top.prev = it.a;
+      top.first = it.a.sent_at;   // newest first, so the last one seen is the earliest alert
     }
   }
   const rank = { live: 0, near: 1, gone: 2 };
@@ -2469,7 +2472,7 @@ function renderAlerts(status, direct = [], rows = [], family = 1) {
     el("th", { "data-k": "since", text: "Since alert" }),
     el("th", { text: "Flights" }))));
   const body = el("tbody");
-  const alertRow = ({ a, city, row, now, prev }) => {
+  const alertRow = ({ a, city, row, now, prev, first }) => {
     const { seen, usual, days } = alertContext({ ...a, city }, rows);
     let who;
     if (row) {
@@ -2480,7 +2483,7 @@ function renderAlerts(status, direct = [], rows = [], family = 1) {
     const region = seen ? regionOf(seen, status) : null;
     const ageDays = dayNum(utahDay(Date.now())) - dayNum(utahDay(a.sent_at));
     const ago = ageDays <= 0 ? "today" : ageDays === 1 ? "yesterday" : `${ageDays} days ago`;
-    const info = sinceInfo(a, city, rows, now);
+    const info = sinceInfo(a, city, rows, now, first);
     // Without 7 days of our own history before the alert, a Deals fare uses Google's usual price, as in the fare table.
     const google = !usual && Number(seen?.usual_price) > 0 ? Number(seen.usual_price) : null;
     const base = usual || google, pct = base ? Math.round((a.price / base - 1) * 100) : null;
