@@ -174,6 +174,7 @@ item to that day's entry once it's done.
 
 ### Fixed
 
+- **Houston and Orlando alerts show the price with the carry-on:** both went out in the Dec 9 7:18 PM scan, before alerts included the carry-on, so the push said $120 and $197. That scan's own rows put the fares at $112 + $90 = $202 and $197 + $90 = $287. Recent alerts now records $202 and $287 (`ALERT_PRICE_FIXES`, applied once when the watcher starts; it matches those two alerts and their old prices only). The push already on a phone can't be changed. Why: Houston read "$135 under" and "−57%" against its $247 alert line, when it was $45 under; the Dec 10 fix had already made every later alert include the bag.
 - **`status.json` is saved whole or not at all:** it is written to a temporary file and then renamed into place (`write_text_atomic`; the Clean up alerts mode uses it too). Why: a run stopped partway through writing (for example by the new 15-minute limit) would have left a half-written file, which the always-run save step commits and the dashboard cannot read.
 - **Saving the run's data to GitHub:** the last step (`git pull --rebase`, then `git push`) now retries up to 3 times, 5 seconds apart, and fails the run if all 3 attempts fail. It tried once. Why: a commit made in the GitHub web editor while a run is going can make the pull or push fail, and the run's prices, alerts and status would be lost.
 
