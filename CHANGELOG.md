@@ -95,6 +95,10 @@ item to that day's entry once it's done.
   Test it on the data available by Jan 1 before switching (the dashboard's "alerts at" follows
   `alert_line()`, so that is the one function to change); `CITY_CEILINGS` (Dec 8) is the first
   step, set by hand.
+  Test case: San Diego on Dec 23. Its usual (median of daily cheapest fares) is $197 because $197
+  was the price on most days, so the line is $177, and a $177 fare showed as a Deal although 11 of
+  the last 27 days were lower ($142 to $157). Whatever replaces the median should not count $177
+  as a deal there; a simpler alternative to try is also requiring the fare to be near its 30-day low.
 - [ ] **Canada alert price:** check which Canadian fares alerted or came close at $340
   (`CANADA_MAX`; Montreal was $341 on Dec 8, Toronto $602) and decide whether $340 is too low.
   Canadian fares from SLC run $340 to $630.
