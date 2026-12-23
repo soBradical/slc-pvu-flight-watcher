@@ -99,6 +99,7 @@ item to that day's entry once it's done.
   was the price on most days, so the line is $177, and a $177 fare showed as a Deal although 11 of
   the last 27 days were lower ($142 to $157). Whatever replaces the median should not count $177
   as a deal there; a simpler alternative to try is also requiring the fare to be near its 30-day low.
+  Put any new rule inside `alert_line()`, so the table and the chart keep showing the real line.
   Tested on Dec 23: requiring a fare to be within 15% of its 30-day low would have dropped 1 of the
   4 current deals (San Diego, 25% above its low) and, of the 17 alerts sent, only Portland $190
   (a one-month-search fare, so not comparable). A place with under about 7 days of history passes
@@ -164,6 +165,12 @@ item to that day's entry once it's done.
   because it isn't clear what it adds. Revisit only if alerts need it (about 1 credit per checked
   alert, from the deal-check budget).
 - **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
+
+## 2026-12-23
+
+### Fixed
+
+- **One destination over time shows the real alert line:** the dashed line, green area, hover text and data table now use the same "alerts at" price as the fare table. Before, they used the city's fixed maximum and left out the 10% under usual rule (Dec 7). Why: San Diego's chart said $215 while the table said $177, so most days looked like deals when they weren't. About 21 of 131 places were affected, including Las Vegas ($135 on the chart, $91 in the table). The line is today's, so past days are compared with today's price. Display only: no alert changes.
 
 ## 2026-12-22
 
