@@ -2387,7 +2387,7 @@ function sinceInfo(a, city, rows, now) {
   if (near(L)) return set("Back to alert price", (M - P >= P - m) ? `Rose to ${money(M)}, back to ${money(L)}` : `Dipped to ${money(m)}, back to ${money(L)}`);
   return set(L > P ? "Above alert price" : "Below alert price", upDown());
 }
-// 140×36 line of the daily cheapest fare, with a dashed line at the alerted price and a dot at the latest day.
+// 140×36 line of the daily cheapest fare (the same smooth, no-overshoot curve as the other charts), with a dashed line at the alerted price and a dot at the latest day.
 function sparkSvg(info) {
   const W = 140, H = 36, padX = 5, padY = 6, pts = info.pts, P = info.P;
   const v = pts.map(p => p[1]).concat(P), lo = Math.min(...v), hi = Math.max(...v);
@@ -2397,7 +2397,7 @@ function sparkSvg(info) {
   const NS = "http://www.w3.org/2000/svg", mk = (t, at) => { const e = document.createElementNS(NS, t); for (const k in at) e.setAttribute(k, at[k]); return e; };
   const svg = mk("svg", { viewBox: `0 0 ${W} ${H}`, class: `spark ${info.state}`, "aria-hidden": "true", focusable: "false" });
   svg.append(mk("line", { class: "base", x1: 0, x2: W, y1: y(P).toFixed(1), y2: y(P).toFixed(1) }));
-  svg.append(mk("polyline", { class: "ln", points: pts.map(p => `${X(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ") }));
+  svg.append(mk("path", { class: "ln", d: curvePath(pts.map(p => [X(p[0]), y(p[1])])) }));
   const last = pts[pts.length - 1];
   svg.append(mk("circle", { class: "dot", cx: X(last[0]).toFixed(1), cy: y(last[1]).toFixed(1), r: 3 }));
   return svg;
@@ -2413,7 +2413,7 @@ function todayCell(a, row, seen, status) {
   const isLive = kind === "deal" || kind === "bargain";
   td.append(el("div", { class: "t1" }, priceNode(row)));
   td.append(isLive
-      ? (diff <= 0 ? el("div", { class: "t2 deal", text: diff < 0 ? `▼ ${money(-diff)} lower` : "● Still available" })
+      ? (diff <= 0 ? el("div", { class: "t2 deal", text: diff < 0 ? `▼ ${money(-diff)} lower` : "● Deal now" })
                    : el("div", { class: "t2 up", text: `▲ ${money(diff)} higher` }))
     : kind === "close" ? el("div", { class: "t2 close", text: diff > 0 ? `▲ ${money(diff)} higher` : "Close now" })
     : kind === "usual" ? el("div", { class: "t2 over", text: "Expired · Normal" })
