@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-23T14:48:19+00:00",
- "credits_left": 474,
+ "last_run": "2026-12-23T16:17:59+00:00",
+ "credits_left": 470,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -15,7 +15,7 @@
   },
   "PVU": {
    "status": "ok",
-   "results": 87
+   "results": 86
   },
   "SLC-Hawaii": {
    "status": "ok",
@@ -23,27 +23,20 @@
   },
   "Month": {
    "status": "ok",
-   "results": 87,
-   "month": 4
+   "results": 86,
+   "month": 5
   },
   "Mexico": {
-   "status": "ok",
-   "results": 47
+   "status": "skipped"
   },
   "Caribbean": {
-   "status": "ok",
-   "results": 56
+   "status": "skipped"
   },
   "Alaska": {
-   "status": "ok",
-   "results": 31
+   "status": "skipped"
   },
   "Deals": {
-   "status": "ok",
-   "results": 30,
-   "kept": 16,
-   "new": 9,
-   "with_usual": 16
+   "status": "skipped"
   }
  },
  "feeds": {
@@ -314,33 +307,13 @@
   },
   {
    "city": "Montreal",
-   "price": 340,
+   "price": 339,
    "usual": 340
   },
   {
-   "city": "Las Vegas",
-   "price": 116,
-   "usual": 102
-  },
-  {
    "city": "San Diego",
-   "price": 187,
+   "price": 178,
    "usual": 197
-  },
-  {
-   "city": "Saint Croix",
-   "price": 299,
-   "usual": 299
-  },
-  {
-   "city": "Saint Thomas",
-   "price": 380,
-   "usual": 351
-  },
-  {
-   "city": "Akron",
-   "price": 207,
-   "usual": 207
   }
  ],
  "deal_checks": {
@@ -1608,274 +1581,6 @@
    19.544,
    -96.91
   ],
-  "Québec City|Canada": [
-   46.813,
-   -71.207
-  ],
-  "Minneapolis|United States": [
-   44.978,
-   -93.265
-  ],
-  "San Jose|United States": [
-   37.339,
-   -121.885
-  ],
-  "Milwaukee|United States": [
-   43.041,
-   -87.91
-  ],
-  "Oklahoma City|United States": [
-   35.469,
-   -97.52
-  ],
-  "St. George|United States": [
-   37.097,
-   -113.568
-  ],
-  "Bismarck|United States": [
-   46.804,
-   -100.788
-  ],
-  "Grand Forks|United States": [
-   47.925,
-   -97.033
-  ],
-  "Honolulu|United States": [
-   21.31,
-   -157.858
-  ],
-  "Kauai|United States": [
-   22.096,
-   -159.526
-  ],
-  "Kailua-Kona|United States": [
-   19.642,
-   -155.996
-  ],
-  "Hilo|United States": [
-   19.722,
-   -155.085
-  ],
-  "Lanai|United States": [
-   20.817,
-   -156.927
-  ],
-  "Kahului|United States": [
-   20.889,
-   -156.473
-  ],
-  "Kapalua|United States": [
-   20.999,
-   -156.664
-  ],
-  "Ho'olehua|United States": [
-   21.168,
-   -157.069
-  ],
-  "Las Vegas|United States": [
-   36.172,
-   -115.139
-  ],
-  "Los Angeles|United States": [
-   34.055,
-   -118.243
-  ],
-  "San Diego|United States": [
-   32.716,
-   -117.161
-  ],
-  "Denver|United States": [
-   39.739,
-   -104.99
-  ],
-  "Seattle|United States": [
-   47.606,
-   -122.333
-  ],
-  "San Francisco|United States": [
-   37.775,
-   -122.419
-  ],
-  "Boston|United States": [
-   42.356,
-   -71.057
-  ],
-  "Atlanta|United States": [
-   33.75,
-   -84.389
-  ],
-  "New Orleans|United States": [
-   29.951,
-   -90.076
-  ],
-  "New York|United States": [
-   40.713,
-   -74.006
-  ],
-  "Chicago|United States": [
-   41.883,
-   -87.632
-  ],
-  "Portland|United States": [
-   45.515,
-   -122.678
-  ],
-  "Miami|United States": [
-   25.762,
-   -80.192
-  ],
-  "Washington, D.C.|United States": [
-   38.907,
-   -77.037
-  ],
-  "Orlando|United States": [
-   28.538,
-   -81.379
-  ],
-  "Toronto|Canada": [
-   43.655,
-   -79.388
-  ],
-  "Philadelphia|United States": [
-   39.953,
-   -75.165
-  ],
-  "Austin|United States": [
-   30.267,
-   -97.743
-  ],
-  "Nashville|United States": [
-   36.163,
-   -86.782
-  ],
-  "Montreal|Canada": [
-   45.502,
-   -73.567
-  ],
-  "Houston|United States": [
-   29.76,
-   -95.37
-  ],
-  "Charleston|United States": [
-   32.783,
-   -79.932
-  ],
-  "Dallas|United States": [
-   32.777,
-   -96.797
-  ],
-  "Phoenix|United States": [
-   33.448,
-   -112.073
-  ],
-  "San Antonio|United States": [
-   29.425,
-   -98.495
-  ],
-  "Tampa|United States": [
-   27.952,
-   -82.459
-  ],
-  "Savannah|United States": [
-   32.081,
-   -81.091
-  ],
-  "Fort Lauderdale|United States": [
-   26.122,
-   -80.137
-  ],
-  "Asheville|United States": [
-   35.598,
-   -82.546
-  ],
-  "St. Louis|United States": [
-   38.627,
-   -90.198
-  ],
-  "Palm Springs|United States": [
-   33.823,
-   -116.511
-  ],
-  "Ottawa|Canada": [
-   45.42,
-   -75.7
-  ],
-  "Key West|United States": [
-   24.555,
-   -81.78
-  ],
-  "Santa Barbara|United States": [
-   34.42,
-   -119.699
-  ],
-  "Baltimore|United States": [
-   39.291,
-   -76.61
-  ],
-  "Pittsburgh|United States": [
-   40.439,
-   -79.997
-  ],
-  "Detroit|United States": [
-   42.33,
-   -83.042
-  ],
-  "Santa Fe|United States": [
-   35.689,
-   -105.938
-  ],
-  "Charlotte|United States": [
-   35.227,
-   -80.841
-  ],
-  "Victoria|Canada": [
-   48.428,
-   -123.366
-  ],
-  "Albuquerque|United States": [
-   35.084,
-   -106.65
-  ],
-  "Destin|United States": [
-   30.39,
-   -86.484
-  ],
-  "Jackson|United States": [
-   43.48,
-   -110.762
-  ],
-  "El Paso|United States": [
-   31.762,
-   -106.485
-  ],
-  "Des Moines|United States": [
-   41.59,
-   -93.616
-  ],
-  "Bozeman|United States": [
-   45.679,
-   -111.037
-  ],
-  "Mazatlán|Mexico": [
-   23.249,
-   -106.411
-  ],
-  "Monterrey|Mexico": [
-   25.687,
-   -100.316
-  ],
-  "Rapid City|United States": [
-   44.081,
-   -103.231
-  ],
-  "San José del Cabo|Mexico": [
-   23.142,
-   -109.69
-  ],
-  "Loreto|Mexico": [
-   26.012,
-   -111.348
-  ],
   "Mexico City|Mexico": [
    19.433,
    -99.133
@@ -2135,6 +1840,274 @@
   "Sitka|United States": [
    57.053,
    -135.335
+  ],
+  "Washington, D.C.|United States": [
+   38.907,
+   -77.037
+  ],
+  "Baltimore|United States": [
+   39.291,
+   -76.61
+  ],
+  "San Jose|United States": [
+   37.339,
+   -121.885
+  ],
+  "Milwaukee|United States": [
+   43.041,
+   -87.91
+  ],
+  "Oklahoma City|United States": [
+   35.469,
+   -97.52
+  ],
+  "Monterrey|Mexico": [
+   25.687,
+   -100.316
+  ],
+  "St. George|United States": [
+   37.097,
+   -113.568
+  ],
+  "Grand Forks|United States": [
+   47.925,
+   -97.033
+  ],
+  "Honolulu|United States": [
+   21.31,
+   -157.858
+  ],
+  "Kauai|United States": [
+   22.096,
+   -159.526
+  ],
+  "Kailua-Kona|United States": [
+   19.642,
+   -155.996
+  ],
+  "Hilo|United States": [
+   19.722,
+   -155.085
+  ],
+  "Lanai|United States": [
+   20.817,
+   -156.927
+  ],
+  "Kahului|United States": [
+   20.889,
+   -156.473
+  ],
+  "Kapalua|United States": [
+   20.999,
+   -156.664
+  ],
+  "Ho'olehua|United States": [
+   21.168,
+   -157.069
+  ],
+  "Las Vegas|United States": [
+   36.172,
+   -115.139
+  ],
+  "Los Angeles|United States": [
+   34.055,
+   -118.243
+  ],
+  "San Diego|United States": [
+   32.716,
+   -117.161
+  ],
+  "Denver|United States": [
+   39.739,
+   -104.99
+  ],
+  "Seattle|United States": [
+   47.606,
+   -122.333
+  ],
+  "San Francisco|United States": [
+   37.775,
+   -122.419
+  ],
+  "Boston|United States": [
+   42.356,
+   -71.057
+  ],
+  "Atlanta|United States": [
+   33.75,
+   -84.389
+  ],
+  "New Orleans|United States": [
+   29.951,
+   -90.076
+  ],
+  "New York|United States": [
+   40.713,
+   -74.006
+  ],
+  "Chicago|United States": [
+   41.883,
+   -87.632
+  ],
+  "Portland|United States": [
+   45.515,
+   -122.678
+  ],
+  "Miami|United States": [
+   25.762,
+   -80.192
+  ],
+  "Orlando|United States": [
+   28.538,
+   -81.379
+  ],
+  "Toronto|Canada": [
+   43.655,
+   -79.388
+  ],
+  "Philadelphia|United States": [
+   39.953,
+   -75.165
+  ],
+  "Austin|United States": [
+   30.267,
+   -97.743
+  ],
+  "Nashville|United States": [
+   36.163,
+   -86.782
+  ],
+  "Montreal|Canada": [
+   45.502,
+   -73.567
+  ],
+  "Houston|United States": [
+   29.76,
+   -95.37
+  ],
+  "Charleston|United States": [
+   32.783,
+   -79.932
+  ],
+  "Dallas|United States": [
+   32.777,
+   -96.797
+  ],
+  "Phoenix|United States": [
+   33.448,
+   -112.073
+  ],
+  "San Antonio|United States": [
+   29.425,
+   -98.495
+  ],
+  "Québec City|Canada": [
+   46.813,
+   -71.207
+  ],
+  "Tampa|United States": [
+   27.952,
+   -82.459
+  ],
+  "Savannah|United States": [
+   32.081,
+   -81.091
+  ],
+  "Fort Lauderdale|United States": [
+   26.122,
+   -80.137
+  ],
+  "Asheville|United States": [
+   35.598,
+   -82.546
+  ],
+  "St. Louis|United States": [
+   38.627,
+   -90.198
+  ],
+  "Palm Springs|United States": [
+   33.823,
+   -116.511
+  ],
+  "Ottawa|Canada": [
+   45.42,
+   -75.7
+  ],
+  "Key West|United States": [
+   24.555,
+   -81.78
+  ],
+  "Santa Barbara|United States": [
+   34.42,
+   -119.699
+  ],
+  "Pittsburgh|United States": [
+   40.439,
+   -79.997
+  ],
+  "Detroit|United States": [
+   42.33,
+   -83.042
+  ],
+  "Minneapolis|United States": [
+   44.978,
+   -93.265
+  ],
+  "Santa Fe|United States": [
+   35.689,
+   -105.938
+  ],
+  "Charlotte|United States": [
+   35.227,
+   -80.841
+  ],
+  "Victoria|Canada": [
+   48.428,
+   -123.366
+  ],
+  "Albuquerque|United States": [
+   35.084,
+   -106.65
+  ],
+  "Destin|United States": [
+   30.39,
+   -86.484
+  ],
+  "Jackson|United States": [
+   43.48,
+   -110.762
+  ],
+  "El Paso|United States": [
+   31.762,
+   -106.485
+  ],
+  "Des Moines|United States": [
+   41.59,
+   -93.616
+  ],
+  "Bozeman|United States": [
+   45.679,
+   -111.037
+  ],
+  "Mazatlán|Mexico": [
+   23.249,
+   -106.411
+  ],
+  "Rapid City|United States": [
+   44.081,
+   -103.231
+  ],
+  "San José del Cabo|Mexico": [
+   23.142,
+   -109.69
+  ],
+  "Loreto|Mexico": [
+   26.012,
+   -111.348
+  ],
+  "Bismarck|United States": [
+   46.804,
+   -100.788
   ]
  }
 }
