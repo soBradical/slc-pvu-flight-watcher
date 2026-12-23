@@ -272,7 +272,7 @@ table.alerts .alert-cue .st { font-size: 12px; line-height: 18px; white-space: n
 table.alerts .alert-cue .st .mk { width: 7px; height: 7px; transform: none; }
 table.alerts .alert-cue .st.good { padding: 0 6px; }
 table.alerts .alert-cue .st.warning, table.alerts .alert-cue .st.over { padding: 0; border: 0; background: none; }
-table.alerts tr.expired .alert-cue, table.alerts tr.expired .vs-line { opacity: 0.72; }
+table.alerts tr.expired .alert-cue { opacity: 0.72; }
 table.alerts td[data-k="link"] .gf { min-height: 0; }
 table.alerts button.expand { border: 0; background: none; color: var(--link-ink); text-decoration: underline; cursor: pointer; min-height: 40px; font-weight: 500; }
 @media (max-width: 719px) {
@@ -713,13 +713,11 @@ table.alerts .sp-phone { display: none; }
 }
 
 /* Recent alerts: % vs usual as plain figures like the fares table; trip dates under Sent */
-table.alerts .vs-line { margin-top: 2px; font: 400 12px/18px "IBM Plex Sans", sans-serif; color: var(--muted); white-space: nowrap; }
-table.alerts .vs-n { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; font-weight: 600; margin-right: 4px; }
-table.alerts .vs-n.drop { color: var(--deal-ink); } table.alerts .vs-n.up { color: var(--over-ink); } table.alerts .vs-n.flat { color: var(--muted); }
-table.alerts .trip, table.alerts .trip-m { font: 400 13px/1.4 "IBM Plex Sans", sans-serif; color: var(--muted); white-space: nowrap; }
-table.alerts .trip .mono, table.alerts .trip-m .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
-table.alerts .trip-m { display: none; }
-@media (max-width: 859px) { table.alerts .trip-m { display: block; } }
+table.alerts .vs-line { font: 400 13px/1.4 "IBM Plex Sans", sans-serif; color: var(--muted); white-space: nowrap; }
+table.alerts .vs-n { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; font-weight: 600; color: color-mix(in srgb, var(--ink) 85%, var(--surface)); margin-right: 4px; }
+table.alerts .vs-inline .vs-n { margin-right: 3px; }
+table.alerts .al-meta { white-space: nowrap; overflow: hidden; }
+table.alerts .al-meta.noreg .reg, table.alerts .al-meta.noreg .sep0 { display: none; }
 </style>
 
 </head>
@@ -2403,13 +2401,9 @@ function todayCell(a, row, seen, status) {
     td.append(el("div", { class: "t1", text: "—" }), el("div", { class: "t2 muted", text: "No price now" }));
     return td;
   }
+  // Three lines, always: today's price, how it compares, and the dates that fare is for.
   const diff = row.total - a.price, kind = fareStatus(row, status).kind;
-  const datesChanged = seen && (seen.start_date !== row.start_date || seen.end_date !== row.end_date);
   const isLive = kind === "deal" || kind === "bargain";
-  if (isLive && Math.round(diff) === 0 && !datesChanged) {
-    td.append(el("div", { class: "t2 deal", text: `● Still ${money(row.total)}` }));
-    return td;
-  }
   td.append(el("div", { class: "t1" }, priceNode(row)));
   td.append(isLive
       ? (diff <= 0 ? el("div", { class: "t2 deal", text: diff < 0 ? `▼ ${money(-diff)} lower` : "● Still available" })
@@ -2417,8 +2411,7 @@ function todayCell(a, row, seen, status) {
     : kind === "close" ? el("div", { class: "t2 close", text: diff > 0 ? `▲ ${money(diff)} higher` : "Close now" })
     : kind === "usual" ? el("div", { class: "t2 over", text: "Expired · Normal" })
     : el("div", { class: "t2 over", text: diff > 0 ? `Expired · ▲ ${money(diff)}` : "Expired · Over" }));
-  if (datesChanged)
-    td.append(el("div", { class: "t3" }, "now ", el("span", { class: "mono", text: fmtTrip(row.start_date, row.end_date) })));
+  td.append(el("div", { class: "t3" }, "now ", el("span", { class: "mono", text: fmtTrip(row.start_date, row.end_date) })));
   return td;
 }
 function alertStatusText(a, seen) {
@@ -2487,8 +2480,7 @@ function renderAlerts(status, direct = [], rows = [], family = 1) {
     const underText = seen ? alertStatusText(a, seen) : null;
     const cueNodes = [];
     if (seen) cueNodes.push(alertStatusBadge(a, seen));
-    const vsLine = pct == null ? null
-      : el("div", { class: "vs-line" }, el("span", { class: `vs-n ${pct < 0 ? "drop" : pct > 0 ? "up" : "flat"}`, text: signedPct(pct) }), "vs usual");
+    const vsNode = () => el("span", { class: "vs-inline" }, el("span", { class: "vs-n", text: signedPct(pct) }), el("span", { class: "vs-w", text: "vs usual" }));
     const tripDates = seen ? fmtTrip(seen.start_date, seen.end_date) : null;
     const usualNote = usual ? `Usual ${money(usual)} (median of ${days} days before alert)`
       : google ? `Google's usual price: ${money(google)}`
@@ -2512,15 +2504,15 @@ function renderAlerts(status, direct = [], rows = [], family = 1) {
     return el("tr", { class: `s-${now}${now === "gone" ? " expired" : ""}` },
       el("td", { "data-k": "dest" },
         el("div", { class: "t1" }, who),
-        el("div", { class: region ? "small" : "small no-region" }, region || "", el("span", { class: "sent-m" }, region ? " · " : "", "Sent ", el("span", { class: "sent-d", text: sent }))),
-        prev ? el("div", { class: "small meta-line", text: `prev. ${money(prev.price)} · ${fmtSent(prev.sent_at)}` }) : null,
-        tripDates ? el("div", { class: "trip-m" }, "Trip ", el("span", { class: "mono", text: tripDates })) : null),
+        el("div", { class: region ? "small al-meta" : "small al-meta no-region" }, region ? el("span", { class: "reg", text: region }) : null,
+          el("span", { class: "sent-m" }, region ? el("span", { class: "sep0", text: " · " }) : null, "Sent ", el("span", { class: "sent-d", text: sent }), pct == null ? null : " · ", pct == null ? null : vsNode())),
+        prev ? el("div", { class: "small meta-line", text: `prev. ${money(prev.price)} · ${fmtSent(prev.sent_at)}` }) : null),
       el("td", { "data-k": "sent" }, el("div", { class: "sent-d", text: sent }), el("div", { class: "ago", text: ago }),
-        tripDates ? el("div", { class: "trip" }, "Trip ", el("span", { class: "mono", text: tripDates })) : null),
+        pct == null ? null : el("div", { class: "vs-line" }, vsNode())),
       el("td", { class: "r num", "data-k": "fare", title: alertedTitle },
         el("div", { class: "t1", text: money(a.price) }),
         cueNodes.length ? el("div", { class: "alert-cue" }, ...cueNodes) : null,
-        vsLine),
+        el("div", { class: "t3", text: tripDates || "—" })),
       todayCell(a, row, seen, status),
       el("td", { "data-k": "since", "aria-label": info.aria },
         info.chart ? sparkSvg(info) : null,
@@ -2540,7 +2532,16 @@ function renderAlerts(status, direct = [], rows = [], family = 1) {
   }
   table.append(body);
   box.append(el("div", { class: "table-wrap" }, table));
+  fitAlertMeta();
 }
+// On phones the line under the city is "Region · Sent Dec 9 · −57% vs usual"; when it would be cut off, the region goes first.
+function fitAlertMeta() {
+  for (const m of document.querySelectorAll("#alerts .al-meta")) {
+    m.classList.remove("noreg");
+    if (m.scrollWidth > m.clientWidth + 1) m.classList.add("noreg");
+  }
+}
+if (!window.__metaRo) { window.__metaRo = new ResizeObserver(() => fitAlertMeta()); window.__metaRo.observe(document.getElementById("alerts")); document.fonts?.ready.then(fitAlertMeta); }
 function render({ status, rows: allRows }) {
   // The hub scan (LAX/SEA/SFO/PHX -> Hawaii) was removed on Dec 5, 2026; its old rows are hidden.
   // One-month searches (source "month-N") are kept for seasonal baselines, not shown as the latest fare.
