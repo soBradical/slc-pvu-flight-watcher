@@ -124,13 +124,6 @@ body { font-size: 17px; line-height: 1.65; }
 h2 { font: 600 26px/1.25 "IBM Plex Sans", system-ui, sans-serif; margin: 0 0 12px; display: flex; align-items: baseline; gap: 12px; }
 h2 .n { flex: none; min-width: 1.1em; color: var(--muted); font: 600 22px "IBM Plex Mono", monospace; }
 h2 .n::after { content: "."; }
-.gdet { border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
-.gdet summary { list-style: none; cursor: pointer; padding: 11px 14px; font-weight: 600; display: flex; align-items: center; }
-.gdet summary::-webkit-details-marker { display: none; }
-.gdet summary::after { content: "Show"; margin-left: auto; color: var(--link-ink); font-weight: 500; font-size: 14px; }
-.gdet[open] summary::after { content: "Hide"; }
-.gdet dl { margin: 0; padding: 0 14px 10px; }
-.gdet[open] summary { border-bottom: 1px solid var(--rule); }
 section.g { margin-top: 48px; scroll-margin-top: 20px; }
 .prose { max-width: 68ch; } .prose p { margin: 0 0 16px; }
 .page { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 48px; margin-top: 8px; }
@@ -178,14 +171,16 @@ nav.toc a:hover { color: var(--link-ink); }
 .glossary dt { font-weight: 600; } .glossary dd { margin: 0; color: var(--muted); }
 @media (max-width: 560px) { .glossary { grid-template-columns: 1fr; gap: 0; } .glossary dd { margin: 0 0 14px; } }
 .datesplit { display: grid; grid-template-columns: 1fr; gap: 18px; align-items: start; }
-.shot { max-width: 782px; }
+.shot { max-width: 806px; }
 @media (max-width: 979px) { .datesplit { grid-template-columns: 1fr; } }
 .steps { margin: 0; padding-left: 22px; max-width: 68ch; } .steps li { margin: 0 0 12px; padding-left: 4px; }
 .shot { margin: 0; }
 .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 8px; }
-/* The screenshot is Google's dark calendar; in the light look it is shown in light colors so it is not a dark block. */
-:root:not([data-theme="dark"]) .shot img { filter: invert(1) hue-rotate(180deg) contrast(1.12) brightness(1.1); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .shot img { filter: none; } }
+/* Two screenshots of Google's calendar, one for each look. */
+.shot img.dk { display: none; }
+:root[data-theme="dark"] .shot img.lt { display: none; }
+:root[data-theme="dark"] .shot img.dk { display: block; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .shot img.lt { display: none; } :root:not([data-theme="light"]) .shot img.dk { display: block; } }
 .shot figcaption { font-size: 14px; color: var(--muted); margin-top: 6px; }
 footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -224,9 +219,9 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
     <ol>
       <li><a href="#what">What you're looking at</a></li>
       <li><a href="#row">How to read a row</a></li>
-      <li><a href="#limits">What to keep in mind</a></li>
-      <li><a href="#dates">More dates</a></li>
-      <li><a href="#sources">Where prices come from</a></li>
+      <li><a href="#dates">Before you book</a></li>
+      <li><a href="#limits">Good to know</a></li>
+      <li><a href="#sources">How it works</a></li>
       <li><a href="#glossary">Glossary</a></li>
     </ol>
   </nav>
@@ -272,15 +267,34 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
     <div class="prose" style="margin-top:20px">
       <p>A <b>Bargain</b> sits outside the four: Google marks it 65% or more below normal, so it shows with the deals even when it is over its alerts-at price. The cards at the top are the Deals and Bargains right now, biggest saving first, and the yellow highlight marks the deal furthest below its usual price. "Almost there" lists the Close fares. On the map, grey dots are fares that aren't deals. "Deals &amp; close" hides them, but starred places always show.</p>
     </div>
+    <h3 style="margin:28px 0 6px;font:600 19px/1.3 'IBM Plex Sans',system-ui,sans-serif">Recent alerts</h3>
+    <div class="prose">
+      <p>Below the fares, Recent alerts lists the deals that were sent as alerts. Each row shows the alerted price and trip, when it was sent and how far under usual it was then, today's cheapest fare to that place, and a small chart of how that fare has moved since. The Glossary explains the Sent, Today and Since alert notes.</p>
+    </div>
+  </section>
+
+  <section class="g" id="dates">
+    <h2><span class="n">3</span>Before you book</h2>
+    <div class="datesplit">
+      <div class="prose">
+        <p>Looking at other dates in Google Flights doesn't use any of the watcher's searches. Here is how to check a deal.</p>
+        <ol class="steps">
+          <li>On any row, click Google Flights. It opens that trip with the dates, airports and travelers already set.</li>
+          <li>The link applies the same limits as the watcher (at most one stop, no layover over four hours), so Google can show a higher price than the table. Remove the filters in Google Flights to see everything.</li>
+          <li>Click the date at the top. A calendar shows a price under each day, and the cheapest are underlined in green.</li>
+          <li>For a bigger view, use Date grid or Price graph under the list of flights.</li>
+          <li>Google Flights shows the total for all travelers, so divide by the number of travelers to compare with the table.</li>
+          <li>Before booking, check the flight back and the bag price.</li>
+        </ol>
+      </div>
+      <figure class="shot"><img class="lt" src="img/gf-calendar-light.png" width="806" height="588" loading="lazy" alt="Google Flights calendar for December and January with a price under each day"><img class="dk" src="img/gf-calendar-dark.png" width="806" height="584" loading="lazy" alt="Google Flights calendar for December and January with a price under each day">
+        <figcaption>The calendar after clicking the date (Salt Lake City to Tampa, 9-day trips, 1 traveler).</figcaption></figure>
+    </div>
   </section>
 
   <section class="g" id="limits">
-    <h2><span class="n">3</span>What to keep in mind</h2>
-    <div class="prose"><p>The watcher is free to run, which sets some limits.</p></div>
+    <h2><span class="n">4</span>Good to know</h2>
     <div class="cards">
-      <div class="card4"><b>A monthly search budget</b><p>250 a month on the free plan. It can't search every place every day.</p></div>
-      <div class="card4"><b>One date range per place</b><p>Each search gives one trip per place, picked by Google. Cheaper dates may exist that the table doesn't show.</p></div>
-      <div class="card4"><b>About six months ahead</b><p>Searching further would use more of the budget.</p></div>
       <div class="card4"><b>Prices are from the last scan</b><p>They aren't live. Google Flights may show a different price.</p></div>
       <div class="card4"><b>Groups can pay more</b><p>Airlines sell only a few seats at their lowest fare, so the same trip can cost more per person for four.</p></div>
       <div class="card4"><b>Some prices are estimates (est.)</b><p>When a search can't price the carry-on, a typical bag fee is added. It can be off by about $10.</p></div>
@@ -288,50 +302,38 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
     </div>
   </section>
 
-  <section class="g" id="dates">
-    <h2><span class="n">4</span>How to look at more dates</h2>
-    <div class="datesplit">
-      <div class="prose">
-        <p>Looking at other dates in Google Flights doesn't use any of the watcher's searches.</p>
-        <ol class="steps">
-          <li>On any row, click Google Flights. It opens that trip with the dates, airports and travelers already set.</li>
-          <li>Click the date at the top. A calendar shows a price under each day, and the cheapest are underlined in green.</li>
-          <li>For a bigger view, use Date grid or Price graph under the list of flights.</li>
-          <li>Google Flights shows the total for all travelers, so divide by the number of travelers to compare with the table.</li>
-          <li>Before booking, check the flight back and the bag price.</li>
-        </ol>
-      </div>
-      <figure class="shot"><img src="img/gf-calendar.jpg" width="782" height="583" loading="lazy" alt="Google Flights calendar for December and January with a price under each day">
-        <figcaption>The calendar after clicking the date (Salt Lake City to Tampa, 9-day trips, 1 traveler).</figcaption></figure>
-    </div>
-  </section>
-
   <section class="g" id="sources">
-    <h2><span class="n">5</span>Where the prices come from</h2>
+    <h2><span class="n">5</span>How it works</h2>
     <div class="prose">
       <p>Every fare is a Google Flights price. The watcher searches the cheapest trips from SLC and PVU to anywhere, plus PVU alone, Mexico, the Caribbean, Alaska, Hawaii and single months, so more places show up. When a fare looks like a deal, the exact trip is searched again with both flights. A scan runs once or twice a day. <a href="index.html#h-health">System status</a>, at the bottom of the fares page, shows when the last scan ran and how many searches are left.</p>
+    </div>
+    <div class="prose"><p>The watcher is free to run, which sets some limits.</p></div>
+    <div class="cards">
+      <div class="card4"><b>A monthly search budget</b><p>250 a month on the free plan. It can't search every place every day.</p></div>
+      <div class="card4"><b>One date range per place</b><p>Each search gives one trip per place, picked by Google. Cheaper dates may exist that the table doesn't show.</p></div>
+      <div class="card4"><b>About six months ahead</b><p>Searching further would use more of the budget.</p></div>
     </div>
   </section>
 
   <section class="g" id="glossary">
     <h2><span class="n">6</span>Glossary</h2>
-    <details class="gdet"><summary>Show the glossary</summary>
     <dl class="glossary">
       <dt>Usual price</dt><dd>A place's typical lowest fare over the past 30 days (the middle value of each day's cheapest fare).</dd>
       <dt>Alerts at</dt><dd>The price a fare must be at or under to be a deal and send an alert. It is the most a fare to that kind of trip can cost and still count as a deal, or 10% under the place's usual price if that is lower.</dd>
       <dt>Price drop</dt><dd>A fare 10% or more under usual. Shown as a ↓ on the map.</dd>
-      <dt>Lowest seen</dt><dd>The cheapest fare in the last 90 days. Shown as a ★ on the map.</dd>
+      <dt>Lowest seen</dt><dd>The cheapest fare in the last 90 days, when it is also at least 5% under usual. Shown as a ★ on the map.</dd>
       <dt>Checked</dt><dd>The exact trip looked up again, with both flights and a carry-on, to confirm the price. Only some fares get one. Tap it to see the flights.</dd>
       <dt>est.</dt><dd>A price with a typical bag fee added.</dd>
-      <dt>Today (Recent alerts)</dt><dd>The cheapest fare to that place in the latest scan, which can be for different dates than the trip that was alerted. Deal now: it is a Deal today at the same price as the alert (if it is cheaper, it says how much lower). Higher: it costs more now, and is still a Deal or Close. Close now: it is Close at the same price or lower. Expired: it is no longer a Deal or Close, and the note says whether it is now Normal or Over. No price now: the latest scan found no fare for that place.</dd>
-    </dl></details>
+      <dt>Sent (Recent alerts)</dt><dd>The day the alert went out, how long ago, and how far under the place's usual price the fare was then.</dd>
+      <dt>Since alert (Recent alerts)</dt><dd>How the cheapest fare to that place has moved since the alert, for any dates. The dashed line is the alerted price. The phrase says whether it held steady, came back to the alert price, or is above or below it. Within 5% counts as the same price.</dd>
+      <dt>Today (Recent alerts)</dt><dd>The cheapest fare to that place in the latest scan, which can be for different dates than the trip that was alerted. Deal now: it is a Deal today at the same price as the alert (if it is cheaper, it says how much lower). Higher: it costs more now, and is still a Deal or Close. Close now: it is Close at the same price or lower. Expired: it is no longer a Deal or Close, and the note says whether it is now Normal or Over, or how much higher it is. No price now: the latest scan found no fare for that place.</dd>
+    </dl>
   </section>
   </main>
   </div>
   <footer></footer>
 </div>
 <script>
-if (location.hash === "#glossary") document.querySelector(".gdet").open = true;
 if (/barlow/.test(location.hash)) document.documentElement.classList.add("fx-barlow");
 // Theme toggle, remembered per browser (same as the fares page).
 (function theme() {
