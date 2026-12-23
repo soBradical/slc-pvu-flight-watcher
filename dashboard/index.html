@@ -674,6 +674,46 @@ footer .note { max-width: none; }
 .almost .near-tag { color: var(--muted); }
 .almost .near-tag b { font-weight: 600; color: var(--tag-num); }
 .almost .near-tag b { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+/* Recent alerts: Sent column, "Since alert" chart, words in sans */
+table.alerts td[data-k="sent"] { white-space: nowrap; }
+table.alerts .sent-d { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; font-weight: 600; }
+table.alerts .sent-m .sent-d { font-weight: 400; }
+table.alerts .ago { font: 400 13px/1.4 "IBM Plex Sans", sans-serif; color: var(--muted); }
+table.alerts td.today .t2, table.alerts td.today .t3, table.alerts .alert-cue .st { font-family: "IBM Plex Sans", sans-serif; font-variant-numeric: tabular-nums; }
+table.alerts td.today .t3 .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+table.alerts td[data-k="fare"]::before, table.alerts td[data-k="today"]::before { font-family: "IBM Plex Sans", sans-serif; }
+table.alerts td[data-k="since"] { white-space: nowrap; }
+table.alerts .spark { display: block; width: 140px; height: 36px; overflow: visible; }
+table.alerts .spark .base { stroke: var(--muted); stroke-opacity: 0.55; stroke-width: 1; stroke-dasharray: 3 3; fill: none; }
+table.alerts .spark .ln { fill: none; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+table.alerts .spark .dot { stroke: var(--surface); stroke-width: 2; paint-order: stroke; }
+table.alerts .spark.live .ln { stroke: var(--deal); } table.alerts .spark.live .dot { fill: var(--deal); }
+table.alerts .spark.near .ln { stroke: var(--close); } table.alerts .spark.near .dot { fill: var(--close); }
+table.alerts .spark.gone .ln { stroke: var(--muted); } table.alerts .spark.gone .dot { fill: var(--muted); }
+table.alerts .sp-short, table.alerts .sp-long { font: 400 12px/18px "IBM Plex Sans", sans-serif; color: var(--muted); font-variant-numeric: tabular-nums; }
+table.alerts .sp-short { margin-top: 2px; }
+table.alerts .sp-long { display: none; }
+table.alerts .sp-phone { display: none; }
+@media (min-width: 860px) { table.alerts .sent-m, table.alerts .no-region { display: none; } }
+@media (min-width: 860px) and (max-width: 999px) {
+  table.alerts .spark, table.alerts .sp-short { display: none; }
+  table.alerts .sp-long { display: block; font-size: 13px; line-height: 18px; white-space: normal; max-width: 170px; color: var(--ink); }
+  table.alerts .sp-long.muted-line { color: var(--muted); }
+}
+@media (min-width: 720px) and (max-width: 859px) {
+  table.alerts th[data-k="sent"], table.alerts th[data-k="since"], table.alerts td[data-k="sent"], table.alerts td[data-k="since"] { display: none; }
+  table.alerts td[data-k="link"] { white-space: normal; }
+  table.alerts .sp-phone { display: block; max-width: 150px; margin-bottom: 4px; font: 400 13px/18px "IBM Plex Sans", sans-serif; color: color-mix(in srgb, var(--ink) 88%, var(--surface)); }
+  table.alerts .sp-phone.muted-line { color: var(--muted); }
+}
+@media (max-width: 719px) {
+  table.alerts td[data-k="sent"], table.alerts td[data-k="since"] { display: none; }
+  table.alerts td[data-k="link"] { justify-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--rule); padding-top: 8px; margin-top: 2px; min-width: 0; }
+  table.alerts .sp-phone { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 13px/18px "IBM Plex Sans", sans-serif; color: color-mix(in srgb, var(--ink) 88%, var(--surface)); }
+  table.alerts .sp-phone.muted-line { color: var(--muted); }
+  table.alerts td[data-k="link"] .gf { flex: 0 0 auto; margin-left: auto; }
+}
 </style>
 
 </head>
@@ -2310,6 +2350,47 @@ function alertNow(a, row, status) {
   const k = fareStatus(row, status).kind;
   return k === "deal" || k === "bargain" ? "live" : k === "close" ? "near" : "gone";
 }
+// How the cheapest fare to this place has moved since the alert went out. Same basis as the Today column:
+// the cheapest fare for any dates, one number per Utah day. Phrases come from the real series.
+function sinceInfo(a, city, rows, now) {
+  const P = a.price, sentDay = utahDay(a.sent_at), sd = fmtDay(sentDay);
+  const days = Math.max(1, dayNum(utahDay(Date.now())) - dayNum(sentDay));
+  const by = new Map();
+  for (const r of rows) {
+    if (r.scan !== "direct" || r.day < sentDay || !(r.total > 0)) continue;
+    if (r.city !== city && city.split(" / ")[0] !== r.city) continue;
+    if (!by.has(r.day) || r.total < by.get(r.day)) by.set(r.day, r.total);
+  }
+  const pts = [...by.entries()].sort((x, y) => (x[0] < y[0] ? -1 : 1));
+  const out = { P, pts, state: now, chart: false, muted: false, short: "", long: "" };
+  if (!pts.length) return Object.assign(out, { muted: true, short: "No price history yet", long: "No price history yet", aria: "No price history yet" });
+  const v = pts.map(p => p[1]), L = v[v.length - 1], m = Math.min(...v), M = Math.max(...v);
+  const hi = P * 1.05, lo = P * 0.95, near = x => x <= hi && x >= lo;
+  const set = (short, long) => { out.short = short; out.long = long; out.aria = `${short}. Today ${money(L)}, alerted at ${money(P)}.`; return out; };
+  if (m > hi) { out.muted = true; const t = `Cheapest now ${money(L)}, any dates`; out.short = out.long = t; out.aria = `${t}. Alerted at ${money(P)}.`; return out; }
+  const upDown = () => L > P ? `Up ${money(L - P)} since ${sd}` : L < P ? `Down ${money(P - L)} since ${sd}` : "Same as the alert";
+  if (now === "gone") { out.chart = pts.length >= 2; return set("expired", L > hi ? `Up ${money(L - P)}, then expired` : "Expired"); }
+  if (pts.length < 2) return set(L > hi ? "rising" : L < lo ? "falling" : "same as alert", upDown());
+  out.chart = true;
+  if (M <= hi && m >= lo) return set("held steady", `Held at ${money(P)} for ${days} day${days === 1 ? "" : "s"}`);
+  if (near(L)) return set("back to alert price", (M - P >= P - m) ? `Rose to ${money(M)}, back to ${money(L)}` : `Dipped to ${money(m)}, back to ${money(L)}`);
+  return set(L > P ? "rising" : "falling", upDown());
+}
+// 140×36 line of the daily cheapest fare, with a dashed line at the alerted price and a dot at the latest day.
+function sparkSvg(info) {
+  const W = 140, H = 36, padX = 5, padY = 6, pts = info.pts, P = info.P;
+  const v = pts.map(p => p[1]).concat(P), lo = Math.min(...v), hi = Math.max(...v);
+  const y = x => hi === lo ? H / 2 : padY + (hi - x) / (hi - lo) * (H - 2 * padY);
+  const d0 = dayNum(pts[0][0]), span = Math.max(1, dayNum(pts[pts.length - 1][0]) - d0);
+  const X = d => padX + (dayNum(d) - d0) / span * (W - 2 * padX);
+  const NS = "http://www.w3.org/2000/svg", mk = (t, at) => { const e = document.createElementNS(NS, t); for (const k in at) e.setAttribute(k, at[k]); return e; };
+  const svg = mk("svg", { viewBox: `0 0 ${W} ${H}`, class: `spark ${info.state}`, "aria-hidden": "true", focusable: "false" });
+  svg.append(mk("line", { class: "base", x1: 0, x2: W, y1: y(P).toFixed(1), y2: y(P).toFixed(1) }));
+  svg.append(mk("polyline", { class: "ln", points: pts.map(p => `${X(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ") }));
+  const last = pts[pts.length - 1];
+  svg.append(mk("circle", { class: "dot", cx: X(last[0]).toFixed(1), cy: y(last[1]).toFixed(1), r: 3 }));
+  return svg;
+}
 function todayCell(a, row, seen, status) {
   const td = el("td", { class: "r num today", "data-k": "today", title: "The cheapest fare to this place in the latest scan" });
   if (!row) {
@@ -2331,7 +2412,7 @@ function todayCell(a, row, seen, status) {
     : kind === "usual" ? el("div", { class: "t2 over", text: "Expired · Normal" })
     : el("div", { class: "t2 over", text: diff > 0 ? `Expired · ▲ ${money(diff)}` : "Expired · Over" }));
   if (datesChanged)
-    td.append(el("div", { class: "t3", text: `now ${fmtTrip(row.start_date, row.end_date)}` }));
+    td.append(el("div", { class: "t3" }, "now ", el("span", { class: "mono", text: fmtTrip(row.start_date, row.end_date) })));
   return td;
 }
 function alertStatusText(a, seen) {
@@ -2376,8 +2457,10 @@ function renderAlerts(status, direct = [], rows = [], family = 1) {
   const table = el("table", { class: "alerts" });
   table.append(el("thead", {}, el("tr", {},
     el("th", { text: "Destination" }),
+    el("th", { "data-k": "sent", text: "Sent" }),
     el("th", { class: "r", text: "Alerted" }),
     el("th", { class: "r", text: "Today" }),
+    el("th", { "data-k": "since", text: "Since alert" }),
     el("th", { text: "Flights" }))));
   const body = el("tbody");
   const alertRow = ({ a, city, row, now, prev }) => {
@@ -2388,7 +2471,10 @@ function renderAlerts(status, direct = [], rows = [], family = 1) {
       who.addEventListener("click", () => showFareRow(row.key));
     } else who = el("span", { text: withState(city, seen) });
     const sent = fmtSent(a.sent_at);
-    const meta = [seen ? regionOf(seen, status) : null, `Sent ${sent}`].filter(Boolean).join(" · ");
+    const region = seen ? regionOf(seen, status) : null;
+    const ageDays = dayNum(utahDay(Date.now())) - dayNum(utahDay(a.sent_at));
+    const ago = ageDays <= 0 ? "today" : ageDays === 1 ? "yesterday" : `${ageDays} days ago`;
+    const info = sinceInfo(a, city, rows, now);
     // Without 7 days of our own history before the alert, a Deals fare uses Google's usual price, as in the fare table.
     const google = !usual && Number(seen?.usual_price) > 0 ? Number(seen.usual_price) : null;
     const base = usual || google, pct = base ? Math.round((a.price / base - 1) * 100) : null;
@@ -2421,16 +2507,21 @@ function renderAlerts(status, direct = [], rows = [], family = 1) {
     return el("tr", { class: `s-${now}${now === "gone" ? " expired" : ""}` },
       el("td", { "data-k": "dest" },
         el("div", { class: "t1" }, who),
-        el("div", { class: "small", text: meta }),
+        el("div", { class: region ? "small" : "small no-region" }, region || "", el("span", { class: "sent-m" }, region ? " · " : "", "Sent ", el("span", { class: "sent-d", text: sent }))),
         prev ? el("div", { class: "small meta-line", text: `prev. ${money(prev.price)} · ${fmtSent(prev.sent_at)}` }) : null),
+      el("td", { "data-k": "sent" }, el("div", { class: "sent-d", text: sent }), el("div", { class: "ago", text: ago })),
       el("td", { class: "r num", "data-k": "fare", title: alertedTitle },
         el("div", { class: "t1", text: money(a.price) }),
         cueNodes.length ? el("div", { class: "alert-cue" }, ...cueNodes) : null,
         el("div", { class: "t3", text: seen ? fmtTrip(seen.start_date, seen.end_date) : "—" })),
       todayCell(a, row, seen, status),
-      el("td", { "data-k": "link" }, linkNode));
+      el("td", { "data-k": "since", "aria-label": info.aria },
+        info.chart ? sparkSvg(info) : null,
+        el("div", { class: "sp-short", text: info.short }),
+        el("div", { class: `sp-long${info.muted ? " muted-line" : ""}`, text: info.long })),
+      el("td", { "data-k": "link" }, el("span", { class: `sp-phone${info.muted ? " muted-line" : ""}`, text: info.long }), linkNode));
   };
-  const fullRow = (cls, child) => el("tr", { class: cls }, el("td", { colspan: "4" }, child));
+  const fullRow = (cls, child) => el("tr", { class: cls }, el("td", { colspan: "6" }, child));
   for (const it of active) body.append(alertRow(it));
   if (!active.length) body.append(fullRow("none", el("div", { class: "muted", text: "No live alerts right now" })));
   if (expired.length) {
