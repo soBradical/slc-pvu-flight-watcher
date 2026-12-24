@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-24T02:18:03+00:00",
- "credits_left": 454,
+ "last_run": "2026-12-24T14:48:18+00:00",
+ "credits_left": 446,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -11,11 +11,11 @@
  "searches": {
   "general": {
    "status": "ok",
-   "results": 87
+   "results": 86
   },
   "PVU": {
    "status": "ok",
-   "results": 87
+   "results": 86
   },
   "SLC-Hawaii": {
    "status": "ok",
@@ -24,7 +24,7 @@
   "Month": {
    "status": "ok",
    "results": 87,
-   "month": 4
+   "month": 2
   },
   "Mexico": {
    "status": "ok",
@@ -36,14 +36,14 @@
   },
   "Alaska": {
    "status": "ok",
-   "results": 48
+   "results": 31
   },
   "Deals": {
    "status": "ok",
    "results": 30,
-   "kept": 17,
-   "new": 10,
-   "with_usual": 17
+   "kept": 16,
+   "new": 9,
+   "with_usual": 16
   }
  },
  "feeds": {
@@ -300,7 +300,7 @@
   {
    "city": "San Francisco",
    "price": 192,
-   "usual": 197
+   "usual": 195
   },
   {
    "city": "Pittsburgh",
@@ -319,8 +319,23 @@
   },
   {
    "city": "Las Vegas",
-   "price": 116,
+   "price": 107,
    "usual": 102
+  },
+  {
+   "city": "San Francisco",
+   "price": 199,
+   "usual": 195
+  },
+  {
+   "city": "Phoenix",
+   "price": 125,
+   "usual": 120
+  },
+  {
+   "city": "Austin",
+   "price": 252,
+   "usual": 252
   },
   {
    "city": "Saint Croix",
@@ -1239,10 +1254,10 @@
   "direct|Seattle|United States": 195,
   "direct|Denver|United States": 135,
   "direct|San Diego|United States": 177,
-  "direct|San Francisco|United States": 177,
+  "direct|San Francisco|United States": 175,
   "direct|Boston|United States": 270,
   "direct|New York|United States": 270,
-  "direct|Portland|United States": 223,
+  "direct|Portland|United States": 232,
   "direct|New Orleans|United States": 300,
   "direct|Chicago|United States": 270,
   "direct|Atlanta|United States": 256,
@@ -1254,7 +1269,7 @@
   "direct|Austin|United States": 226,
   "direct|Nashville|United States": 265,
   "direct|Montreal|Canada": 306,
-  "direct|Houston|United States": 248,
+  "direct|Houston|United States": 249,
   "direct|Charleston|United States": 270,
   "direct|Dallas|United States": 180,
   "direct|San Antonio|United States": 195,
@@ -1306,9 +1321,9 @@
   "direct|Akron|United States": 186,
   "direct|Stillwater|United States": 195,
   "direct|Yuma|United States": 135,
-  "direct|Saint Thomas|U.S. Virgin Islands": 315,
+  "direct|Saint Thomas|U.S. Virgin Islands": 329,
   "direct|Baton Rouge|United States": 195,
-  "direct|Gulfport|United States": 271,
+  "direct|Gulfport|United States": 252,
   "direct|Dothan|United States": 195,
   "direct|Grand Rapids|United States": 270,
   "direct|Lawton|United States": 195,
@@ -1562,13 +1577,65 @@
    19.544,
    -96.91
   ],
-  "Québec City|Canada": [
-   46.813,
-   -71.207
+  "Kenai|United States": [
+   60.555,
+   -151.26
   ],
-  "Minneapolis|United States": [
-   44.978,
-   -93.265
+  "Craig|United States": [
+   55.477,
+   -133.136
+  ],
+  "Metlakatla|United States": [
+   55.129,
+   -131.574
+  ],
+  "Thorne Bay|United States": [
+   55.687,
+   -132.523
+  ],
+  "Coffman Cove|United States": [
+   56.012,
+   -132.822
+  ],
+  "Angoon|United States": [
+   57.5,
+   -134.582
+  ],
+  "Hydaburg|United States": [
+   55.207,
+   -132.828
+  ],
+  "Birch Creek|United States": [
+   66.275,
+   -145.873
+  ],
+  "Stevens Village|United States": [
+   66.004,
+   -149.09
+  ],
+  "New Orleans|United States": [
+   29.951,
+   -90.076
+  ],
+  "Orlando|United States": [
+   28.538,
+   -81.379
+  ],
+  "Toronto|Canada": [
+   43.655,
+   -79.388
+  ],
+  "Nashville|United States": [
+   36.163,
+   -86.782
+  ],
+  "San Antonio|United States": [
+   29.425,
+   -98.495
+  ],
+  "St. Louis|United States": [
+   38.627,
+   -90.198
   ],
   "San Jose|United States": [
    37.339,
@@ -1585,10 +1652,6 @@
   "St. George|United States": [
    37.097,
    -113.568
-  ],
-  "Bismarck|United States": [
-   46.804,
-   -100.788
   ],
   "Grand Forks|United States": [
    47.925,
@@ -1658,10 +1721,6 @@
    33.75,
    -84.389
   ],
-  "New Orleans|United States": [
-   29.951,
-   -90.076
-  ],
   "New York|United States": [
    40.713,
    -74.006
@@ -1682,14 +1741,6 @@
    38.907,
    -77.037
   ],
-  "Orlando|United States": [
-   28.538,
-   -81.379
-  ],
-  "Toronto|Canada": [
-   43.655,
-   -79.388
-  ],
   "Philadelphia|United States": [
    39.953,
    -75.165
@@ -1697,10 +1748,6 @@
   "Austin|United States": [
    30.267,
    -97.743
-  ],
-  "Nashville|United States": [
-   36.163,
-   -86.782
   ],
   "Montreal|Canada": [
    45.502,
@@ -1722,9 +1769,9 @@
    33.448,
    -112.073
   ],
-  "San Antonio|United States": [
-   29.425,
-   -98.495
+  "Québec City|Canada": [
+   46.813,
+   -71.207
   ],
   "Tampa|United States": [
    27.952,
@@ -1741,10 +1788,6 @@
   "Asheville|United States": [
    35.598,
    -82.546
-  ],
-  "St. Louis|United States": [
-   38.627,
-   -90.198
   ],
   "Palm Springs|United States": [
    33.823,
@@ -1773,6 +1816,10 @@
   "Detroit|United States": [
    42.33,
    -83.042
+  ],
+  "Minneapolis|United States": [
+   44.978,
+   -93.265
   ],
   "Santa Fe|United States": [
    35.689,
@@ -1829,6 +1876,10 @@
   "Loreto|Mexico": [
    26.012,
    -111.348
+  ],
+  "Bismarck|United States": [
+   46.804,
+   -100.788
   ],
   "Mexico City|Mexico": [
    19.433,
@@ -2089,42 +2140,6 @@
   "Sitka|United States": [
    57.053,
    -135.335
-  ],
-  "Kenai|United States": [
-   60.555,
-   -151.26
-  ],
-  "Craig|United States": [
-   55.477,
-   -133.136
-  ],
-  "Metlakatla|United States": [
-   55.129,
-   -131.574
-  ],
-  "Thorne Bay|United States": [
-   55.687,
-   -132.523
-  ],
-  "Coffman Cove|United States": [
-   56.012,
-   -132.822
-  ],
-  "Angoon|United States": [
-   57.5,
-   -134.582
-  ],
-  "Hydaburg|United States": [
-   55.207,
-   -132.828
-  ],
-  "Birch Creek|United States": [
-   66.275,
-   -145.873
-  ],
-  "Stevens Village|United States": [
-   66.004,
-   -149.09
   ]
  }
 }
