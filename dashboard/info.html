@@ -7,7 +7,7 @@
 <title>Guide · Cheap flights out of Utah</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:wght@500;600&family=Barlow+Condensed:wght@600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:wght@500;600&display=swap">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%233D6E9E' d='M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z'/%3E%3C/svg%3E">
 <style>
 /* Guide page. Same look as index.html. No scripts except the theme toggle. */
@@ -114,10 +114,8 @@ h1 { font: 600 42px/1.05 var(--disp); margin: 0 0 2px; letter-spacing: -0.01em; 
 .notice { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--over); border-radius: 4px; color: var(--over-ink); background: var(--surface); }
 
 
-html.fx-barlow { --disp: "Barlow Condensed", "Arial Narrow", sans-serif; }
-html.fx-barlow h1 { font-size: 56px; letter-spacing: 0; text-transform: none; }
 .masthead .icon-btn { width: 40px; height: 40px; }
-@media (max-width: 719px) { .mh-in { position: relative; } .masthead .icon-btn { position: absolute; top: 4px; right: 6px; } h1 { font-size: 24px; padding-right: 34px; } html.fx-barlow h1 { font-size: 30px; } .mh-in { padding: 10px 14px 8px; gap: 2px 12px; } .scan { justify-content: flex-start; text-align: left; font-size: 12px; gap: 2px 10px; } .subline { font-size: 14px; } }
+@media (max-width: 719px) { .mh-in { position: relative; } .masthead .icon-btn { position: absolute; top: 4px; right: 6px; } h1 { font-size: 24px; padding-right: 34px; } .mh-in { padding: 10px 14px 8px; gap: 2px 12px; } .scan { justify-content: flex-start; text-align: left; font-size: 12px; gap: 2px 10px; } .subline { font-size: 14px; } }
 .masthead { line-height: 1.55; }
 body { font-size: 17px; line-height: 1.65; }
 .small { font-size: 14px; }
@@ -357,7 +355,6 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
   <footer></footer>
 </div>
 <script>
-if (/barlow/.test(location.hash)) document.documentElement.classList.add("fx-barlow");
 // Theme toggle, remembered per browser (same as the fares page).
 (function theme() {
   const root = document.documentElement, btn = document.getElementById("theme");
