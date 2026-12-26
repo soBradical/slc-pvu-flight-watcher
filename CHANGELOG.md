@@ -170,7 +170,7 @@ item to that day's entry once it's done.
 
 ### Added
 
-- **Name and logo:** the site is now Wasatch Flight Deals, with a new header, tab icon, phone home screen icon and link preview. The images are in `dashboard/`.
+- **Name and logo:** the site is now Wasatch Flight Deals, with a new header, tab icon, phone home screen icon and link preview. The images are in `dashboard/img/`.
 
 ## 2026-12-23
 
