@@ -166,6 +166,12 @@ item to that day's entry once it's done.
   alert, from the deal-check budget).
 - **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
 
+## 2026-12-26
+
+### Added
+
+- **Name and logo:** the site is now Wasatch Flight Deals, with a new header, tab icon, phone home screen icon and link preview. The images are in `dashboard/`.
+
 ## 2026-12-23
 
 ### Fixed
