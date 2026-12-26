@@ -4,11 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Cheap flights out of Utah</title>
+<title>Wasatch Flight Deals</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:wght@500;600&display=swap">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%233D6E9E' d='M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="home-screen-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Wasatch Flight Deals">
+<meta property="og:description" content="Cheap flights out of Utah">
+<meta property="og:url" content="https://sobradical.github.io/slc-pvu-flight-watcher/dashboard/">
+<meta property="og:image" content="https://sobradical.github.io/slc-pvu-flight-watcher/dashboard/link-preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Wasatch Flight Deals. Cheap flights out of Utah.">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 /* Cheap flights out of Utah: a printed fare bulletin.
    Reads ../data/status.json and ../data/history/prices-*.csv from the same Pages site.
@@ -720,14 +730,29 @@ table.alerts td[data-k="sent"] .ago, table.alerts td[data-k="sent"] .vs-line, ta
 table.alerts td[data-k="fare"] .alert-cue { display: flex; margin-top: 0; height: 20px; }
 table.alerts td[data-k="since"] .sp-short:first-child, table.alerts td[data-k="since"] .sp-long:first-child { line-height: 24px; margin-top: 0; }
 @media (min-width: 720px) { table.alerts td[data-k="link"] .gf { display: inline-block; line-height: 24px; } }
+/* Brand header */
+.brand { display: grid; grid-template-columns: auto 1fr; column-gap: 20px; align-content: center; align-items: center; }
+.brand picture { grid-row: 1 / span 2; display: block; }
+.brand .mark { display: block; width: 82px; height: 64px; }
+.brand h1, .brand .subline { grid-column: 2; }
+@media (max-width: 719px) {
+  .brand { column-gap: 10px; }
+  .brand picture { grid-row: 1; }
+  .brand .mark { width: 36px; height: 28px; }
+  .masthead .brand h1 { padding-right: 36px; }
+  .brand .subline { grid-column: 1 / -1; }
+  .brand picture { margin: -1px 0; }
+}
+@media (max-width: 359px) { .brand { column-gap: 8px; } .masthead .brand h1 { font-size: 21px; } }
 </style>
 
 </head>
 <body>
   <header class="masthead"><div class="mh-in wide">
-    <div>
-      <h1>Cheap flights out of Utah</h1>
-      <p class="subline">Round trips from Salt Lake City (SLC) &amp; Provo (PVU)</p>
+    <div class="brand">
+      <picture><source media="(max-width: 719px)" srcset="mark-no-plane-on-dark.svg"><img class="mark" src="mark-on-dark.svg" alt="" width="82" height="64"></picture>
+      <h1>Wasatch Flight Deals</h1>
+      <p class="subline">Cheap flights out of Utah, from SLC and Provo</p>
     </div>
     <div class="scan">
       <div class="scan-row"><a class="guide-btn" href="info.html">Guide</a>
