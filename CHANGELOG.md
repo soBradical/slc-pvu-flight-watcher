@@ -173,6 +173,10 @@ item to that day's entry once it's done.
 - **Name and logo:** the site is now Wasatch Flight Deals, with a new header, tab icon, phone home screen icon and link preview. The images are in `dashboard/img/`.
 - **GroupMe posts:** with the optional `GROUPME_BOT_ID` secret, each fare alert is also posted to a GroupMe group, worded per person with no family total, so deals can be shared with friends. Feed headlines, errors and credit warnings are not posted.
 
+### Changed
+
+- **Shorter alerts:** the ntfy message is now dates, airline and stops, the family total and the usual price, with extra lines only for a long layover, a price over the alert price or one that was not checked. Flight times, the fare list, bag rules and Google's price history are no longer in the message. The title is unchanged. Why: the messages were too long to read at a glance.
+
 ## 2026-12-23
 
 ### Fixed
