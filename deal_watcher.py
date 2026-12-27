@@ -1525,17 +1525,6 @@ def trip_summary(option: dict) -> dict:
     }
 
 
-def describe_trip(t: dict) -> str:
-    def clock(text):
-        moment = parse_flight_time(text)
-        return fmt_clock(moment) if moment else "?"
-    stops = (f"{len(t['layovers'])} stop ("
-             + ", ".join(f"{fmt_gap(d)} in {a}" for a, d in t["layovers"] if isinstance(d, int)) + ")"
-             ) if t["layovers"] else "nonstop"
-    total = f", {fmt_gap(t['total_min'])}" if isinstance(t.get("total_min"), int) else ""
-    return f"{t['from']} {clock(t['depart'])} -> {t['to']} {clock(t['arrive'])}, {stops}{total} ({t['airline']})"
-
-
 def price_insights_summary(data: dict) -> dict | None:
     """Google's price insights from a Flights search (typical range, level, daily price history),
     kept small for deal_checks and the dashboard. None if the response has none."""
@@ -1696,33 +1685,6 @@ def check_deal(conn: sqlite3.Connection, deal_key: str, airport_code: str, start
             )
             conn.commit()
     return result
-
-
-def deal_check_lines(check: dict | None, ceiling: int, exceptional: bool) -> str:
-    """The alert lines for a deal check."""
-    if not check or "out" not in check:
-        return ""
-    lines = []
-    cheap = check.get("cheapest")
-    if cheap and isinstance(check.get("price"), (int, float)):
-        lines.append(f"Cheapest: ${cheap['price']}, flight out {describe_trip(cheap['out'])}. "
-                     f"Without layovers over {DEAL_CHECK_MAX_LAYOVER_MIN / 60:g} hours: ${check['price']}:")
-    ins = check.get("insights")
-    if ins and ins.get("typical_low") is not None and ins.get("typical_high") is not None:
-        lines.append(f"Google: {ins.get('level') or 'typical'} price; typical ${ins['typical_low']}-${ins['typical_high']}"
-                     + (f", last {ins['history_days']} days ${ins['history_min']}-${ins['history_max']}"
-                        if ins.get("history_days") else ""))
-    lines.append("Out: " + describe_trip(check["out"]))
-    if check.get("back"):
-        lines.append("Back: " + describe_trip(check["back"]))
-    fares = [f for f in check.get("fares") or [] if f.get("price") is not None]
-    if check.get("bags_note"):
-        lines.append(f"Bags: {check['bags_note']}")
-    if fares:
-        lines.append("Fares: " + "; ".join(
-            f"{f['title'] or f['seller']} ${f['price']}"
-            + (f" ({', '.join(f['bags'])})" if f["bags"] else " (bags not listed)") for f in fares))
-    return "\n".join(lines) + "\n"
 
 
 FASTEST_OUT: dict[tuple[str, str], int] = {}
@@ -1933,7 +1895,6 @@ def process_destinations(
             continue
 
         check = check_deal(conn, trip_key, airport_code, start_date, end_date)
-        check_text = deal_check_lines(check, ceiling, exceptional)
         checked_prices = [p for p in ((check or {}).get("price"), ((check or {}).get("cheapest") or {}).get("price"))
                           if isinstance(p, (int, float))]
         best_checked = min(checked_prices) if checked_prices else None
@@ -1953,9 +1914,6 @@ def process_destinations(
         )
 
         code_label = f" ({airport_code})" if airport_code else ""
-        stop_label = "Nonstop" if stops == 0 else (f"{stops} stop" if stops else "1 stop or less")
-        if isinstance(duration_mins, int):
-            stop_label += f", {fmt_gap(duration_mins)} flight out"
         drop_note = ""
         if row:
             if effective_price > row[0] - RE_ALERT_DROP:
@@ -1964,34 +1922,12 @@ def process_destinations(
                 drop_note = f" (down from ${row[0]})"
         tag = f"[{discount}% OFF] " if exceptional else ""
         usual = dest.get("_usual")
-        usual_line = f"Google's usual price: ${usual} ({discount}% below)\n" if usual and discount else ""
-        if exceptional:
-            usual_line += f"Over your ${ceiling} alert price, but an exceptional bargain\n"
-        if usual_here and not exceptional:
-            usual_line += f"Usual here: ${usual_here} ({round((1 - total_price / usual_here) * 100)}% below)\n"
-        if bag_fee:
-            bag_label = f" w/ carry-on (${base_price} + ${bag_fee} est. bag fee)"
-        else:
-            bag_label = " w/ carry-on" if bags_included else ""
 
         route_label = departure_airport(dest, DEPARTURE_AIRPORTS.split(",")) or origin_label
-        price_label = f"${total_price}"
-        total_line = f"Total: ${effective_price}{bag_label}"
+        # A checked price is for this exact trip with a carry-on, so it leads.
         checked_price = best_checked
-        if checked_price is not None:
-            # The check priced this exact trip with a carry-on, so it leads; the search price
-            # (often with an estimated bag fee) is shown for comparison.
-            verdict = "under" if checked_price <= ceiling else "over"
-            price_label = f"${checked_price}"
-            total_line = (
-                f"Checked: ${checked_price} with a carry-on ({verdict} your ${ceiling} alert price); "
-                f"search showed ${effective_price}{bag_label}"
-            )
         headline_price = checked_price if checked_price is not None else total_price
-        family_line = (
-            f"Family of {FAMILY_SIZE}: ~${headline_price * FAMILY_SIZE} "
-            f"(if {FAMILY_SIZE} seats are available at this fare)"
-        )
+        price_label = f"${headline_price}"
 
         if check and check.get("out", {}).get("from"):
             route_label = check["out"]["from"]
@@ -2000,17 +1936,27 @@ def process_destinations(
             f"{tag}{price_label} RT/person: {route_label} -> "
             f"{shown_as.get(id(dest), city)}{code_label}{drop_note}{rose_note}"
         )
-        body = (
-            f"{shown_as.get(id(dest), city)}, {country}\n"
-            f"{total_line}\n"
-            f"{usual_line}"
-            f"{family_line}\n"
-            f"Dates: {start_date} to {end_date}\n"
-            f"Carrier: {airline} ({stop_label})\n"
-            f"{('Flight out ' + slow + chr(10)) if (slow := slow_note(city, country, duration_mins)) else ''}"
-            f"{check_text}"
-            f"Tap to view flights"
-        )
+        # Short on purpose: the title names the trip, and the rest is a tap away. The last
+        # lines appear only when there is something to watch out for.
+        stop_text = "nonstop" if stops == 0 else (f"{stops} stop" if stops else "1 stop or less")
+        lines = [
+            f"{short_dates(start_date, end_date)}, {airline}, {stop_text}",
+            f"${headline_price * FAMILY_SIZE} for {FAMILY_SIZE}, carry-on included",
+        ]
+        usual_price = usual or usual_here
+        if _is_num(usual_price) and usual_price > headline_price:
+            lines.append(f"Usually ${usual_price}")
+        if slow := slow_note(city, country, duration_mins):
+            lines.append(f"Flight out {slow}")
+        longer = (check or {}).get("cheapest")
+        if longer and longer.get("price") == checked_price and _is_num((check or {}).get("price")):
+            lines.append(f"Long layover at this price. Without one: ${check['price']}")
+        if exceptional and headline_price > ceiling:
+            lines.append(f"Over your ${ceiling} alert price, but an exceptional bargain")
+        if checked_price is None:
+            lines.append("Price not checked" + ("; includes an estimated bag fee" if bag_fee else ""))
+        lines.append("Tap to view flights")
+        body = "\n".join(lines)
 
         if (route_label in ("SLC", "PVU") and re.fullmatch(r"[A-Z]{3}", airport_code or "")):
             # A search with the stop, length and layover limits, not the Explore page.
