@@ -1276,6 +1276,27 @@ class TestManualCommands(InTempDir):
         self.assertEqual(rc, 1)
         self.assertNotIn("secret-topic-abc", out)
 
+    def test_test_push_also_posts_to_groupme(self):
+        pushes, posts = [], []
+        m = live_module(pushes)
+        m.GROUPME_BOT_ID = "bot-abc"
+        m.send_groupme = posts.append
+        sys.argv = ["deal_watcher.py", "--test-push"]
+        rc, _ = self.quiet(m.main)
+        self.assertEqual((rc, len(pushes), len(posts)), (0, 1, 1))
+
+    def test_group_message_is_per_person(self):
+        m = load()
+        text = m.group_message("Denver, CO", 135, 151, False, "2027-01-14", "2027-01-20",
+                               "SLC", "Frontier", 0, "https://example.com/x")
+        self.assertEqual(text.splitlines()[:3], [
+            "Denver, CO $135, usually $151",
+            "Round trip per person, carry-on included",
+            "Jan 14\u201320 from SLC, Frontier, nonstop",
+        ])
+        self.assertNotIn("Family", text)
+        self.assertTrue(text.endswith("https://example.com/x"))
+
     def test_bags_test(self):
         calls, pushes = [], []
         m = live_module(pushes)
