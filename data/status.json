@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-27T18:47:34+00:00",
- "credits_left": 354,
+ "last_run": "2026-12-27T21:47:43+00:00",
+ "credits_left": 350,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -24,7 +24,7 @@
   "Month": {
    "status": "ok",
    "results": 87,
-   "month": 2
+   "month": 3
   },
   "Mexico": {
    "status": "skipped"
@@ -44,9 +44,7 @@
    "status": "ok"
   }
  },
- "errors": [
-  "RSS push failed ('Delta: Philadelphia – Salt Lake City, Utah (and vice versa).'): 'latin-1' codec can't encode character '\\u2013' in position 38: ordinal not in range(256)"
- ],
+ "errors": [],
  "carry_on_estimated_until": null,
  "deal_checks_used": 30,
  "deal_check_budget": 60,
@@ -159,6 +157,13 @@
   }
  },
  "recent_alerts": [
+  {
+   "sent_at": "2026-12-27T21:47:42.982079+00:00",
+   "title": "[The Flight Deal] Delta: Philadelphia – Salt Lake City, Utah (and vice versa). $250 (Basic Economy) / $420 (",
+   "city": null,
+   "price": null,
+   "url": "https://www.theflightdeal.com/2026/12/27/delta-philadelphia-salt-lake-city-utah-and-vice-versa-250-basic-economy-420-regular-economy-roundtrip-including-all-taxes/"
+  },
   {
    "sent_at": "2026-12-23T14:48:17.546418+00:00",
    "title": "$135 RT/person: SLC -> Denver (DEN)",
@@ -328,14 +333,9 @@
    "usual": 182
   },
   {
-   "city": "San Francisco",
-   "price": 199,
-   "usual": 197
-  },
-  {
-   "city": "Phoenix",
-   "price": 130,
-   "usual": 120
+   "city": "Montreal",
+   "price": 318,
+   "usual": 339
   },
   {
    "city": "Austin",
@@ -1868,25 +1868,13 @@
    57.053,
    -135.335
   ],
-  "Chicago|United States": [
-   41.883,
-   -87.632
+  "Nashville|United States": [
+   36.163,
+   -86.782
   ],
-  "Montreal|Canada": [
-   45.502,
-   -73.567
-  ],
-  "Dallas|United States": [
-   32.777,
-   -96.797
-  ],
-  "San Antonio|United States": [
-   29.425,
-   -98.495
-  ],
-  "St. Louis|United States": [
-   38.627,
-   -90.198
+  "Charlotte|United States": [
+   35.227,
+   -80.841
   ],
   "San Jose|United States": [
    37.339,
@@ -1899,6 +1887,10 @@
   "Oklahoma City|United States": [
    35.469,
    -97.52
+  ],
+  "Mazatlán|Mexico": [
+   23.249,
+   -106.411
   ],
   "St. George|United States": [
    37.097,
@@ -1952,13 +1944,17 @@
    32.716,
    -117.161
   ],
+  "Seattle|United States": [
+   47.606,
+   -122.333
+  ],
   "Denver|United States": [
    39.739,
    -104.99
   ],
-  "Seattle|United States": [
-   47.606,
-   -122.333
+  "Atlanta|United States": [
+   33.75,
+   -84.389
   ],
   "San Francisco|United States": [
    37.775,
@@ -1968,10 +1964,6 @@
    42.356,
    -71.057
   ],
-  "Atlanta|United States": [
-   33.75,
-   -84.389
-  ],
   "New Orleans|United States": [
    29.951,
    -90.076
@@ -1979,6 +1971,10 @@
   "New York|United States": [
    40.713,
    -74.006
+  ],
+  "Chicago|United States": [
+   41.883,
+   -87.632
   ],
   "Portland|United States": [
    45.515,
@@ -2008,9 +2004,9 @@
    30.267,
    -97.743
   ],
-  "Nashville|United States": [
-   36.163,
-   -86.782
+  "Montreal|Canada": [
+   45.502,
+   -73.567
   ],
   "Houston|United States": [
    29.76,
@@ -2020,9 +2016,17 @@
    32.783,
    -79.932
   ],
+  "Dallas|United States": [
+   32.777,
+   -96.797
+  ],
   "Phoenix|United States": [
    33.448,
    -112.073
+  ],
+  "San Antonio|United States": [
+   29.425,
+   -98.495
   ],
   "Québec City|Canada": [
    46.813,
@@ -2043,6 +2047,10 @@
   "Asheville|United States": [
    35.598,
    -82.546
+  ],
+  "St. Louis|United States": [
+   38.627,
+   -90.198
   ],
   "Palm Springs|United States": [
    33.823,
@@ -2080,10 +2088,6 @@
    35.689,
    -105.938
   ],
-  "Charlotte|United States": [
-   35.227,
-   -80.841
-  ],
   "Victoria|Canada": [
    48.428,
    -123.366
@@ -2111,10 +2115,6 @@
   "Bozeman|United States": [
    45.679,
    -111.037
-  ],
-  "Mazatlán|Mexico": [
-   23.249,
-   -106.411
   ],
   "Monterrey|Mexico": [
    25.687,
