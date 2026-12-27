@@ -72,7 +72,7 @@ Every fare it sees goes into a monthly price log (`data/history/prices-YYYY-MM.c
 
 Before an alert goes out, the watcher looks up that exact trip with a carry-on. It gets the outbound and return flights and, for airlines that charge for a carry-on (Frontier, Allegiant, Breeze, United), the booking options. That costs 2 credits, or 3 with booking options.
 
-It prefers flights with no layover over 4 hours (`DEAL_CHECK_MAX_LAYOVER_MIN`) and none overnight. When the cheapest trip has a longer layover, the alert shows both prices. The alert then includes:
+It prefers flights with no layover over 4 hours (`DEAL_CHECK_MAX_LAYOVER_MIN`) and none overnight. When the cheapest trip has a longer layover, the alert shows both prices. The alert itself is short: dates, airline and stops, the family total and the usual price, plus a line when something needs a look (a long layover, a price over the alert price, or one that could not be checked). The deal check records:
 
 - the checked price, with the search price for comparison. If the checked trip costs more than the "alerts at" line, the alert is skipped (unless Google marks it an exceptional deal)
 - whether it leaves from SLC or PVU
