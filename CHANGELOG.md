@@ -171,6 +171,7 @@ item to that day's entry once it's done.
 ### Added
 
 - **Name and logo:** the site is now Wasatch Flight Deals, with a new header, tab icon, phone home screen icon and link preview. The images are in `dashboard/img/`.
+- **GroupMe posts:** with the optional `GROUPME_BOT_ID` secret, each fare alert is also posted to a GroupMe group, worded per person with no family total, so deals can be shared with friends. Feed headlines, errors and credit warnings are not posted.
 
 ## 2026-12-23
 
