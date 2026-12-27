@@ -291,9 +291,9 @@ class TestDryRun(InTempDir):
         self.assertFalse(any("Paris" in a for a in alerts))
         self.assertTrue(all("RT/person" in a for a in alerts))
         self.assertNotIn("Hub", out, "hub results in old saved runs are ignored")
-        self.assertIn("Family of 4: ~$152", out)  # Las Vegas $38 x 4
-        self.assertIn("Carrier: Southwest (Nonstop, 1h 30m flight out)", out)
-        self.assertIn("Carrier: Delta (1 stop, 7h 00m flight out)", out)
+        self.assertIn("$152 for 4, carry-on included", out)  # Las Vegas $38 x 4
+        self.assertIn("Southwest, nonstop", out)
+        self.assertIn("Delta, 1 stop", out)
         self.assertFalse(os.path.exists("deals.db"))
         self.assertFalse(os.path.exists("history"))
 
@@ -385,7 +385,7 @@ class TestCarryOnPricing(InTempDir):
         _, out = self.quiet(m.run, None, "saved.json")
         self.assertEqual(calls, [1, 1])
         self.assertIn("$102 RT/person: SLC -> Las Vegas", out)
-        self.assertIn("Total: $102 w/ carry-on", out)
+        self.assertIn("$408 for 4, carry-on included", out)
         self.assertNotIn("-> Phoenix", out)
         with open("saved.json") as fh:
             self.assertEqual(json.load(fh)["2"]["bags"], 1)
@@ -443,7 +443,7 @@ class TestCarryOnFallback(InTempDir):
         self.assertIn("using fee estimates", out)
         title, body = self.pushes[0]
         self.assertIn("$105 RT/person", title)  # $10 + $95 estimated Frontier fee
-        self.assertIn("est. bag fee", body)
+        self.assertIn("estimated bag fee", body)
         with open("status.json") as fh:
             st = json.load(fh)
         self.assertEqual(st["searches"]["general"]["carry_on"], "estimated")
@@ -585,8 +585,8 @@ class TestDealsSearch(InTempDir):
         self.assertEqual(len(self.pushes), 1, [t for t, _ in self.pushes])
         title, body = self.pushes[0]
         self.assertIn("$299 RT/person: SLC -> Saint Croix (STX)", title)
-        self.assertIn("Google's usual price: $785 (62% below)", body)
-        self.assertIn("Carrier: American (1 stop, 6h 40m flight out)", body)
+        self.assertIn("Usually $785", body)
+        self.assertIn("American, 1 stop", body)
         self.assertNotIn("% OFF]", title)
 
     def test_exceptional_bargain_over_ceiling(self):
@@ -716,16 +716,13 @@ class TestDealCheckOnAlerts(InTempDir):
         # The cheapest outbound ($210, 8 hours in Denver) leads; the sensible trip is $262.
         self.assertIn("$210 RT/person: PVU -> Dallas (DFW)", title)
         self.assertNotIn("up from", title)
-        self.assertIn("Checked: $210 with a carry-on (under your $215 alert price); search showed $150 w/ carry-on", body)
-        self.assertIn("Cheapest: $210, flight out SLC 12:05 PM -> DFW 12:34 AM, 1 stop (8h 00m in DEN), 11h 29m "
-                      "(Frontier). Without layovers over 4 hours: $262:", body)
+        self.assertIn("Long layover at this price. Without one: $262", body)
+        self.assertNotIn("Price not checked", body)
         self.assertTrue(m.sensible({"layovers": [{"duration": 238}, {"duration": 235}]}), "Kauai's 3h 58m and 3h 55m")
         self.assertFalse(m.sensible({"layovers": [{"duration": 241}]}))
         self.assertFalse(m.sensible({"layovers": [{"duration": 90, "overnight": True}]}))
-        self.assertIn("Family of 4: ~$840", body)
-        self.assertIn("Out: PVU 7:00 AM -> DFW 10:58 AM, nonstop, 2h 58m (American)", body)
-        self.assertIn("Back: DFW 3:00 PM -> PVU 4:55 PM, nonstop, 2h 55m (American)", body)
-        self.assertIn("Bags: carry-on included on every fare", body)
+        self.assertIn("$840 for 4, carry-on included", body)
+        self.assertNotIn("Out: ", body, "flight details are left to the link and the dashboard")
         self.assertEqual(m.deal_credits_used(sqlite3.connect("deals.db")), 2)
         with open("status.json") as fh:
             st = json.load(fh)
@@ -817,8 +814,8 @@ class TestDealCheckOnAlerts(InTempDir):
         title, body = self.pushes[0]
         self.assertIn("$180 RT/person: PVU -> Dallas (DFW)", title)
         self.assertNotIn("up from", title)
-        self.assertIn("Checked: $180 with a carry-on (under your $195 alert price)", body)
-        self.assertIn("Fares: Main Cabin $262 (1 free carry-on)", body)
+        self.assertIn("$720 for 4, carry-on included", body)
+        self.assertEqual(body.splitlines()[-1], "Tap to view flights")
 
     def test_best_deals_get_the_limited_checks_first(self):
         m = self.env(spent=27, alert_price=215)  # room for one check
@@ -835,8 +832,7 @@ class TestDealCheckOnAlerts(InTempDir):
         m = self.env(price=150, fail_at=2, alert_price=215)
         _, out = self.quiet(m.run)
         self.assertEqual(len(self.pushes), 1)
-        self.assertIn("Out: PVU 7:00 AM", self.pushes[0][1])
-        self.assertNotIn("Back:", self.pushes[0][1])
+        self.assertIn("Tap to view flights", self.pushes[0][1])
         self.assertIn("Deal check incomplete", out)
         self.assertEqual(m.ERRORS, [])
         m2 = self.env(price=150, fail_at=1)
@@ -1408,7 +1404,7 @@ class TestManualCommands(InTempDir):
         self.assertIn("Frontier: $189 Basic | bags: ['1 carry-on: 79']", out)
         self.assertFalse(os.path.exists("deals.db"))
 
-    def test_price_insights_are_kept_and_shown_in_the_alert(self):
+    def test_price_insights_are_kept(self):
         m = load()
         data = {"price_insights": {"lowest_price": 189, "price_level": "low", "typical_price_range": [230, 340],
                                    "price_history": [[1, 200], [2, 190], [3, 260]]}}
@@ -1417,11 +1413,6 @@ class TestManualCommands(InTempDir):
                           ins["history_min"], ins["history_median"], ins["history_max"]),
                          ("low", 230, 340, 3, 190, 200, 260))
         self.assertIsNone(m.price_insights_summary({"best_flights": []}), "no insights in the response")
-        check = {"out": {"from": "SLC", "to": "STT"}, "price": 288, "insights": ins}
-        m.describe_trip = lambda t: "trip"
-        self.assertIn("Google: low price; typical $230-$340, last 3 days $190-$260", m.deal_check_lines(check, 400, False))
-        del check["insights"]
-        self.assertNotIn("Google:", m.deal_check_lines(check, 400, False))
 
     def test_search_test(self):
         m = live_module([])
@@ -1966,7 +1957,7 @@ class TestAlertNeedsADrop(InTempDir):
         self.history(m, "Las Vegas", [107] * 8)
         self.run_with(m, dest("Las Vegas", 95, code="LAS"))
         self.assertEqual(len(pushes), 1)
-        self.assertIn("Usual here: $107 (11% below)", pushes[0][1])
+        self.assertIn("Usually $107", pushes[0][1])
 
     def test_new_places_use_the_ceiling_alone(self):
         pushes = []
@@ -1974,7 +1965,7 @@ class TestAlertNeedsADrop(InTempDir):
         self.history(m, "Las Vegas", [107] * 6)  # 6 days: not enough for a usual price
         self.run_with(m, dest("Las Vegas", 105, code="LAS"))
         self.assertEqual(len(pushes), 1)
-        self.assertNotIn("Usual here", pushes[0][1])
+        self.assertNotIn("Usually", pushes[0][1])
 
     def test_turned_off_with_zero(self):
         pushes = []
