@@ -1,9 +1,9 @@
 import argparse
+import base64
 import csv
 import collections
 import glob
 import hashlib
-import base64
 import json
 import math
 import os
@@ -620,6 +620,14 @@ def fetch_explore_deals(
     return found
 
 
+def header_text(value: str) -> str:
+    """HTTP headers can't carry characters like an en dash, so non-ASCII text is sent
+    encoded (RFC 2047), which ntfy turns back into the original."""
+    if value.isascii():
+        return value
+    return "=?UTF-8?B?" + base64.b64encode(value.encode("utf-8")).decode("ascii") + "?="
+
+
 def send_push(
     title: str,
     body: str,
@@ -631,7 +639,7 @@ def send_push(
         print(f"[DRY RUN] push: {title}\n{body}\n(click: {click_url})\n")
         return
     headers = {
-        "Title": title,
+        "Title": header_text(title),
         "Priority": priority,
         "Tags": tags,
         "Click": click_url,
