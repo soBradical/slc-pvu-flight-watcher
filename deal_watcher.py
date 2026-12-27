@@ -19,6 +19,8 @@ from urllib.request import Request, urlopen
 
 SERPAPI_KEY = os.environ.get("SERPAPI_KEY", "")
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "")
+# Optional: a GroupMe bot that also posts each fare alert to a group. No ID, no posts.
+GROUPME_BOT_ID = os.environ.get("GROUPME_BOT_ID", "").strip()
 
 # Set by --dry-run / --fixture: alerts are printed instead of pushed and the
 # database on disk is never modified.
@@ -644,9 +646,54 @@ def send_push(
         pass
 
 
+def send_groupme(text: str):
+    """Post one message to the GroupMe group the bot belongs to (1,000 characters at most)."""
+    if DRY_RUN:
+        print(f"[DRY RUN] GroupMe:\n{text}\n")
+        return
+    req = Request(
+        "https://api.groupme.com/v3/bots/post",
+        data=json.dumps({"bot_id": GROUPME_BOT_ID, "text": text[:1000]}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urlopen(req, timeout=15):
+        pass
+
+
+def short_dates(start: str, end: str) -> str:
+    """'Jan 14–20' or 'Jan 28 – Feb 4'; the dates as given if they can't be read."""
+    try:
+        a, b = datetime.strptime(start, "%Y-%m-%d"), datetime.strptime(end, "%Y-%m-%d")
+    except ValueError:
+        return f"{start} to {end}"
+    if a.month == b.month:
+        return f"{a:%b} {a.day}–{b.day}"
+    return f"{a:%b} {a.day} – {b:%b} {b.day}"
+
+
+def group_message(place, price, usual, estimated, start, end, origin, airline, stops, url) -> str:
+    """The alert worded for friends: per person, with no family total or alert settings."""
+    head = f"{place} ${price}"
+    if _is_num(usual) and usual > price:
+        head += f", usually ${usual}"
+    stop_text = "nonstop" if stops == 0 else (f"{stops} stop" if stops else "1 stop or less")
+    bag = "carry-on included (est. bag fee)" if estimated else "carry-on included"
+    text = (
+        f"{head}\n"
+        f"Round trip per person, {bag}\n"
+        f"{short_dates(start, end)} from {origin}, {airline}, {stop_text}\n"
+        f"Check the price before you book.\n"
+    )
+    # A link cut in half is worse than none, so a very long one is swapped for the site.
+    if len(text) + len(url) > 1000:
+        url = "https://sobradical.github.io/slc-pvu-flight-watcher/dashboard/"
+    return text + url
+
+
 def redact(text: str) -> str:
     # Logs on a public repo and ntfy are both public, so never let a secret through.
-    for secret in (SERPAPI_KEY, NTFY_TOPIC):
+    for secret in (SERPAPI_KEY, NTFY_TOPIC, GROUPME_BOT_ID):
         if secret:
             text = text.replace(secret, "***")
     return text
@@ -1980,6 +2027,21 @@ def process_destinations(
         print(f"Alert sent: {title}")
         log_alert(conn, title, shown_as.get(id(dest), city), checked_price if checked_price is not None else total_price, flights_url)
 
+        if GROUPME_BOT_ID:
+            group_url = flights_url
+            if (route_label in ("SLC", "PVU") and re.fullmatch(r"[A-Z]{3}", airport_code or "")):
+                # Same search as the alert's link, priced for one traveler.
+                group_url = flights_search_link(
+                    route_label, airport_code, start_date, end_date, 1, duration_mins)
+            try:
+                send_groupme(group_message(
+                    shown_as.get(id(dest), city), headline_price, usual or usual_here,
+                    bool(bag_fee) and checked_price is None,
+                    start_date, end_date, route_label, airline, stops, group_url))
+            except Exception as exc:
+                # The alert itself already went out, so it is not sent again.
+                record_error(f"GroupMe post failed for {city}: {exc}")
+
         conn.execute(
             """
             INSERT INTO seen_deals (deal_key, lowest_price, last_alerted)
@@ -2931,6 +2993,15 @@ def main() -> int:
             print(f"Test push FAILED: {redact(str(exc))}")
             return 1
         print("Test push sent.")
+        if not GROUPME_BOT_ID:
+            print("GroupMe is off (no GROUPME_BOT_ID).")
+            return 0
+        try:
+            send_groupme("Test from Wasatch Flight Deals. Deals will show up here.")
+        except Exception as exc:
+            print(f"GroupMe test FAILED: {redact(str(exc))}")
+            return 1
+        print("GroupMe test sent.")
         return 0
     if args.prune_alerts:
         run_prune_alerts()
