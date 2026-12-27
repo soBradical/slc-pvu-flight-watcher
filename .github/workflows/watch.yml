@@ -50,6 +50,7 @@ jobs:
         env:
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          GROUPME_BOT_ID: ${{ secrets.GROUPME_BOT_ID }}
           MODE: ${{ inputs.mode }}
           HUB_CHECK: ${{ inputs.hub_check }}
         run: |
