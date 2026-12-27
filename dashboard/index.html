@@ -258,6 +258,7 @@ svg.map { display: block; width: 100%; height: auto; background: var(--water); }
   .m-only .det[hidden] { display: none; }
   .m-only { cursor: pointer; }
   .m-only .warn { color: var(--close-ink); }
+  .m-only .each { font: 400 12px "IBM Plex Sans", sans-serif; color: var(--muted); }
   .m-only .l1 .pr { font-family: "IBM Plex Mono", monospace; font-weight: 500; font-size: 17px; white-space: nowrap; }
   .m-only .l2, .m-only .l3 { font-size: 14px; color: var(--muted); margin: 0; }
   .m-only .l3 { color: var(--ink); margin-top: 2px; }
@@ -738,6 +739,17 @@ table.alerts td[data-k="since"] .sp-short:first-child, table.alerts td[data-k="s
 @media (min-width: 720px) { table.alerts td[data-k="link"] .gf { display: inline-block; line-height: 24px; } }
 /* Phones: the deal card already shows the percent under usual */
 @media (max-width: 719px) { .deal-card .ctx-dup { display: none; } }
+/* Card layout: each fare is its own box, so an open card doesn't run into the next */
+@media (max-width: 979px) {
+  .ledger { background: transparent; border: 0; }
+  .ledger tr { margin-bottom: 3px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; background: var(--surface); }
+  .ledger tr.r-deal, .ledger tr.r-bargain { background: var(--tint-deal); }
+  .ledger tr.r-close { background: var(--surface); }
+  .ledger td.m-only, .ledger tr:last-child td.m-only { padding: 8px 12px; border-bottom: 0; }
+  .ledger .m-only .l4 { min-height: 24px; margin-top: 0; }
+  .ledger .m-only .det { margin-top: 4px; padding-top: 4px; line-height: 1.5; }
+  .ledger .more { border-top: 0; }
+}
 /* Brand header */
 .brand { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-content: center; align-items: center; }
 .brand picture { grid-row: 1 / span 2; display: block; }
@@ -1583,7 +1595,7 @@ function mobileCell(r, family, status) {
   btn.addEventListener("click", toggle);
   const td = el("td", { class: "m-only", "data-k": "m" },
     el("div", { class: "l1" }, el("div", { class: "who" }, el("div", { class: "nm" }, starButton(r), cityLink(r)), badgeNode),
-      el("div", { class: "price-col" }, el("span", { class: "pr" }, priceNode(r)), family > 1 ? el("span", { class: "fam num", text: `${money(r.total * family)} for ${family}` }) : null), btn),
+      el("div", { class: "price-col" }, el("span", { class: "pr" }, priceNode(r), family > 1 ? el("span", { class: "each", text: " each" }) : null), family > 1 ? el("span", { class: "fam num", text: `${money(r.total * family)} for ${family}` }) : null), btn),
     line2,
     el("div", { class: "l4" }, statusShort(r, status), gfLink(r, family, from)),
     det);
