@@ -249,13 +249,21 @@ svg.map { display: block; width: 100%; height: auto; background: var(--water); }
   .ledger td.m-only { display: block; padding: 12px 14px; border-bottom: 1px solid var(--rule); }
   .ledger tr:last-child td.m-only { border-bottom: 0; }
   .m-only .l1 { display: flex; align-items: center; gap: 4px; }
+  .m-only .l1 .who { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; flex: 1 1 auto; min-width: 0; }
   .m-only .l1 .nm { display: flex; align-items: center; gap: 4px; min-width: 0; }
-  .m-only .l1 .dash { color: var(--muted); }
+  .m-only .l1 .price-col { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+  .m-only .l1 .fam { font-size: 12px; color: var(--muted); line-height: 1.3; }
+  .m-only .more-btn { flex: none; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; width: 32px; height: 40px; margin: -6px -10px -6px 0; padding: 0; }
+  .m-only .det { font-size: 14px; color: var(--muted); border-top: 1px solid var(--rule); margin-top: 8px; padding-top: 6px; line-height: 1.7; }
+  .m-only .det[hidden] { display: none; }
+  .m-only { cursor: pointer; }
+  .m-only .warn { color: var(--close-ink); }
   .m-only .l1 .pr { font-family: "IBM Plex Mono", monospace; font-weight: 500; font-size: 17px; white-space: nowrap; }
   .m-only .l2, .m-only .l3 { font-size: 14px; color: var(--muted); margin: 0; }
   .m-only .l3 { color: var(--ink); margin-top: 2px; }
   .m-only .l3 .lab { font-weight: 600; }
-  .m-only .l4 { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-top: 2px; }
+  .m-only .l4 { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-top: 2px; min-height: 32px; }
+  .m-only .l4 > a:last-child { margin-left: auto; }
 }
 
 /* Tabs */
@@ -650,8 +658,6 @@ details.howto[open] > summary::after { content: "Hide"; }
 :root[data-theme="dark"] .m-only .l3.k-warning .lab { color: #C9CCD2; }
 @media (max-width: 379px) { .m-only .l3 { font-size: 13px; } .m-only .l3 .lab { gap: 6px; } }
 
-/* Round 30: phone cards: the Google Flights link sits at the right edge, in the same place on every card */
-@media (max-width: 719px) { .m-only .l4 > a:last-child { margin-left: auto; } }
 
 /* Round 31: map footer: the zoom tip is on the right beside the first note, and starts at the left once it drops to its own line */
 .map-note2 .zoom-tip { margin-left: 0; text-align: left; }
@@ -730,6 +736,8 @@ table.alerts td[data-k="sent"] .ago, table.alerts td[data-k="sent"] .vs-line, ta
 table.alerts td[data-k="fare"] .alert-cue { display: flex; margin-top: 0; height: 20px; }
 table.alerts td[data-k="since"] .sp-short:first-child, table.alerts td[data-k="since"] .sp-long:first-child { line-height: 24px; margin-top: 0; }
 @media (min-width: 720px) { table.alerts td[data-k="link"] .gf { display: inline-block; line-height: 24px; } }
+/* Phones: the deal card already shows the percent under usual */
+@media (max-width: 719px) { .deal-card .ctx-dup { display: none; } }
 /* Brand header */
 .brand { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-content: center; align-items: center; }
 .brand picture { grid-row: 1 / span 2; display: block; }
@@ -1423,15 +1431,14 @@ function statusCell(r, status) {
   if (st.kind === "close") return badge("warning", `Close · ${money(st.over)} over`);
   return badge("over", `Over · ${money(st.over)}`);
 }
-// The same status as a sentence, for the phone rows.
-function statusSentence(r, status) {
-  const st = fareStatus(r, status), v = vsInfo(r), line = money(alertAt(r, status)), usual = v ? `; usual is ${money(v.usual)}` : "";
+// The same status for the phone cards: the label and one number. The alert and usual prices are in the card's details.
+function statusShort(r, status) {
+  const st = fareStatus(r, status);
   const lab = t => el("span", { class: "lab" }, el("span", { class: "mk" }), t);
-  const u = v ? ` · usual ${money(v.usual)}` : "";
-  if (st.kind === "bargain") return el("div", { class: "l3 k-good" }, lab("Bargain"), ` · ${r.discount_pct}% below usual${u}`);
-  if (st.kind === "deal") return el("div", { class: "l3 k-good" }, lab("Deal"), st.under === 0 ? ` · at alerts-at ${line}${u}` : ` · ${money(st.under)} under alerts-at ${line}${u}`);
-  if (st.kind === "usual") return el("div", { class: "l3 k-neutral" }, lab("Normal price"), u);
-  return el("div", { class: "l3 k-" + (st.kind === "close" ? "warning" : "over") }, lab(st.kind === "close" ? "Close" : "Over"), ` · ${money(st.over)} ${st.kind === "close" ? "over" : "above"} alerts-at ${line}${u}`);
+  if (st.kind === "bargain") return el("div", { class: "l3 k-good" }, lab("Bargain"), ` · ${r.discount_pct}% below usual`);
+  if (st.kind === "deal") return el("div", { class: "l3 k-good" }, lab("Deal"), st.under === 0 ? " · at alert price" : ` · ${money(st.under)} under`);
+  if (st.kind === "usual") return el("div", { class: "l3 k-neutral" }, lab("Normal price"));
+  return el("div", { class: "l3 k-" + (st.kind === "close" ? "warning" : "over") }, lab(st.kind === "close" ? "Close" : "Over"), ` · ${money(st.over)} over`);
 }
 // Sort keys for the fare tables. Ties fall back to "closest to a deal", then destination.
 const SORTS = {
@@ -1521,16 +1528,6 @@ function priceBadge(r) {
   if (v.pct <= -DROP_PCT) return el("div", {}, el("span", { class: "fact drop", text: "Price drop" }));
   return null;
 }
-// One extra fact per fare row: Lowest seen, else Checked (it opens the flights), else Price drop.
-function rowFact(r, status, withNew) {
-  const pb = priceBadge(r), low = pb && pb.textContent === "Lowest seen";
-  if (low) return pb;
-  const ck = checkedFold(checkFor(r, status), status);
-  if (ck) return ck;
-  if (pb) return pb;
-  if (withNew && !vsInfo(r)) return el("div", {}, el("span", { class: "fact new", text: "New city" }));
-  return null;
-}
 function sortList(list, sort) {
   if (!sort) return list;
   const key = SORTS[sort.key] || SORTS.status;
@@ -1557,17 +1554,41 @@ function tripSmall(r) {   // the flight line, with "4h 05m out" kept on one line
   const t = tripDetail(r), i = t.indexOf(" out"), k = i < 0 ? -1 : t.lastIndexOf(" · ", i);
   return k < 0 ? el("div", { class: "small", text: t }) : el("div", { class: "small" }, t.slice(0, k + 3), el("span", { class: "nw", text: t.slice(k + 3, i + 4) }), t.slice(i + 4));
 }
+// Phone cards show the main facts; the rest opens on a tap. The open ones stay open when the page redraws.
+const OPEN_CARDS = new Set();
 function mobileCell(r, family, status) {
-  const from = fromAirport(r, status);
-  const route = r.airport ? `${from} → ${r.airport}` : from;
-  const fact = rowFact(r, status, true);
-  return el("td", { class: "m-only", "data-k": "m" },
-    el("div", { class: "l1" }, el("div", { class: "nm" }, starButton(r), cityLink(r)), el("span", { class: "dash", text: "—" }), el("span", { class: "pr" }, priceNode(r))),
-    dotted("l2", `${route} · ${fmtTrip(r.start_date, r.end_date)} · ${tripDetail(r)}`),
-    statusSentence(r, status),
-    el("div", { class: "l4" }, fact, family > 1 ? el("span", { class: "small num", text: `${money(r.total * family)} for ${family}` }) : null,
-      r.bag ? el("span", { class: "small", text: `incl. ${money(r.bag)} bag` }) : null,
-      gfLink(r, family, checkFor(r, status)?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU")));
+  const check = checkFor(r, status);
+  const from = check?.out?.from || r.departure_airport || airportFromAirline(r, status) || "SLC/PVU";
+  const badgeNode = priceBadge(r)?.firstChild || (vsInfo(r) ? null : el("span", { class: "fact new", text: "New city" }));
+  const stops = r.stops === "0" ? "nonstop" : r.stops ? `${r.stops} stop${r.stops === "1" ? "" : "s"}` : null;
+  // Salt Lake is the normal case, so only the other airports are named.
+  const origin = from === "PVU" ? "From Provo" : from === "SLC/PVU" ? "SLC or Provo" : null;
+  const main = [origin, stripTrip(r.start_date, r.end_date), r.airline, stops].filter(Boolean);
+  const trip = tripDetail(r), slow = trip.includes("likely a long layover");
+  const line2 = el("div", { class: "l2" });
+  main.forEach((p, i) => line2.append(...[i ? " · " : null, el("span", { class: "nw", text: p })].filter(x => x != null)));
+  if (slow) line2.append(" · ", el("span", { class: "nw warn", text: "long layover" }));
+  const time = fmtDuration(r.flight_duration_min), v = vsInfo(r);
+  const slowNote = slow ? trip.slice(trip.indexOf("~")) : null;
+  const fold = checkedFold(check, status);
+  const det = el("div", { class: "det" },
+    time ? el("div", { text: [`${time} out`, slowNote].filter(Boolean).join(" · ") }) : null,
+    el("div", { text: [`Alerts at ${money(alertAt(r, status))}`, v ? `usual ${money(v.usual)}` : null].filter(Boolean).join(" · ") }),
+    r.bag ? el("div", { text: `Includes a ${money(r.bag)} bag fee` }) : null,
+    fold);
+  const btn = el("button", { type: "button", class: "more-btn", "aria-label": `Details for ${r.city}` });
+  const show = open => { det.hidden = !open; btn.setAttribute("aria-expanded", String(open)); btn.textContent = open ? "▾" : "▸"; };
+  show(OPEN_CARDS.has(r.key));
+  const toggle = () => { const open = det.hidden; open ? OPEN_CARDS.add(r.key) : OPEN_CARDS.delete(r.key); show(open); };
+  btn.addEventListener("click", toggle);
+  const td = el("td", { class: "m-only", "data-k": "m" },
+    el("div", { class: "l1" }, el("div", { class: "who" }, el("div", { class: "nm" }, starButton(r), cityLink(r)), badgeNode),
+      el("div", { class: "price-col" }, el("span", { class: "pr" }, priceNode(r)), family > 1 ? el("span", { class: "fam num", text: `${money(r.total * family)} for ${family}` }) : null), btn),
+    line2,
+    el("div", { class: "l4" }, statusShort(r, status), gfLink(r, family, from)),
+    det);
+  td.addEventListener("click", e => { if (!e.target.closest("a, button, summary, details") && !String(getSelection())) toggle(); });
+  return td;
 }
 function renderTable(boxId, list, family, status, limit, sort) {
   const box = document.getElementById(boxId);
@@ -2282,7 +2303,7 @@ function dealCard(r, family, status) {
       el("div", { class: "save" }, el("span", { class: "savebig", text: saveBig }), saveSub)),
     el("div", { class: "dc-foot" },
       dotted("small", tripDetail(r)),
-      el("div", { class: "note" }, check, isEstimate(r) ? el("div", { text: `Includes an estimated ${money(r.bag)} bag fee` }) : null, el("div", { text: ctx })),
+      el("div", { class: "note" }, check, isEstimate(r) ? el("div", { text: `Includes an estimated ${money(r.bag)} bag fee` }) : null, el("div", { class: v && !v.google && st.kind !== "bargain" && v.pct < 0 ? "ctx-dup" : null, text: ctx })),
       el("div", { class: "linkrow" }, el("a", { class: "gf", href: flightsLink(r, family, from), target: "_blank", rel: "noopener noreferrer",
         "aria-label": `${r.city}, ${fmtTrip(r.start_date, r.end_date)}, on Google Flights (opens in a new tab)`, text: "Google Flights" }))));
 }
