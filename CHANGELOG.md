@@ -166,6 +166,12 @@ item to that day's entry once it's done.
   alert, from the deal-check budget).
 - **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
 
+## 2026-12-27
+
+### Fixed
+
+- **Feed headlines with a dash or other special character failed to send:** the ntfy title is now encoded when it isn't plain text. Before, the push failed, the run reported an error and the same headline was retried every run. Why: a Delta headline with a long dash stopped on the Dec 27 noon run.
+
 ## 2026-12-26
 
 ### Added
