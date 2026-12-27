@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-27T02:17:44+00:00",
- "credits_left": 370,
+ "last_run": "2026-12-27T14:47:47+00:00",
+ "credits_left": 362,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -15,7 +15,7 @@
   },
   "PVU": {
    "status": "ok",
-   "results": 86
+   "results": 87
   },
   "SLC-Hawaii": {
    "status": "ok",
@@ -24,7 +24,7 @@
   "Month": {
    "status": "ok",
    "results": 87,
-   "month": 2
+   "month": 4
   },
   "Mexico": {
    "status": "ok",
@@ -41,9 +41,9 @@
   "Deals": {
    "status": "ok",
    "results": 30,
-   "kept": 18,
-   "new": 10,
-   "with_usual": 18
+   "kept": 16,
+   "new": 8,
+   "with_usual": 16
   }
  },
  "feeds": {
@@ -295,7 +295,7 @@
   {
    "city": "San Diego",
    "price": 177,
-   "usual": 187
+   "usual": 182
   },
   {
    "city": "Phoenix",
@@ -320,22 +320,17 @@
   {
    "city": "San Diego",
    "price": 177,
-   "usual": 187
+   "usual": 182
   },
   {
-   "city": "San Francisco",
-   "price": 199,
-   "usual": 195
+   "city": "Las Vegas",
+   "price": 116,
+   "usual": 102
   },
   {
-   "city": "Phoenix",
-   "price": 130,
-   "usual": 120
-  },
-  {
-   "city": "Austin",
-   "price": 252,
-   "usual": 252
+   "city": "Montreal",
+   "price": 318,
+   "usual": 339
   },
   {
    "city": "Saint Croix",
@@ -344,7 +339,7 @@
   },
   {
    "city": "Saint Thomas",
-   "price": 366,
+   "price": 412,
    "usual": 366
   },
   {
@@ -1258,8 +1253,8 @@
   "direct|Los Angeles|United States": 135,
   "direct|Seattle|United States": 195,
   "direct|Denver|United States": 135,
-  "direct|San Diego|United States": 168,
-  "direct|San Francisco|United States": 175,
+  "direct|San Diego|United States": 163,
+  "direct|San Francisco|United States": 177,
   "direct|Boston|United States": 270,
   "direct|New York|United States": 270,
   "direct|Portland|United States": 235,
@@ -1276,7 +1271,7 @@
   "direct|Montreal|Canada": 305,
   "direct|Houston|United States": 249,
   "direct|Charleston|United States": 270,
-  "direct|Dallas|United States": 180,
+  "direct|Dallas|United States": 182,
   "direct|San Antonio|United States": 195,
   "direct|Phoenix|United States": 108,
   "direct|Québec City|Canada": 340,
@@ -1618,21 +1613,13 @@
    19.544,
    -96.91
   ],
-  "Las Vegas|United States": [
-   36.172,
-   -115.139
+  "Québec City|Canada": [
+   46.813,
+   -71.207
   ],
-  "Chicago|United States": [
-   41.883,
-   -87.632
-  ],
-  "San Antonio|United States": [
-   29.425,
-   -98.495
-  ],
-  "St. Louis|United States": [
-   38.627,
-   -90.198
+  "Minneapolis|United States": [
+   44.978,
+   -93.265
   ],
   "San Jose|United States": [
    37.339,
@@ -1649,6 +1636,14 @@
   "St. George|United States": [
    37.097,
    -113.568
+  ],
+  "Loreto|Mexico": [
+   26.012,
+   -111.348
+  ],
+  "Bismarck|United States": [
+   46.804,
+   -100.788
   ],
   "Grand Forks|United States": [
    47.925,
@@ -1686,6 +1681,10 @@
    21.168,
    -157.069
   ],
+  "Las Vegas|United States": [
+   36.172,
+   -115.139
+  ],
   "Los Angeles|United States": [
    34.055,
    -118.243
@@ -1721,6 +1720,10 @@
   "New York|United States": [
    40.713,
    -74.006
+  ],
+  "Chicago|United States": [
+   41.883,
+   -87.632
   ],
   "Portland|United States": [
    45.515,
@@ -1774,9 +1777,9 @@
    33.448,
    -112.073
   ],
-  "Québec City|Canada": [
-   46.813,
-   -71.207
+  "San Antonio|United States": [
+   29.425,
+   -98.495
   ],
   "Tampa|United States": [
    27.952,
@@ -1793,6 +1796,10 @@
   "Asheville|United States": [
    35.598,
    -82.546
+  ],
+  "St. Louis|United States": [
+   38.627,
+   -90.198
   ],
   "Palm Springs|United States": [
    33.823,
@@ -1821,10 +1828,6 @@
   "Detroit|United States": [
    42.33,
    -83.042
-  ],
-  "Minneapolis|United States": [
-   44.978,
-   -93.265
   ],
   "Santa Fe|United States": [
    35.689,
@@ -1877,14 +1880,6 @@
   "San José del Cabo|Mexico": [
    23.142,
    -109.69
-  ],
-  "Loreto|Mexico": [
-   26.012,
-   -111.348
-  ],
-  "Bismarck|United States": [
-   46.804,
-   -100.788
   ],
   "Mexico City|Mexico": [
    19.433,
