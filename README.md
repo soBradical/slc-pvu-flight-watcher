@@ -129,6 +129,7 @@ You need a GitHub account, a [SerpAPI](https://serpapi.com) account (the free pl
 5. In the repository, go to **Settings > Secrets and variables > Actions** and add two repository secrets:
    - `SERPAPI_KEY`: your SerpAPI key
    - `NTFY_TOPIC`: your ntfy topic name
+   - `GROUPME_BOT_ID` (optional): the ID of a GroupMe bot. Each fare alert is then also posted to the bot's group, worded per person. **Test notification** posts to the group too. Delete the secret to stop.
 6. Go to **Actions > Check SLC and PVU Flight Deals > Run workflow** and choose **Test notification**. Your phone should get "Flight watcher test" within seconds. This uses no credits.
 
 ### 2. Schedule (cron-job.org)
