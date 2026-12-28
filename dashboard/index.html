@@ -2489,7 +2489,7 @@ let EXPIRED_OPEN = false;
 function renderAlerts(status, direct = [], rows = [], family = 1) {
   const box = document.getElementById("alerts");
   box.replaceChildren();
-  const all = status?.recent_alerts || [];
+  const all = (status?.recent_alerts || []).filter(a => a.city);   // feed headlines have no city or price to track
   if (!all.length) { box.append(el("div", { class: "empty", text: "No alerts yet." })); return; }
   // The fare row for an alert's city, if it's still in the table (a merged row matches either city).
   const rowFor = city => direct.find(r => r.city === city || shownName(r) === city || shownName(r).split(" / ").includes(city));
