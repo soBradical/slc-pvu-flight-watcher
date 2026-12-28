@@ -168,8 +168,13 @@ item to that day's entry once it's done.
 
 ## 2026-12-27
 
+### Changed
+
+- **Simpler fare cards on phones and narrow windows:** each card shows the city, badge, price, dates, airline, stops, status with one number, and the Google Flights link. Tapping it opens the flight length, alert price, usual price, bag fee and checked fare. Airport codes are gone from the cards; fares from Provo say "From Provo". Each fare is its own box, and with more than one traveler the price says "each". On phones, the deal cards no longer repeat the usual price next to the percentage. The full-width table is unchanged. Why: each card packed up to six facts into one line.
+
 ### Fixed
 
+- **Feed headlines are left out of Recent alerts:** they have no city or price to track, so the first one showed as $0 with "No price now". They still go out on ntfy. Display only.
 - **Feed headlines with a dash or other special character failed to send:** the ntfy title is now encoded when it isn't plain text. Before, the push failed, the run reported an error and the same headline was retried every run. Why: a Delta headline with a long dash stopped on the Dec 27 noon run.
 
 ## 2026-12-26
