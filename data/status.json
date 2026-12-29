@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-29T16:17:36+00:00",
- "credits_left": 302,
+ "last_run": "2026-12-29T18:47:30+00:00",
+ "credits_left": 298,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -11,11 +11,11 @@
  "searches": {
   "general": {
    "status": "ok",
-   "results": 87
+   "results": 86
   },
   "PVU": {
    "status": "ok",
-   "results": 86
+   "results": 87
   },
   "SLC-Hawaii": {
    "status": "ok",
@@ -24,7 +24,7 @@
   "Month": {
    "status": "ok",
    "results": 87,
-   "month": 5
+   "month": 2
   },
   "Mexico": {
    "status": "skipped"
@@ -313,14 +313,44 @@
    "usual": 249
   },
   {
+   "city": "Dallas",
+   "price": 184,
+   "usual": 203
+  },
+  {
+   "city": "Austin",
+   "price": 252,
+   "usual": 252
+  },
+  {
    "city": "Montreal",
-   "price": 340,
+   "price": 339,
    "usual": 339
+  },
+  {
+   "city": "Las Vegas",
+   "price": 107,
+   "usual": 102
   },
   {
    "city": "San Diego",
    "price": 177,
    "usual": 177
+  },
+  {
+   "city": "San Francisco",
+   "price": 199,
+   "usual": 196
+  },
+  {
+   "city": "Phoenix",
+   "price": 130,
+   "usual": 120
+  },
+  {
+   "city": "Montreal",
+   "price": 339,
+   "usual": 339
   }
  ],
  "deal_checks": {
@@ -1848,13 +1878,33 @@
    57.053,
    -135.335
   ],
-  "Washington, D.C.|United States": [
-   38.907,
-   -77.037
+  "Seattle|United States": [
+   47.606,
+   -122.333
   ],
-  "Baltimore|United States": [
-   39.291,
-   -76.61
+  "New Orleans|United States": [
+   29.951,
+   -90.076
+  ],
+  "Toronto|Canada": [
+   43.655,
+   -79.388
+  ],
+  "San Antonio|United States": [
+   29.425,
+   -98.495
+  ],
+  "St. Louis|United States": [
+   38.627,
+   -90.198
+  ],
+  "Santa Barbara|United States": [
+   34.42,
+   -119.699
+  ],
+  "Minneapolis|United States": [
+   44.978,
+   -93.265
   ],
   "San Jose|United States": [
    37.339,
@@ -1920,10 +1970,6 @@
    32.716,
    -117.161
   ],
-  "Seattle|United States": [
-   47.606,
-   -122.333
-  ],
   "Denver|United States": [
    39.739,
    -104.99
@@ -1939,10 +1985,6 @@
   "Boston|United States": [
    42.356,
    -71.057
-  ],
-  "New Orleans|United States": [
-   29.951,
-   -90.076
   ],
   "New York|United States": [
    40.713,
@@ -1960,13 +2002,13 @@
    25.762,
    -80.192
   ],
+  "Washington, D.C.|United States": [
+   38.907,
+   -77.037
+  ],
   "Orlando|United States": [
    28.538,
    -81.379
-  ],
-  "Toronto|Canada": [
-   43.655,
-   -79.388
   ],
   "Philadelphia|United States": [
    39.953,
@@ -2000,10 +2042,6 @@
    33.448,
    -112.073
   ],
-  "San Antonio|United States": [
-   29.425,
-   -98.495
-  ],
   "Québec City|Canada": [
    46.813,
    -71.207
@@ -2024,10 +2062,6 @@
    35.598,
    -82.546
   ],
-  "St. Louis|United States": [
-   38.627,
-   -90.198
-  ],
   "Palm Springs|United States": [
    33.823,
    -116.511
@@ -2040,9 +2074,9 @@
    24.555,
    -81.78
   ],
-  "Santa Barbara|United States": [
-   34.42,
-   -119.699
+  "Baltimore|United States": [
+   39.291,
+   -76.61
   ],
   "Pittsburgh|United States": [
    40.439,
@@ -2051,10 +2085,6 @@
   "Detroit|United States": [
    42.33,
    -83.042
-  ],
-  "Minneapolis|United States": [
-   44.978,
-   -93.265
   ],
   "Santa Fe|United States": [
    35.689,
