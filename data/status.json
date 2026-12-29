@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-29T02:17:50+00:00",
- "credits_left": 314,
+ "last_run": "2026-12-29T14:47:40+00:00",
+ "credits_left": 306,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -24,7 +24,7 @@
   "Month": {
    "status": "ok",
    "results": 87,
-   "month": 2
+   "month": 4
   },
   "Mexico": {
    "status": "ok",
@@ -42,7 +42,7 @@
    "status": "ok",
    "results": 30,
    "kept": 17,
-   "new": 9,
+   "new": 10,
    "with_usual": 17
   }
  },
@@ -312,7 +312,7 @@
   {
    "city": "San Francisco",
    "price": 192,
-   "usual": 197
+   "usual": 196
   },
   {
    "city": "Pittsburgh",
@@ -321,18 +321,8 @@
   },
   {
    "city": "Montreal",
-   "price": 318,
+   "price": 339,
    "usual": 339
-  },
-  {
-   "city": "Austin",
-   "price": 252,
-   "usual": 252
-  },
-  {
-   "city": "Las Vegas",
-   "price": 107,
-   "usual": 102
   },
   {
    "city": "San Diego",
@@ -340,24 +330,9 @@
    "usual": 177
   },
   {
-   "city": "San Francisco",
-   "price": 199,
-   "usual": 197
-  },
-  {
-   "city": "Montreal",
-   "price": 318,
-   "usual": 339
-  },
-  {
-   "city": "Phoenix",
-   "price": 130,
-   "usual": 120
-  },
-  {
-   "city": "Austin",
-   "price": 252,
-   "usual": 252
+   "city": "Las Vegas",
+   "price": 116,
+   "usual": 102
   },
   {
    "city": "Saint Croix",
@@ -1279,9 +1254,9 @@
   "direct|Las Vegas|United States": 91,
   "direct|Los Angeles|United States": 135,
   "direct|Seattle|United States": 195,
-  "direct|Denver|United States": 135,
+  "direct|Denver|United States": 134,
   "direct|San Diego|United States": 159,
-  "direct|San Francisco|United States": 177,
+  "direct|San Francisco|United States": 176,
   "direct|Boston|United States": 270,
   "direct|New York|United States": 270,
   "direct|Portland|United States": 235,
@@ -1291,14 +1266,14 @@
   "direct|Washington, D.C.|United States": 270,
   "direct|Miami|United States": 290,
   "direct|Orlando|United States": 290,
-  "direct|Philadelphia|United States": 224,
+  "direct|Philadelphia|United States": 233,
   "direct|Toronto|Canada": 340,
   "direct|Austin|United States": 226,
   "direct|Nashville|United States": 265,
   "direct|Montreal|Canada": 305,
   "direct|Houston|United States": 249,
   "direct|Charleston|United States": 270,
-  "direct|Dallas|United States": 180,
+  "direct|Dallas|United States": 182,
   "direct|San Antonio|United States": 195,
   "direct|Phoenix|United States": 108,
   "direct|Québec City|Canada": 340,
@@ -1640,25 +1615,9 @@
    19.544,
    -96.91
   ],
-  "Chicago|United States": [
-   41.883,
-   -87.632
-  ],
-  "San Antonio|United States": [
-   29.425,
-   -98.495
-  ],
-  "St. Louis|United States": [
-   38.627,
-   -90.198
-  ],
-  "Santa Barbara|United States": [
-   34.42,
-   -119.699
-  ],
-  "Minneapolis|United States": [
-   44.978,
-   -93.265
+  "Québec City|Canada": [
+   46.813,
+   -71.207
   ],
   "San Jose|United States": [
    37.339,
@@ -1672,9 +1631,21 @@
    35.469,
    -97.52
   ],
+  "Monterrey|Mexico": [
+   25.687,
+   -100.316
+  ],
   "St. George|United States": [
    37.097,
    -113.568
+  ],
+  "Loreto|Mexico": [
+   26.012,
+   -111.348
+  ],
+  "Bismarck|United States": [
+   46.804,
+   -100.788
   ],
   "Grand Forks|United States": [
    47.925,
@@ -1752,6 +1723,10 @@
    40.713,
    -74.006
   ],
+  "Chicago|United States": [
+   41.883,
+   -87.632
+  ],
   "Portland|United States": [
    45.515,
    -122.678
@@ -1804,9 +1779,9 @@
    33.448,
    -112.073
   ],
-  "Québec City|Canada": [
-   46.813,
-   -71.207
+  "San Antonio|United States": [
+   29.425,
+   -98.495
   ],
   "Tampa|United States": [
    27.952,
@@ -1824,6 +1799,10 @@
    35.598,
    -82.546
   ],
+  "St. Louis|United States": [
+   38.627,
+   -90.198
+  ],
   "Palm Springs|United States": [
    33.823,
    -116.511
@@ -1836,6 +1815,10 @@
    24.555,
    -81.78
   ],
+  "Santa Barbara|United States": [
+   34.42,
+   -119.699
+  ],
   "Baltimore|United States": [
    39.291,
    -76.61
@@ -1847,6 +1830,10 @@
   "Detroit|United States": [
    42.33,
    -83.042
+  ],
+  "Minneapolis|United States": [
+   44.978,
+   -93.265
   ],
   "Santa Fe|United States": [
    35.689,
@@ -1888,10 +1875,6 @@
    23.249,
    -106.411
   ],
-  "Monterrey|Mexico": [
-   25.687,
-   -100.316
-  ],
   "Rapid City|United States": [
    44.081,
    -103.231
@@ -1899,14 +1882,6 @@
   "San José del Cabo|Mexico": [
    23.142,
    -109.69
-  ],
-  "Loreto|Mexico": [
-   26.012,
-   -111.348
-  ],
-  "Bismarck|United States": [
-   46.804,
-   -100.788
   ],
   "Mexico City|Mexico": [
    19.433,
