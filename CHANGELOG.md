@@ -166,6 +166,12 @@ item to that day's entry once it's done.
   alert, from the deal-check budget).
 - **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
 
+## 2026-12-30
+
+### Changed
+
+- **Shorter fare table:** it opens with 10 fares instead of 25, plus any favorites, and "Show all" is now "Show 25 more" with a count and "Show fewer" (`DIRECT_ROWS`, `MORE_ROWS`). Picking a region still shows all of its fares. Why: the best fares sort to the top (on Dec 30 the one deal and all 8 close fares were the first 9 rows), and the long list pushed Recent alerts far down the page.
+
 ## 2026-12-27
 
 ### Changed
