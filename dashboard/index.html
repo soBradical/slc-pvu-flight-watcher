@@ -240,6 +240,9 @@ svg.map { display: block; width: 100%; height: auto; background: var(--water); }
 @keyframes flash { 0% { background: color-mix(in srgb, var(--hl) 45%, transparent); } 100% { background: transparent; } }
 .ledger .m-only, .ledger td.m-only { display: none; }
 .ledger .more { padding: 12px; border-top: 1px solid var(--rule); text-align: center; }
+#direct { scroll-margin-top: var(--bar-h, 64px); }
+.ledger .more .fewer { border: 0; background: none; color: var(--link); text-decoration: underline; }
+.ledger .more button + .small, .ledger .more .fewer + .small { margin-top: 6px; }
 .ledger .empty { padding: 20px; color: var(--muted); }
 .tip-line { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 @media (max-width: 979px) {
@@ -885,7 +888,8 @@ table.alerts td[data-k="since"] .sp-short:first-child, table.alerts td[data-k="s
 "use strict";
 const CLOSE_PCT = 0.15;          // within 15% of the "alerts at" price counts as "close"
 const FRESH_HOURS = 72;          // fares older than this (vs the newest data) drop off the tables
-const DIRECT_ROWS = 25;          // rows shown before "Show all"
+const DIRECT_ROWS = 10;          // fares shown at first, besides favorites
+const MORE_ROWS = 25;            // fares added by each "Show more"
 const UTAH = "America/Denver";
 const REGION_ORDER = ["Hawaii", "West Coast", "Mountain & Desert", "Central US", "Eastern US", "Florida & Gulf", "Alaska",
                       "Puerto Rico & USVI", "Mexico", "Caribbean & Central America", "Canada", "Europe & South America", "Long haul", "Not watched"];
@@ -1650,10 +1654,20 @@ function renderTable(boxId, list, family, status, limit, sort) {
   if (shown.some(isEstimate)) {
     box.append(el("div", { class: "more small", text: "est. means the search couldn't price the carry-on itself, so the watcher added its typical fee for that airline." }));
   }
+  const foot = el("div", { class: "more" });
   if (limit && list.length > limit) {
-    const btn = el("button", { type: "button", text: `Show all ${list.length}` });
-    btn.addEventListener("click", () => (sort?.onShowAll ? sort.onShowAll() : renderTable(boxId, list, family, status, 0, sort)));
-    box.append(el("div", { class: "more" }, btn));
+    const btn = el("button", { type: "button", text: `Show ${Math.min(MORE_ROWS, list.length - limit)} more` });
+    btn.addEventListener("click", () => sort.onMore(limit));
+    foot.append(btn);
+  }
+  if (limit && sort.extra) {
+    const less = el("button", { type: "button", class: "fewer", text: "Show fewer" });
+    less.addEventListener("click", () => sort.onFewer());
+    foot.append(less);
+  }
+  if (foot.childElementCount) {
+    foot.append(el("div", { class: "small", text: `Showing ${shown.length} of ${list.length}` }));
+    box.append(foot);
   }
 }
 
@@ -2658,7 +2672,19 @@ function render({ status, rows: allRows }) {
     sort.key = key;
     drawDirect();
   };
-  sort.onShowAll = () => { sort.showAll = true; drawDirect(); };
+  sort.onMore = shownBefore => {
+    sort.extra = (sort.extra || 0) + MORE_ROWS;
+    drawDirect();
+    // The button was redrawn, so keyboard and screen reader users continue at the first new fare.
+    const row = document.querySelectorAll("#direct tbody tr")[shownBefore];
+    [...(row?.querySelectorAll(".city-link") || [])].find(a => a.offsetParent)?.focus({ preventScroll: true });
+  };
+  sort.onFewer = () => {
+    sort.extra = 0;
+    drawDirect();
+    document.getElementById("direct").scrollIntoView({ block: "start" });
+    [...document.querySelectorAll("#direct .more button")][0]?.focus({ preventScroll: true });
+  };
   sort.onFavorite = () => drawDirect();
   keySel.onchange = () => { sort.key = keySel.value; sort.dir = 1; drawDirect(); };
   dirBtn.onclick = () => { sort.dir = -sort.dir; drawDirect(); };
@@ -2670,10 +2696,12 @@ function render({ status, rows: allRows }) {
     const words = { dest: ["A to Z", "Z to A"], trip: ["Soonest first", "Latest first"],
                     status: ["Best first", "Worst first"], vs: ["Biggest drop first", "Smallest drop first"], usd: ["Biggest drop first", "Smallest drop first"] }[sort.key] || ["Low to high", "High to low"];
     dirBtn.textContent = sort.dir > 0 ? `↑ ${words[0]}` : `↓ ${words[1]}`; dirBtn.dataset.arrow = sort.dir > 0 ? "↑" : "↓";
-    renderTable("direct", list, family, status, pick || sort.showAll ? 0 : DIRECT_ROWS, sort);
+    // Favorites are always shown and don't use up the first 10, so following places never hides a deal.
+    const limit = pick ? 0 : list.filter(r => FAVORITES.has(r.key)).length + DIRECT_ROWS + (sort.extra || 0);
+    renderTable("direct", list, family, status, limit, sort);
     showFareRow = key => {
       // "Trip details": make sure the row is shown, then scroll to it and highlight it.
-      if (!document.querySelector(`#direct tr[data-key="${CSS.escape(key)}"]`)) { sort.showAll = true; drawDirect(); }
+      if (!document.querySelector(`#direct tr[data-key="${CSS.escape(key)}"]`)) { sort.extra = Math.ceil(list.length / MORE_ROWS) * MORE_ROWS; drawDirect(); }
       if (!document.querySelector(`#direct tr[data-key="${CSS.escape(key)}"]`) && sel.value) { sel.value = ""; drawDirect(); }
       const row = document.querySelector(`#direct tr[data-key="${CSS.escape(key)}"]`);
       if (row) { row.scrollIntoView({ behavior: "smooth", block: "center" }); row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash"); }
@@ -2847,7 +2875,7 @@ function render({ status, rows: allRows }) {
 })();
 
 let data = null;
-const directSort = { key: "status", dir: 1, showAll: false };
+const directSort = { key: "status", dir: 1, extra: 0 };
 load().then(d => {
   data = d;
   if (!d.rows.length && !d.status) {
