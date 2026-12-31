@@ -166,6 +166,16 @@ item to that day's entry once it's done.
   alert, from the deal-check budget).
 - **Best-month grid (dropped Dec 8):** see Changed on Dec 8.
 
+## 2026-12-31
+
+### Changed
+
+- **All deals and close fares always show:** the short fare table still opens with 10 fares plus favorites, but grows when there are more than 10 deals and close fares. Why: on Dec 31 there were 12, so a limit of 10 hid two.
+
+### Fixed
+
+- **The same fare no longer shows as two rows:** cities that share an airport, like Anchorage and Kenai, are combined when the airport, dates, airline and price match, even if the latest scan returned only one of them. Before, they had to come from the same scan, so one could split off as "New, no history yet". A followed city is named first so its star stays. Display only.
+
 ## 2026-12-30
 
 ### Changed
