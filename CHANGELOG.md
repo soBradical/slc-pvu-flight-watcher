@@ -170,17 +170,11 @@ item to that day's entry once it's done.
 
 ### Changed
 
-- **All deals and close fares always show:** the short fare table still opens with 10 fares plus favorites, but grows when there are more than 10 deals and close fares. Why: on Dec 31 there were 12, so a limit of 10 hid two.
+- **Shorter fare table:** it opens with your favorites plus 10 other fares instead of 25, or every deal and close fare if there are more than 10. "Show all" is now "Show 25 more", with a count and "Show fewer" (`DIRECT_ROWS`, `MORE_ROWS`). Picking a region still shows all of its fares. The 10-fare version went live on Dec 30. Why: the best fares sort to the top, and the long list pushed Recent alerts far down the page. A flat 10 would have hidden two of the 12 deals and close fares on Dec 31.
 
 ### Fixed
 
 - **The same fare no longer shows as two rows:** cities that share an airport, like Anchorage and Kenai, are combined when the airport, dates, airline and price match, even if the latest scan returned only one of them. Before, they had to come from the same scan, so one could split off as "New, no history yet". A followed city is named first so its star stays. Display only.
-
-## 2026-12-30
-
-### Changed
-
-- **Shorter fare table:** it opens with 10 fares instead of 25, plus any favorites, and "Show all" is now "Show 25 more" with a count and "Show fewer" (`DIRECT_ROWS`, `MORE_ROWS`). Picking a region still shows all of its fares. Why: the best fares sort to the top (on Dec 30 the one deal and all 8 close fares were the first 9 rows), and the long list pushed Recent alerts far down the page.
 
 ## 2026-12-27
 
