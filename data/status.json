@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2026-12-31T02:17:41+00:00",
- "credits_left": 253,
+ "last_run": "2026-12-31T14:47:38+00:00",
+ "credits_left": 245,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -23,8 +23,8 @@
   },
   "Month": {
    "status": "ok",
-   "results": 86,
-   "month": 5
+   "results": 87,
+   "month": 4
   },
   "Mexico": {
    "status": "ok",
@@ -42,7 +42,7 @@
    "status": "ok",
    "results": 30,
    "kept": 16,
-   "new": 11,
+   "new": 7,
    "with_usual": 16
   }
  },
@@ -329,11 +329,6 @@
    "usual": 252
   },
   {
-   "city": "Philadelphia",
-   "price": 269,
-   "usual": 269
-  },
-  {
    "city": "Montreal",
    "price": 339,
    "usual": 339
@@ -344,19 +339,29 @@
    "usual": 177
   },
   {
+   "city": "Las Vegas",
+   "price": 116,
+   "usual": 102
+  },
+  {
+   "city": "Austin",
+   "price": 252,
+   "usual": 252
+  },
+  {
+   "city": "Saint Croix",
+   "price": 322,
+   "usual": 299
+  },
+  {
    "city": "Saint Thomas",
    "price": 380,
-   "usual": 366
+   "usual": 373
   },
   {
    "city": "San Juan",
    "price": 384,
-   "usual": 422
-  },
-  {
-   "city": "Saint Croix",
-   "price": 401,
-   "usual": 299
+   "usual": 384
   },
   {
    "city": "Akron",
@@ -1309,11 +1314,11 @@
   "direct|Philadelphia|United States": 242,
   "direct|Toronto|Canada": 340,
   "direct|Austin|United States": 226,
-  "direct|Nashville|United States": 265,
+  "direct|Nashville|United States": 261,
   "direct|Montreal|Canada": 305,
   "direct|Houston|United States": 249,
   "direct|Charleston|United States": 270,
-  "direct|Dallas|United States": 182,
+  "direct|Dallas|United States": 184,
   "direct|San Antonio|United States": 195,
   "direct|Phoenix|United States": 108,
   "direct|Québec City|Canada": 340,
@@ -1363,7 +1368,7 @@
   "direct|Akron|United States": 186,
   "direct|Stillwater|United States": 195,
   "direct|Yuma|United States": 135,
-  "direct|Saint Thomas|U.S. Virgin Islands": 329,
+  "direct|Saint Thomas|U.S. Virgin Islands": 335,
   "direct|Baton Rouge|United States": 195,
   "direct|Gulfport|United States": 252,
   "direct|Dothan|United States": 195,
@@ -1380,7 +1385,7 @@
   "direct|Manzanillo|Mexico": 400,
   "direct|Aruba|Aruba": 500,
   "direct|Curaçao|Curaçao": 500,
-  "direct|San Juan|Puerto Rico": 379,
+  "direct|San Juan|Puerto Rico": 345,
   "direct|Punta Cana|Dominican Republic": 500,
   "direct|Nassau|Bahamas": 500,
   "direct|Sint Maarten|Sint Maarten": 500,
@@ -1612,7 +1617,8 @@
   "direct|Manaus|Brazil": "Not watched",
   "direct|Reykjavík|Iceland": "Not watched",
   "direct|Pointe-à-Pitre|Guadeloupe": "Caribbean & Central America",
-  "direct|Antigua|Antigua & Barbuda": "Caribbean & Central America"
+  "direct|Antigua|Antigua & Barbuda": "Caribbean & Central America",
+  "direct|Tokyo|Japan": "Not watched"
  },
  "places": {
   "Andros Island|Bahamas": [
@@ -1659,14 +1665,6 @@
    66.004,
    -149.09
   ],
-  "Washington, D.C.|United States": [
-   38.907,
-   -77.037
-  ],
-  "Baltimore|United States": [
-   39.291,
-   -76.61
-  ],
   "San Jose|United States": [
    37.339,
    -121.885
@@ -1679,13 +1677,17 @@
    35.469,
    -97.52
   ],
-  "Monterrey|Mexico": [
-   25.687,
-   -100.316
-  ],
   "St. George|United States": [
    37.097,
    -113.568
+  ],
+  "Loreto|Mexico": [
+   26.012,
+   -111.348
+  ],
+  "Bismarck|United States": [
+   46.804,
+   -100.788
   ],
   "Grand Forks|United States": [
    47.925,
@@ -1775,6 +1777,10 @@
    25.762,
    -80.192
   ],
+  "Washington, D.C.|United States": [
+   38.907,
+   -77.037
+  ],
   "Orlando|United States": [
    28.538,
    -81.379
@@ -1859,6 +1865,10 @@
    34.42,
    -119.699
   ],
+  "Baltimore|United States": [
+   39.291,
+   -76.61
+  ],
   "Pittsburgh|United States": [
    40.439,
    -79.997
@@ -1911,6 +1921,10 @@
    23.249,
    -106.411
   ],
+  "Monterrey|Mexico": [
+   25.687,
+   -100.316
+  ],
   "Rapid City|United States": [
    44.081,
    -103.231
@@ -1918,14 +1932,6 @@
   "San José del Cabo|Mexico": [
    23.142,
    -109.69
-  ],
-  "Loreto|Mexico": [
-   26.012,
-   -111.348
-  ],
-  "Bismarck|United States": [
-   46.804,
-   -100.788
   ],
   "Mexico City|Mexico": [
    19.433,
