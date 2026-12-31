@@ -174,7 +174,7 @@ item to that day's entry once it's done.
 
 ### Fixed
 
-- **The same fare no longer shows as two rows:** cities that share an airport, like Anchorage and Kenai, are combined when the airport, dates, airline and price match, even if the latest scan returned only one of them. Before, they had to come from the same scan, so one could split off as "New, no history yet". A followed city is named first so its star stays. Display only.
+- **Shared fares show once, under the airport's city:** Explore lists every city an airport serves, even far-off ones (Kenai for Anchorage's airport, 61 miles away; Baltimore for Washington Dulles, 52). A fare with the same airport, dates and price is now named for the city nearest the airport, on the site and in alerts, instead of "Anchorage / Kenai" (`metro_twins` is now `shared_fares`, using `dashboard/airports.json`). On the site this also works when the latest scan returned only one of the cities; before, the other split off as "New, no history yet". Miami and Fort Lauderdale keep both names, since people use either airport for both (`SHARED_CITIES`). A star on a city that is now covered by another still counts.
 
 ## 2026-12-27
 
