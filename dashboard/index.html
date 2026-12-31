@@ -1302,26 +1302,47 @@ function latestPerDestination(rows, scan) {
   }
   return mergeTwins([...best.values()], mine).map(withCheckedBag).sort((a, b) => a.total / a.ceil - b.total / b.ceil);
 }
-// Explore lists every city an airport serves, so one fare can appear twice (Washington, D.C. and
-// Baltimore are both PVU-IAD). Same airport, dates, airline and price = one row, named "First / Second",
-// even if a scan left one of them out. The latest seen comes first, then the order the search returned them.
+// Explore lists every city an airport serves, even ones far away, so one fare can appear more than once
+// (Kenai is listed for Anchorage's airport, Baltimore for Washington Dulles). The same airport, dates, airline
+// and price = one row, named for the city nearest the airport (the watcher names its alerts the same way).
+// A farther city last seen before that city's latest fare is dropped too: it's an old look at the same airport.
+// Except these pairs: either airport works for both cities, so the row keeps both names, in this order.
+const SHARED_CITIES = [["Miami", "Fort Lauderdale"]];
+function airportMiles(r) {
+  const a = AIRPORTS[r.airport], c = CHECKS_STATUS?.places?.[`${r.city}|${r.country}`];
+  if (!a || !c) return Infinity;
+  const rad = Math.PI / 180, x = Math.sin((c[0] - a[0]) * rad / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(c[0] * rad) * Math.sin((c[1] - a[1]) * rad / 2) ** 2;
+  return 7918 * Math.asin(Math.sqrt(x));
+}
 function mergeTwins(list, rows) {
   const order = new Map(rows.map((r, i) => [r, i]));
-  const groups = new Map();
-  for (const r of [...list].sort((a, b) => (a.observed_at < b.observed_at) - (a.observed_at > b.observed_at) || order.get(a) - order.get(b))) {
-    if (!r.airport) { groups.set(Symbol(), [r]); continue; }
-    const k = [r.airport, r.start_date, r.end_date, r.airline, r.total].join("|");
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(r);
+  const byAirport = new Map(), out = [];
+  for (const r of [...list].sort((a, b) => order.get(a) - order.get(b))) {
+    if (!r.airport) { out.push(r); continue; }
+    if (!byAirport.has(r.airport)) byAirport.set(r.airport, []);
+    byAirport.get(r.airport).push(r);
   }
-  return [...groups.values()].map(g => {
-    if (g.length === 1) return g[0];
-    // A followed city leads its row, so its star doesn't disappear.
-    const lead = g.find(r => FAVORITES.has(r.key)) || g[0], all = [lead, ...g.filter(r => r !== lead)];
-    const names = [...new Set(all.map(r => r.city))];
-    return { ...lead, observed_at: g[0].observed_at, name: names.join(" / "), twins: all.slice(1).map(r => r.key) };
-  });
+  const fare = r => [r.start_date, r.end_date, r.airline, r.total].join("|");
+  for (const group of byAirport.values()) {
+    const miles = new Map(group.map(r => [r, airportMiles(r)]));
+    const pair = SHARED_CITIES.find(p => p.every(c => group.some(r => r.city === c)));
+    if (pair) miles.set(group.find(r => r.city === pair[0]), 0);
+    const kept = [];
+    // Nearest city first, so it's the one a shared fare is named for.
+    for (const r of [...group].sort((a, b) => (miles.get(a) === miles.get(b) ? 0 : miles.get(a) - miles.get(b)))) {
+      const same = kept.find(k => fare(k.row) === fare(r)) ||
+        kept.slice(0, 1).find(k => miles.get(r) < Infinity && k.row.observed_at > r.observed_at);
+      if (same) same.twins.push(r); else kept.push({ row: r, twins: [] });
+    }
+    for (const { row, twins } of kept) {
+      const both = pair && row.city === pair[0] && twins.some(t => t.city === pair[1]);
+      out.push(twins.length ? { ...row, ...(both ? { name: pair.join(" / ") } : {}), twins: twins.map(t => t.key), twinCities: twins.map(t => t.city) } : row);
+    }
+  }
+  return out;
 }
+// A row's star also counts one given to a city it now stands for.
+const isFavorite = r => [r.key, ...(r.twins || [])].some(k => FAVORITES.has(k));
 const shownName = r => r.name || r.city;
 // "Akron, OH": the city's state if its name is in only one state, else the airport's (Explore can
 // name a city an airport serves across a state line, like Baltimore for Washington Dulles).
@@ -1473,8 +1494,8 @@ const SORTS = {
 // Favorites (a star on each row) stay at the top of the table. Kept in this browser only.
 let FAVORITES = new Set();
 try { FAVORITES = new Set(JSON.parse(localStorage.getItem("favorites") || "[]")); } catch (e) {}
-function toggleFavorite(key) {
-  FAVORITES.has(key) ? FAVORITES.delete(key) : FAVORITES.add(key);
+function toggleFavorite(r) {
+  isFavorite(r) ? [r.key, ...(r.twins || [])].forEach(k => FAVORITES.delete(k)) : FAVORITES.add(r.key);
   try { localStorage.setItem("favorites", JSON.stringify([...FAVORITES])); } catch (e) {}
 }
 // A destination's usual price and lowest price, from our own history (not Google's):
@@ -1550,14 +1571,14 @@ function sortList(list, sort) {
   if (!sort) return list;
   const key = SORTS[sort.key] || SORTS.status;
   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-  const fav = r => (FAVORITES.has(r.key) ? 0 : 1);
+  const fav = r => (isFavorite(r) ? 0 : 1);
   return [...list].sort((a, b) => fav(a) - fav(b) || sort.dir * cmp(key(a), key(b)) || cmp(SORTS.status(a), SORTS.status(b)) || cmp(a.city, b.city));
 }
 function starButton(r) {
-  const on = FAVORITES.has(r.key);
+  const on = isFavorite(r);
   const b = el("button", { type: "button", class: `star${on ? " on" : ""}`, "aria-pressed": on ? "true" : "false",
                            title: on ? "Following. Tap to stop. Saved on this device only." : "Follow this place. Saved on this device only.", "aria-label": on ? "Stop following this place (saved on this device only)" : "Follow this place (saved on this device only)", text: on ? "★" : "☆" });
-  b.addEventListener("click", () => { toggleFavorite(r.key); directSort.onFavorite ? directSort.onFavorite() : null; });
+  b.addEventListener("click", () => { toggleFavorite(r); directSort.onFavorite ? directSort.onFavorite() : null; });
   return b;
 }
 // A line of facts split on " · ": each short fact stays on one line, so "2h 00m out" never breaks in the middle.
@@ -1741,7 +1762,7 @@ function renderMap(list, family, status, showInTable) {
   // familiar reference prices. Deals, close fares and starred places still come first.
   const ANCHORS = new Set(["New York", "Los Angeles", "Chicago", "Miami", "Orlando", "Las Vegas", "Seattle", "Boston", "Washington, D.C.",
     "Philadelphia", "Austin", "Honolulu", "San Juan", "Nassau", "Cancún", "Punta Cana", "Aruba", "Toronto"]);
-  const rank = p => (FAVORITES.has(p.r.key) ? 0 : 100) + { deal: 0, close: 10, over: ANCHORS.has(p.r.city) ? 12 : 20 }[kind(p.r)] + Math.min(p.r.total / p.r.ceil, 5) / (ANCHORS.has(p.r.city) && kind(p.r) === "over" ? 10 : 1);
+  const rank = p => (isFavorite(p.r) ? 0 : 100) + { deal: 0, close: 10, over: ANCHORS.has(p.r.city) ? 12 : 20 }[kind(p.r)] + Math.min(p.r.total / p.r.ceil, 5) / (ANCHORS.has(p.r.city) && kind(p.r) === "over" ? 10 : 1);
   // "All prices" keeps the grey pins; "Deals & close" hides them (starred places stay).
   let showAll = true;
   // Computers start on every price; phones start on deals and close only. A saved choice wins.
@@ -1776,7 +1797,7 @@ function renderMap(list, family, status, showInTable) {
       zoomBtn("+", "Zoom in", () => zoomAt(W / 2, H / 2, 1 / 1.6, true)), zoomBtn("−", "Zoom out", () => zoomAt(W / 2, H / 2, 1.6, true)),
       zoomBtn("Fit", "Show the whole map", () => { setView(0, 0, W); }));
     wrap.append(controls);
-    const pts = pins.filter(p => showAll || kind(p.r) !== "over" || FAVORITES.has(p.r.key)).map(p => { const [x, y] = mapPoint(p.at[0], p.at[1]); return { ...p, x, y }; });
+    const pts = pins.filter(p => showAll || kind(p.r) !== "over" || isFavorite(p.r)).map(p => { const [x, y] = mapPoint(p.at[0], p.at[1]); return { ...p, x, y }; });
     const [hx0, hy0] = mapPoint(HOME.lat, HOME.lon);
     let pop = null;
     // Like Google Flights Explore: a dashed arc from home to the pin you point at, solid for the one you opened.
@@ -1879,7 +1900,7 @@ function renderMap(list, family, status, showInTable) {
       const covers = (q, me) => pts.some(o => o !== me && important(o) && q.x < o.x + 5 * ls && q.x + q.w > o.x - 5 * ls && q.y < o.y + 5 * ls && q.y + q.h > o.y - 5 * ls);
       const fs1 = 12 * ls, fs2 = 13 * ls, pad = 6 * ls, lh = 15 * ls, gap = 8 * ls;
       const narrow = (svg.getBoundingClientRect().width || W) < 620;   // phones: fewer labels, never one over another pin
-      const important = p => kind(p.r) !== "over" || FAVORITES.has(p.r.key);
+      const important = p => kind(p.r) !== "over" || isFavorite(p.r);
       for (const p of [...pts].sort((a, b) => rank(a) - rank(b))) {
         if (narrow && !important(p)) continue;   // lower-priority labels are hidden on small screens; the pin still opens its fare
         const b = priceBadge(p.r), mark = b ? (b.textContent.startsWith("Lowest") ? " ★" : " ↓") : "";
@@ -2508,7 +2529,7 @@ function renderAlerts(status, direct = [], rows = [], family = 1) {
   const all = (status?.recent_alerts || []).filter(a => a.city);   // feed headlines have no city or price to track
   if (!all.length) { box.append(el("div", { class: "empty", text: "No alerts yet." })); return; }
   // The fare row for an alert's city, if it's still in the table (a merged row matches either city).
-  const rowFor = city => direct.find(r => r.city === city || shownName(r) === city || shownName(r).split(" / ").includes(city));
+  const rowFor = city => direct.find(r => r.city === city || [r.city, ...(r.twinCities || [])].some(c => city.split(" / ").includes(c)));
   const cityOf = a => a.city || a.title.replace(/^.*->\s*/, "").replace(/\s*\([A-Z]{3}\).*$/, "");
   const sorted = all.map(a => { const city = cityOf(a), row = rowFor(city); return { a, city, row, now: alertNow(a, row, status), prev: null }; })
     .sort((x, y) => (x.a.sent_at < y.a.sent_at ? 1 : -1));
@@ -2700,7 +2721,7 @@ function render({ status, rows: allRows }) {
     dirBtn.textContent = sort.dir > 0 ? `↑ ${words[0]}` : `↓ ${words[1]}`; dirBtn.dataset.arrow = sort.dir > 0 ? "↑" : "↓";
     // Favorites are always shown and don't use up the first 10, so following places never hides a deal.
     // Every deal and close fare shows too, even past 10.
-    const others = list.filter(r => !FAVORITES.has(r.key));
+    const others = list.filter(r => !isFavorite(r));
     const hot = others.filter(r => ["bargain", "deal", "close"].includes(fareStatus(r, status).kind)).length;
     const limit = pick ? 0 : list.length - others.length + Math.max(DIRECT_ROWS, hot) + (sort.extra || 0);
     renderTable("direct", list, family, status, limit, sort);
