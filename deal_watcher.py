@@ -1780,21 +1780,56 @@ def slow_note(city: str, country: str, minutes) -> str:
             "likely a long layover")
 
 
-def metro_twins(destinations: list[dict]) -> tuple[dict, set]:
-    """Explore lists every city an airport serves, so one fare can show up twice (Washington, D.C.
-    and Baltimore are both PVU-IAD). Same airport, dates and price = one destination, named
-    "First / Second" in the order Explore returned them. Returns (names by id, ids to skip)."""
+# Cities that share a fare are named for the one nearest the airport, except these pairs: either
+# airport works for both, so alerts name both, in this order (also in dashboard/index.html).
+SHARED_CITIES = [("Miami", "Fort Lauderdale")]
+
+
+def airport_spots() -> dict:
+    """Airport coordinates by code (dashboard/airports.json: North America and Hawaii)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard", "airports.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)["airports"]
+    except Exception as exc:
+        print(f"Airport list not read, so shared fares keep the first city's name: {exc}")
+        return {}
+
+
+def airport_miles(dest: dict, spots: dict) -> float:
+    """Miles in a straight line from a city to the airport its fare uses; infinity if unknown."""
+    spot = spots.get((dest.get("destination_airport") or {}).get("code"))
+    gps = dest.get("gps_coordinates") or {}
+    lat, lon = gps.get("latitude"), gps.get("longitude")
+    if not spot or not _is_num(lat) or not _is_num(lon):
+        return math.inf
+    a, b = math.radians(spot[0]), math.radians(lat)
+    h = (math.sin((b - a) / 2) ** 2
+         + math.cos(a) * math.cos(b) * math.sin(math.radians(lon - spot[1]) / 2) ** 2)
+    return 7918 * math.asin(math.sqrt(h))
+
+
+def shared_fares(destinations: list[dict]) -> tuple[dict, set]:
+    """Explore lists every city an airport serves, even ones far away, so one fare can show up
+    more than once (Kenai is listed for Anchorage's airport, Baltimore for Washington Dulles).
+    Same airport, dates and price = one destination: the city nearest the airport, or the first
+    one Explore returned if that isn't known. SHARED_CITIES keep both names. Returns (names by id
+    for those, ids of the others to skip)."""
     groups: dict = {}
     for d in destinations:
         code = (d.get("destination_airport") or {}).get("code")
         if code and d.get("name") and isinstance(d.get("flight_price"), (int, float)):
             groups.setdefault((code, d.get("start_date"), d.get("end_date"), d["flight_price"]), []).append(d)
+    shared = [g for g in groups.values() if len({d["name"] for d in g}) > 1]
+    spots = airport_spots() if shared else {}
     shown, skip = {}, set()
-    for group in groups.values():
-        names = list(dict.fromkeys(d["name"] for d in group))
-        if len(names) > 1:
-            shown[id(group[0])] = " / ".join(names)
-            skip.update(id(d) for d in group[1:])
+    for group in shared:
+        nearest = min(group, key=lambda d: airport_miles(d, spots))
+        for pair in SHARED_CITIES:
+            if set(pair) <= {d["name"] for d in group}:
+                nearest = next(d for d in group if d["name"] == pair[0])
+                shown[id(nearest)] = " / ".join(pair)
+        skip.update(id(d) for d in group if d is not nearest)
     return shown, skip
 
 
@@ -1825,11 +1860,11 @@ def process_destinations(
         discount = dest.get("_discount") if _is_num(dest.get("_discount")) else 0
         return (0, ratio) if ratio <= 1 else (1, -discount)
 
-    shown_as, merged_away = metro_twins(destinations)
+    shown_as, merged_away = shared_fares(destinations)
 
     for dest in sorted(destinations, key=priority):
         if id(dest) in merged_away:
-            continue  # the same flight as a city listed before it (e.g. Baltimore under Washington, D.C.)
+            continue  # the same flight as a city nearer the airport (e.g. Baltimore and Washington Dulles)
         base_price = dest.get("flight_price")
         city = dest.get("name")
         country_raw = dest.get("country")
