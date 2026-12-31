@@ -1303,21 +1303,23 @@ function latestPerDestination(rows, scan) {
   return mergeTwins([...best.values()], mine).map(withCheckedBag).sort((a, b) => a.total / a.ceil - b.total / b.ceil);
 }
 // Explore lists every city an airport serves, so one fare can appear twice (Washington, D.C. and
-// Baltimore are both PVU-IAD). Same airport, dates, price and run = one row, named "First / Second"
-// in the order the search returned them (the watcher sends one alert the same way).
+// Baltimore are both PVU-IAD). Same airport, dates, airline and price = one row, named "First / Second",
+// even if a scan left one of them out. The latest seen comes first, then the order the search returned them.
 function mergeTwins(list, rows) {
   const order = new Map(rows.map((r, i) => [r, i]));
   const groups = new Map();
-  for (const r of [...list].sort((a, b) => order.get(a) - order.get(b))) {
+  for (const r of [...list].sort((a, b) => (a.observed_at < b.observed_at) - (a.observed_at > b.observed_at) || order.get(a) - order.get(b))) {
     if (!r.airport) { groups.set(Symbol(), [r]); continue; }
-    const k = [r.airport, r.start_date, r.end_date, r.total, r.observed_at].join("|");
+    const k = [r.airport, r.start_date, r.end_date, r.airline, r.total].join("|");
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(r);
   }
   return [...groups.values()].map(g => {
     if (g.length === 1) return g[0];
-    const names = [...new Set(g.map(r => r.city))];
-    return { ...g[0], name: names.join(" / "), twins: g.slice(1).map(r => r.key) };
+    // A followed city leads its row, so its star doesn't disappear.
+    const lead = g.find(r => FAVORITES.has(r.key)) || g[0], all = [lead, ...g.filter(r => r !== lead)];
+    const names = [...new Set(all.map(r => r.city))];
+    return { ...lead, observed_at: g[0].observed_at, name: names.join(" / "), twins: all.slice(1).map(r => r.key) };
   });
 }
 const shownName = r => r.name || r.city;
