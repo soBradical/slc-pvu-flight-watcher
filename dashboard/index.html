@@ -888,7 +888,7 @@ table.alerts td[data-k="since"] .sp-short:first-child, table.alerts td[data-k="s
 "use strict";
 const CLOSE_PCT = 0.15;          // within 15% of the "alerts at" price counts as "close"
 const FRESH_HOURS = 72;          // fares older than this (vs the newest data) drop off the tables
-const DIRECT_ROWS = 10;          // fares shown at first, besides favorites
+const DIRECT_ROWS = 10;          // fares shown at first, besides favorites (more if there are more deals and close fares)
 const MORE_ROWS = 25;            // fares added by each "Show more"
 const UTAH = "America/Denver";
 const REGION_ORDER = ["Hawaii", "West Coast", "Mountain & Desert", "Central US", "Eastern US", "Florida & Gulf", "Alaska",
@@ -2697,7 +2697,10 @@ function render({ status, rows: allRows }) {
                     status: ["Best first", "Worst first"], vs: ["Biggest drop first", "Smallest drop first"], usd: ["Biggest drop first", "Smallest drop first"] }[sort.key] || ["Low to high", "High to low"];
     dirBtn.textContent = sort.dir > 0 ? `↑ ${words[0]}` : `↓ ${words[1]}`; dirBtn.dataset.arrow = sort.dir > 0 ? "↑" : "↓";
     // Favorites are always shown and don't use up the first 10, so following places never hides a deal.
-    const limit = pick ? 0 : list.filter(r => FAVORITES.has(r.key)).length + DIRECT_ROWS + (sort.extra || 0);
+    // Every deal and close fare shows too, even past 10.
+    const others = list.filter(r => !FAVORITES.has(r.key));
+    const hot = others.filter(r => ["bargain", "deal", "close"].includes(fareStatus(r, status).kind)).length;
+    const limit = pick ? 0 : list.length - others.length + Math.max(DIRECT_ROWS, hot) + (sort.extra || 0);
     renderTable("direct", list, family, status, limit, sort);
     showFareRow = key => {
       // "Trip details": make sure the row is shown, then scroll to it and highlight it.
