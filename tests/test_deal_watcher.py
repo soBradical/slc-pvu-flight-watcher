@@ -2038,18 +2038,30 @@ class TestMetroTwins(InTempDir):
              dest("Boston", 250, "Delta", code="BOS")] if arrival_area_id is None else [])
         self.quiet(m.run)
         titles = [t for t, *_ in pushes]
-        self.assertEqual(sum("Washington, D.C. / Baltimore" in t for t in titles), 1, titles)
+        self.assertEqual(sum("-> Washington, D.C. (IAD)" in t for t in titles), 1, titles)
         self.assertFalse(any("-> Baltimore" in t for t in titles), titles)
         self.assertEqual(sum("Boston" in t for t in titles), 1, "a different airport is its own alert")
 
     def test_different_prices_stay_separate(self):
         m = load()
         a, b = dest("Miami", 390, code="MIA"), dest("Fort Lauderdale", 395, code="MIA")
-        self.assertEqual(m.metro_twins([a, b]), ({}, set()))
-        a2 = dest("Miami", 390, code="MIA"); b2 = dest("Fort Lauderdale", 390, code="MIA")
-        shown, skip = m.metro_twins([a2, b2])
-        self.assertEqual(shown[id(a2)], "Miami / Fort Lauderdale")
-        self.assertEqual(skip, {id(b2)})
+        self.assertEqual(m.shared_fares([a, b]), ({}, set()))
+        a2 = dest("Washington, D.C.", 390, code="IAD"); b2 = dest("Baltimore", 390, code="IAD")
+        self.assertEqual(m.shared_fares([a2, b2]), ({}, {id(b2)}), "no coordinates: the first one is kept")
+
+    def test_miami_and_fort_lauderdale_keep_both_names(self):
+        m = load()
+        for code in ("FLL", "MIA"):
+            fll = dest("Fort Lauderdale", 241, code=code) | {"gps_coordinates": {"latitude": 26.122, "longitude": -80.137}}
+            mia = dest("Miami", 241, code=code) | {"gps_coordinates": {"latitude": 25.762, "longitude": -80.192}}
+            self.assertEqual(m.shared_fares([fll, mia]), ({id(mia): "Miami / Fort Lauderdale"}, {id(fll)}), code)
+
+    def test_shared_fare_is_named_for_the_city_by_the_airport(self):
+        m = load()
+        kenai = dest("Kenai", 465, code="ANC") | {"gps_coordinates": {"latitude": 60.555, "longitude": -151.26}}
+        anchorage = dest("Anchorage", 465, code="ANC") | {"gps_coordinates": {"latitude": 61.218, "longitude": -149.9}}
+        self.assertEqual(m.shared_fares([kenai, anchorage]), ({}, {id(kenai)}), "even when Kenai is listed first")
+        self.assertAlmostEqual(m.airport_miles(kenai, m.airport_spots()), 61, delta=2)
 
 
 class TestDataFolder(InTempDir):
