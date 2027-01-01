@@ -235,13 +235,14 @@ class TestCeilingsAndFees(unittest.TestCase):
         shipped = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(shipped)
         self.assertEqual(shipped.AREA_SCANS, {
-            "Mexico": {"area": "/m/0b90_r", "days": "Mon,Wed,Fri", "max_hours": 11},
-            "Caribbean": {"area": "/m/0261m", "days": "Tue", "max_hours": 14},
+            "Mexico": {"area": "/m/0b90_r", "days": "Tue,Sat", "max_hours": 11},
+            "Caribbean": {"area": "/m/0261m", "days": "Mon,Wed,Fri", "max_hours": 14},
             "Alaska": {"area": "/m/0hjy", "days": "Thu", "max_hours": 11}})
         self.assertEqual(shipped.AREA_SCANS_FROM, "2026-12-27")
         self.assertEqual((shipped.MONTH_SCAN_DAYS, shipped.MONTH_SCAN_DAILY_FROM), ("Tue,Wed,Thu", "2026-12-27"))
         self.assertEqual((shipped.TWICE_DAILY_FROM, shipped.TWICE_DAILY_UNTIL), ("2026-12-08", "2027-01-08"))
-        self.assertEqual((shipped.DEAL_CHECK_BUDGET, shipped.DEAL_CHECK_BUDGET_TWICE_DAILY), (30, 60))
+        self.assertEqual((shipped.DEAL_CHECK_BUDGET, shipped.DEAL_CHECK_BUDGET_TWICE_DAILY), (40, 60))
+        self.assertTrue(shipped.HAWAII_ONCE_A_DAY)
         self.assertEqual(shipped.ALSO_WATCHED_ABROAD, {"Canada"})
         self.assertFalse(shipped.PVU_SEARCH)
         self.assertEqual(shipped.CITY_CEILINGS, {
@@ -818,7 +819,7 @@ class TestDealCheckOnAlerts(InTempDir):
         self.assertEqual(body.splitlines()[-1], "Tap to view flights")
 
     def test_best_deals_get_the_limited_checks_first(self):
-        m = self.env(spent=27, alert_price=215)  # room for one check
+        m = self.env(spent=37, alert_price=215)  # room for one check
         m.fetch_explore_deals = lambda dur, departure_id=None, arrival_area_id=None, bags=0: (
             [dest("Boston", 190, "Delta", code="BOS", start="2027-03-01", end="2027-03-08"),
              dest("Dallas", 120, "Delta", code="DFW", start="2027-01-30", end="2027-02-08")]
@@ -842,7 +843,7 @@ class TestDealCheckOnAlerts(InTempDir):
         self.assertIn("RT/person: SLC -> Dallas", self.pushes[0][0])
 
     def test_budget_and_reserve(self):
-        m = self.env(price=150, spent=28)
+        m = self.env(price=150, spent=38)
         _, out = self.quiet(m.run)
         self.assertEqual(self.calls, [])
         self.assertIn("deal-check budget is used up", out)
@@ -1186,10 +1187,10 @@ class TestScanDays(InTempDir):
         self.assertEqual(m.scan_days("daily"), set(m.WEEKDAYS))
         self.assertEqual(m.scan_days(""), set())
         m.DEALS_SCAN_DAYS = "Mon,Wed,Fri"
-        self.assertEqual(m.monthly_scan_credits(), round((28 + 3) * 30 / 7))
+        self.assertEqual(m.monthly_scan_credits(), round((21 + 3) * 30 / 7))
         m.AREA_SCANS = {"Mexico": {"area": "x", "days": "Mon,Wed,Fri", "max_hours": 11}}
         m.MONTH_SCAN_DAYS = "Tue,Wed,Thu"
-        self.assertEqual(m.monthly_scan_credits(), round((28 + 3 + 3 + 3) * 30 / 7))
+        self.assertEqual(m.monthly_scan_credits(), round((21 + 3 + 3 + 3) * 30 / 7))
 
     def test_off_days_skip_without_credits(self):
         calls = []
@@ -2143,6 +2144,7 @@ class TestMonthSearch(InTempDir):
     def test_monthly_credits_count_region_searches_only_once_started(self):
         m = load()
         m.TRIP_DURATIONS, m.DEALS_SCAN_DAYS = [2], "Mon,Wed,Fri"
+        m.HAWAII_ONCE_A_DAY = False
         m.MONTH_SCAN_DAYS, m.MONTH_SCAN_DAILY_FROM = "Tue,Wed,Thu", "2026-12-27"
         m.AREA_SCANS = {"Mexico": {"area": "/m/0b90_r", "days": "Mon,Wed,Fri", "max_hours": 11},
                         "Caribbean": {"area": "/m/0261m", "days": "Tue", "max_hours": 14},
@@ -2296,6 +2298,37 @@ class TestMonthSearch(InTempDir):
         self.assertEqual(m.deal_check_budget(), 30)
         m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2000-01-01", "2999-01-01"
         self.assertEqual(m.deal_check_budget(), 100)
+
+    def test_hawaii_runs_once_a_day_outside_twice_daily_mode(self):
+        m = self.env(hour=8)
+        m.HAWAII_ONCE_A_DAY = True
+        hawaii, works = [], {"on": False}
+
+        def fake(dur, departure_id=None, arrival_area_id=None, bags=0, **kw):
+            if arrival_area_id == "/m/03gh4":
+                hawaii.append(departure_id)
+                if not works["on"]:
+                    raise RuntimeError("timed out")
+                return [dest("Honolulu", 500, "Alaska", code="HNL")]
+            return [dest("Las Vegas", 107, "Frontier", code="LAS")]
+
+        m.fetch_explore_deals = fake
+        self.quiet(m.run)
+        works["on"] = True
+        tries = len(hawaii)
+        self.quiet(m.run)
+        self.assertEqual(len(hawaii), tries + 1, "a failed search is tried again on the next run")
+        _, out = self.quiet(m.run)
+        self.assertEqual(len(hawaii), tries + 1)
+        self.assertIn("Hawaii search skipped: already ran today.", out)
+        with open("status.json") as fh:
+            status = json.load(fh)
+        self.assertEqual(status["searches"]["SLC-Hawaii"]["status"], "skipped")
+        self.assertTrue(status["schedule"]["SLC-Hawaii"]["once"])
+        m.TWICE_DAILY_FROM, m.TWICE_DAILY_UNTIL = "2026-12-08", "2027-01-08"
+        self.quiet(m.run)
+        self.quiet(m.run)
+        self.assertEqual(len(hawaii), tries + 3, "every run in twice-daily mode")
 
     def test_pvu_search_is_data_only_and_follows_twice_daily_mode(self):
         m = self.env(hour=9)
