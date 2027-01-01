@@ -2176,7 +2176,8 @@ def run_search_test():
             record_error(f"{entry['test']} failed: {entry['error']}")
 
 
-PVU_SEARCH = True             # While twice-daily mode is on, also search from PVU alone (1 credit a run)
+PVU_SEARCH = False            # Off since Jan 1, 2027: never found a deal. True = while twice-daily mode is on, also
+                              # search from PVU alone (1 credit a run)
 PVU_SEARCH_PATH = os.path.join(HISTORY_DIR, "pvu-search.csv")
 PVU_SEARCH_COLUMNS = ["observed_at", "city", "country", "airport", "start_date", "end_date", "airline",
                       "stops", "flight_duration_min", "pvu_price", "combined_price", "combined_airline"]
