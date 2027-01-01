@@ -38,7 +38,7 @@ Every search is for one-week trips (6 to 8 days) with up to one stop, priced wit
 | Caribbean | San Juan, St. Thomas and the islands | Tue | `AREA_SCANS` |
 | Alaska | Anchorage and the rest of Alaska | Thu | `AREA_SCANS` |
 | Google Flights Deals | From SLC to anywhere, including the Caribbean and farther, with Google's usual price for each fare | Mon, Wed, Fri | `DEALS_SCAN_DAYS` |
-| Provo only | Explore from PVU alone, next to the everywhere search's price for each city. Data only, no alerts: it shows what Provo costs when Salt Lake is cheaper (`data/history/pvu-search.csv`). | Only during twice-daily mode, twice a day | `PVU_SEARCH` |
+| Provo only | Explore from PVU alone, next to the everywhere search's price for each city. Data only, no alerts: it shows what Provo costs when Salt Lake is cheaper (`data/history/pvu-search.csv`). | Off since Jan 1, 2027 (it never found a deal) | `PVU_SEARCH` |
 
 The region and Deals searches run on the first run of their day.
 
@@ -80,7 +80,7 @@ It prefers flights with no layover over 4 hours (`DEAL_CHECK_MAX_LAYOVER_MIN`) a
 - the fares on offer and their bag rules, for example "Basic Fare $130 (bags not listed); Economy Bundle $210 (1 free carry-on)"
 - Google's own view of the route, when the search returns it: its price level and typical range, and the lowest and highest price of the last days ("Google: low price; typical $385-$690, last 61 days $296-$655"). It comes free with the first lookup and is saved with the deal check, so the dashboard's Trip details show it too.
 
-Deal checks are capped at 30 credits per billing period (`DEAL_CHECK_BUDGET`, about 10 to 15 deals), or 100 while twice-daily mode is on (`DEAL_CHECK_BUDGET_TWICE_DAILY`, until Jan 8, 2027). They never run if they would leave fewer than 20 credits (`CREDIT_RESERVE`). The best fares are checked first. If a check can't run or fails, the alert still goes out without it.
+Deal checks are capped at 30 credits per billing period (`DEAL_CHECK_BUDGET`, about 10 to 15 deals), or 60 while twice-daily mode is on (`DEAL_CHECK_BUDGET_TWICE_DAILY`, until Jan 8, 2027). They never run if they would leave fewer than 20 credits (`CREDIT_RESERVE`). The best fares are checked first. If a check can't run or fails, the alert still goes out without it.
 
 ## Alert prices
 
@@ -175,7 +175,7 @@ When the token expires, cron-job.org emails you and the dashboard's "Last run" t
 | **Scheduled searches per month** | **about 184** |
 | Deal checks (2–3 per alert) | up to 30 a month |
 
-That totals about 214 of the 250 free searches a month. Until Jan 8, 2027 (the paid plan's 1,000 searches), every search runs on both runs each day, plus the Provo-only search: 8 credits a run, about 480 a month, plus up to 100 for deal checks. On the free plan the scheduled searches use about 184 a month plus up to 30 for deal checks.
+That totals about 214 of the 250 free searches a month. Until Jan 8, 2027 (the paid plan's 1,000 searches), every search runs on both runs each day: 7 credits a run, about 420 a month, plus up to 60 for deal checks. On the free plan the scheduled searches use about 184 a month plus up to 30 for deal checks.
 
 Checking your credit balance is free. The watcher reads your plan's reset date from SerpAPI, so the deal-check budget and the low-credit warning reset when your credits do, or on the 1st of the month if SerpAPI gives no date.
 
@@ -256,7 +256,7 @@ The **Tests** workflow runs on every change to `deal_watcher.py`, the tests or a
 | `data/history/prices-YYYY-MM.csv` | Every fare seen, one file per month, with the alert price that applied. Opens in Excel or Google Sheets. |
 | `data/history/price-research.csv` | Results of Price research runs |
 | `data/history/search-tests.json` | Results of Search test runs |
-| `data/history/pvu-search.csv` | The Provo-only search next to the everywhere search's price for each city (twice-daily mode only) |
+| `data/history/pvu-search.csv` | The Provo-only search next to the everywhere search's price for each city (Dec 8 to Jan 1) |
 | `data/history/calendar-sweep.csv` | Results of Calendar sweep runs: a price for each departure date and destination |
 | `data/status.json` | The last run's results, for the dashboard |
 | `dashboard/index.html` | The dashboard |
