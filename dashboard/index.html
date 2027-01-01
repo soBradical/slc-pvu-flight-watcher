@@ -1075,7 +1075,7 @@ function regionOf(r, status) {
 // ---------- health ----------
 // cron-job.org starts a scan at these Utah times (it follows daylight time). If you change the
 // times there, change them here too.
-const RUN_TIMES = ["09:17", "19:17"];
+const runTimes = day => [day < "2027-01-08" ? "09:17" : "07:47", "19:17"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const utahHM = new Intl.DateTimeFormat("en-US", { timeZone: UTAH, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 function utahInstant(day, hm) {
@@ -1093,7 +1093,7 @@ function upcomingRuns(days = 40) {
   const now = Date.now(), today = utahDay(new Date().toISOString()), out = [];
   for (let i = 0; i < days; i++) {
     const day = addDays(today, i);
-    RUN_TIMES.forEach((hm, n) => { const t = utahInstant(day, hm); if (+t > now) out.push({ t, day, hm, first: n === 0 }); });
+    runTimes(day).forEach((hm, n) => { const t = utahInstant(day, hm); if (+t > now) out.push({ t, day, hm, first: n === 0 }); });
   }
   return out;
 }
@@ -1120,7 +1120,7 @@ function whenText(t) {
 function runsText(cfg) {
   const d = cfg.days || [];
   if (cfg.twice_until) return `Twice a day until ${fmtDay(cfg.twice_until)}`;
-  const list = d.length === 7 ? (cfg.evenings ? "Every evening" : "Twice a day")
+  const list = d.length === 7 ? (cfg.evenings ? "Every evening" : cfg.once ? "Once a day" : "Twice a day")
     : d.length === 1 ? { Mon: "Mondays", Tue: "Tuesdays", Wed: "Wednesdays", Thu: "Thursdays", Fri: "Fridays", Sat: "Saturdays", Sun: "Sundays" }[d[0]] : d.join(", ") + (cfg.evenings ? " evenings" : "");
   const extra = [cfg.daily_from && d.length < 7 ? `daily from ${fmtDay(cfg.daily_from)}` : null,
                  cfg.from && cfg.from > utahDay(new Date().toISOString()) ? `from ${fmtDay(cfg.from)}` : null].filter(Boolean);
