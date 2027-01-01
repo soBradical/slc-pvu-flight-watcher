@@ -5174,3 +5174,52 @@ observed_at,city,country,airport,start_date,end_date,airline,stops,flight_durati
 2027-01-01T14:47:16+00:00,Rapid City,United States,RAP,2027-01-07,2027-01-13,American,1,361,516,380,American
 2027-01-01T14:47:16+00:00,San José del Cabo,Mexico,SJD,2027-02-21,2027-03-02,American,1,481,669,636,Alaska
 2027-01-01T14:47:16+00:00,Bismarck,United States,BIS,2027-01-07,2027-01-13,American,1,384,787,369,Delta
+2027-01-01T16:17:20+00:00,Las Vegas,United States,LAS,2027-01-28,2027-02-03,Breeze,0,91,168,103,Frontier
+2027-01-01T16:17:20+00:00,Los Angeles,United States,LAX,2027-02-13,2027-02-20,American,1,442,446,229,Frontier
+2027-01-01T16:17:20+00:00,San Francisco,United States,SFO,2027-04-11,2027-04-18,Breeze,0,136,233,235,Frontier
+2027-01-01T16:17:20+00:00,San Diego,United States,SAN,2027-02-20,2027-02-27,American,1,493,619,178,Delta
+2027-01-01T16:17:20+00:00,New York,United States,LGA,2027-02-13,2027-02-20,American,1,439,382,382,American
+2027-01-01T16:17:20+00:00,Chicago,United States,ORD,2027-02-06,2027-02-13,American,1,417,382,340,Frontier
+2027-01-01T16:17:20+00:00,"Washington, D.C.",United States,IAD,2027-05-01,2027-05-08,Breeze,0,258,328,328,Breeze
+2027-01-01T16:17:20+00:00,Boston,United States,BOS,2027-02-13,2027-02-20,American,1,454,344,344,American
+2027-01-01T16:17:20+00:00,Miami,United States,MIA,2027-02-06,2027-02-13,American,1,442,386,365,Frontier
+2027-01-01T16:17:20+00:00,Seattle,United States,SEA,2027-02-27,2027-03-05,American,1,506,754,252,Frontier
+2027-01-01T16:17:20+00:00,Toronto,Canada,YYZ,2027-01-16,2027-01-23,American,1,434,833,622,"American, Air Canada, and United"
+2027-01-01T16:17:20+00:00,New Orleans,United States,MSY,2027-02-20,2027-02-27,American,1,399,466,345,Frontier
+2027-01-01T16:17:20+00:00,Orlando,United States,MCO,2027-02-06,2027-02-13,American,1,384,424,376,Frontier
+2027-01-01T16:17:20+00:00,Atlanta,United States,ATL,2027-01-22,2027-01-28,American,1,376,286,286,American
+2027-01-01T16:17:20+00:00,Philadelphia,United States,PHL,2027-02-06,2027-02-13,American,1,461,382,280,Delta
+2027-01-01T16:17:20+00:00,Denver,United States,DEN,2027-01-28,2027-02-03,American,1,344,312,132,Frontier
+2027-01-01T16:17:20+00:00,Portland,United States,PDX,2027-01-23,2027-01-30,American,1,564,666,288,Southwest
+2027-01-01T16:17:20+00:00,Austin,United States,AUS,2027-02-06,2027-02-13,American,1,323,352,246,Alaska
+2027-01-01T16:17:20+00:00,Nashville,United States,BNA,2027-02-06,2027-02-13,American,1,387,410,285,Frontier
+2027-01-01T16:17:20+00:00,Houston,United States,IAH,2027-02-06,2027-02-13,American,1,356,382,278,Frontier
+2027-01-01T16:17:20+00:00,Charleston,United States,CHS,2027-02-20,2027-02-27,American,1,481,408,406,American
+2027-01-01T16:17:20+00:00,Dallas,United States,DFW,2027-02-06,2027-02-13,American,0,169,220,249,Frontier
+2027-01-01T16:17:20+00:00,San Antonio,United States,SAT,2027-02-06,2027-02-13,American,1,314,406,300,Frontier
+2027-01-01T16:17:20+00:00,Phoenix,United States,PHX,2027-04-10,2027-04-16,Breeze,0,103,178,123,Frontier
+2027-01-01T16:17:20+00:00,Tampa,United States,TPA,2027-02-20,2027-02-27,American,1,359,382,310,Delta
+2027-01-01T16:17:20+00:00,Savannah,United States,SAV,2027-02-06,2027-02-13,American,1,422,408,408,American
+2027-01-01T16:17:20+00:00,Fort Lauderdale,United States,MIA,2027-02-06,2027-02-13,American,1,442,386,365,Frontier
+2027-01-01T16:17:20+00:00,Asheville,United States,AVL,2027-01-22,2027-01-28,American,1,470,400,400,American
+2027-01-01T16:17:20+00:00,St. Louis,United States,STL,2027-02-04,2027-02-10,American,1,415,480,450,Southwest
+2027-01-01T16:17:20+00:00,Palm Springs,United States,PSP,2027-02-20,2027-02-27,American,1,492,757,366,Southwest
+2027-01-01T16:17:20+00:00,Key West,United States,EYW,2027-01-28,2027-02-03,American,1,472,485,485,American
+2027-01-01T16:17:20+00:00,Baltimore,United States,IAD,2027-05-01,2027-05-08,Breeze,0,258,328,328,Breeze
+2027-01-01T16:17:20+00:00,Pittsburgh,United States,PIT,2027-02-13,2027-02-20,American,1,475,372,300,American
+2027-01-01T16:17:20+00:00,Detroit,United States,DTW,2027-02-06,2027-02-13,American,1,417,500,330,Frontier
+2027-01-01T16:17:20+00:00,Santa Fe,United States,SAF,2027-02-06,2027-02-13,American,1,444,348,348,American
+2027-01-01T16:17:20+00:00,Minneapolis,United States,MSP,2027-02-13,2027-02-20,American,1,422,500,320,Frontier
+2027-01-01T16:17:20+00:00,Charlotte,United States,CLT,2027-02-06,2027-02-13,American,1,388,402,393,Southwest
+2027-01-01T16:17:20+00:00,Kansas City,United States,MCI,2027-02-04,2027-02-10,American,1,368,438,,
+2027-01-01T16:17:20+00:00,Memphis,United States,MEM,2027-02-06,2027-02-13,American,1,457,450,,
+2027-01-01T16:17:20+00:00,Albuquerque,United States,ABQ,2027-02-04,2027-02-10,American,1,400,378,366,Southwest
+2027-01-01T16:17:20+00:00,Buffalo,United States,BUF,2027-02-11,2027-02-18,American,1,423,452,,
+2027-01-01T16:17:20+00:00,Destin,United States,VPS,2027-02-06,2027-02-13,American,1,401,414,412,American
+2027-01-01T16:17:20+00:00,El Paso,United States,ELP,2027-02-20,2027-02-27,American,1,391,344,345,American
+2027-01-01T16:17:20+00:00,Des Moines,United States,DSM,2027-02-04,2027-02-10,American,1,393,380,369,American
+2027-01-01T16:17:20+00:00,Bozeman,United States,BZN,2027-01-07,2027-01-13,American,1,473,1344,326,Southwest
+2027-01-01T16:17:20+00:00,Monterrey,Mexico,MTY,2027-01-28,2027-02-03,American,1,390,715,618,Aeromexico and Delta
+2027-01-01T16:17:20+00:00,Rapid City,United States,RAP,2027-01-07,2027-01-13,American,1,361,516,380,American
+2027-01-01T16:17:20+00:00,San José del Cabo,Mexico,SJD,2027-02-21,2027-03-02,American,1,481,669,636,Alaska
+2027-01-01T16:17:20+00:00,Bismarck,United States,BIS,2027-01-07,2027-01-13,American,1,384,787,369,Delta
