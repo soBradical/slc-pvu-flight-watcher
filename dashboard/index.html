@@ -427,7 +427,6 @@ h2 { font-size: 24px; }
 .deal-card .big { font-size: 44px; line-height: 1.05; font-weight: 500; margin-top: 6px; }
 .deal-card .save { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; }
 .deal-card .savebig { font: 600 26px/1.15 "IBM Plex Mono", monospace; color: var(--deal-ink); }
-.deal-card.lead .savebig { background: var(--hl); color: var(--hl-ink); padding: 0 8px; border-radius: 2px; }
 .deal-card a.gf { background: var(--btn); color: var(--btn-ink); border-radius: 6px; }
 .deal-card a.gf:hover { background: var(--btn-hover); color: var(--btn-ink); }
 .hl { font-size: 1.15em; padding: 0 9px; }
@@ -753,6 +752,7 @@ table.alerts td[data-k="since"] .sp-short:first-child, table.alerts td[data-k="s
   .ledger .m-only .det { margin-top: 4px; padding-top: 4px; line-height: 1.5; }
   .ledger .more { border-top: 0; }
 }
+@media (max-width: 359px) { .m-only .ap { display: none; } }
 /* Brand header */
 .brand { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-content: center; align-items: center; }
 .brand picture { grid-row: 1 / span 2; display: block; }
@@ -789,7 +789,7 @@ table.alerts td[data-k="since"] .sp-short:first-child, table.alerts td[data-k="s
 
   <section aria-labelledby="h-deals" id="deals-now">
     <h2 id="h-deals">Deals right now</h2>
-    <p class="sub">Round trip, per person, carry-on included. A deal is a fare at or under its alerts-at price.</p>
+    <p class="sub">Round trip, per person, carry-on included. A deal is a fare at or under its alert price.</p>
     <div class="deals-layout">
       <div id="deals-grid" class="deal-grid"></div>
       <div id="deals-more" class="deal-more"></div>
@@ -811,7 +811,7 @@ table.alerts td[data-k="since"] .sp-short:first-child, table.alerts td[data-k="s
     <details class="howto" id="howto"><summary>How to read these fares</summary>
       <div class="inner">
         <ol class="ladder4" aria-label="The four statuses, from cheapest to priciest">
-          <li class="s-deal"><b>Deal</b>At or under the alerts-at price. Can send an alert.</li>
+          <li class="s-deal"><b>Deal</b>At or under the alert price. Can send an alert.</li>
           <li class="s-normal"><b>Normal price</b>A bit above it, but about what the place usually costs. No alert.</li>
           <li class="s-close"><b>Close</b>Over it, by no more than 15%.</li>
           <li class="s-over"><b>Over</b>More than 15% over it.</li>
@@ -852,7 +852,7 @@ table.alerts td[data-k="since"] .sp-short:first-child, table.alerts td[data-k="s
       <button type="button" role="tab" id="tab-trends" aria-controls="panel-trends" aria-selected="false" tabindex="-1">Trends</button>
     </div>
     <div role="tabpanel" id="panel-alerts" class="tabpanel" aria-labelledby="tab-alerts">
-      <p class="sub">Alert price first; today's cheapest may use different dates. Live alerts on top, newest first.</p>
+      <p class="sub">Alerted price first; today's cheapest may use different dates. Live alerts on top, newest first.</p>
       <div class="alerts-card" id="alerts"></div>
     </div>
     <div role="tabpanel" id="panel-trends" class="tabpanel" aria-labelledby="tab-trends" hidden>
@@ -886,7 +886,7 @@ table.alerts td[data-k="since"] .sp-short:first-child, table.alerts td[data-k="s
 
 <script>
 "use strict";
-const CLOSE_PCT = 0.15;          // within 15% of the "alerts at" price counts as "close"
+const CLOSE_PCT = 0.15;          // within 15% of the alert price counts as "close"
 const FRESH_HOURS = 72;          // fares older than this (vs the newest data) drop off the tables
 const DIRECT_ROWS = 10;          // fares shown at first, besides favorites (more if there are more deals and close fares)
 const MORE_ROWS = 25;            // fares added by each "Show more"
@@ -1282,7 +1282,7 @@ function renderHealth(status) {
 
 // ---------- fare tables ----------
 // When the deal check found Google's price left the carry-on out (bag_est), the row shows the
-// checked price, as the alert does, so the fare, x4, badge and "alerts at" agree with the check.
+// checked price, as the alert does, so the fare, x4, badge and alert price agree with the check.
 let CHECKS_STATUS = null;
 function withCheckedBag(r) {
   const c = r.bag ? null : checkFor(r, CHECKS_STATUS);
@@ -1456,9 +1456,9 @@ function fareStatus(r, status) {
   const bargain = status?.exceptional_discount_pct ?? 65;
   if (gap > 0 && Number(r.discount_pct) >= bargain) return { kind: "bargain", gap };
   if (gap <= 0 && usualPrice(r)) return { kind: "usual", gap };
-  // "Under" is measured from the "alerts at" line shown below it (10% under usual, when that is lower).
+  // "Under" is measured from the alert price shown below it (10% under usual, when that is lower).
   if (gap <= 0) return { kind: "deal", gap, under: Math.round(Math.max(0, alertAt(r, status) - r.total)) };
-  // "Over" amounts and the 15% cutoff both count from the "alerts at" line, so a label always agrees with its number.
+  // "Over" amounts and the 15% cutoff both count from the alert price, so a label always agrees with its number.
   const over = overLine(r, status);
   return { kind: isClose(r, status) ? "close" : "over", gap, over };
 }
@@ -1474,10 +1474,11 @@ function statusCell(r, status) {
 function statusShort(r, status) {
   const st = fareStatus(r, status);
   const lab = t => el("span", { class: "lab" }, el("span", { class: "mk" }), t);
+  const ap = () => el("span", { class: "ap", text: " alert price" });   // left off the narrowest phones, where it would wrap
   if (st.kind === "bargain") return el("div", { class: "l3 k-good" }, lab("Bargain"), ` · ${r.discount_pct}% below usual`);
-  if (st.kind === "deal") return el("div", { class: "l3 k-good" }, lab("Deal"), st.under === 0 ? " · at alert price" : ` · ${money(st.under)} under`);
+  if (st.kind === "deal") return el("div", { class: "l3 k-good" }, lab("Deal"), st.under === 0 ? " · at alert price" : ` · ${money(st.under)} under`, ap());
   if (st.kind === "usual") return el("div", { class: "l3 k-neutral" }, lab("Normal price"));
-  return el("div", { class: "l3 k-" + (st.kind === "close" ? "warning" : "over") }, lab(st.kind === "close" ? "Close" : "Over"), ` · ${money(st.over)} over`);
+  return el("div", { class: "l3 k-" + (st.kind === "close" ? "warning" : "over") }, lab(st.kind === "close" ? "Close" : "Over"), ` · ${money(st.over)} over`, ap());
 }
 // Sort keys for the fare tables. Ties fall back to "closest to a deal", then destination.
 const SORTS = {
@@ -1537,9 +1538,9 @@ let ALERT_DROP = DROP_PCT;
 let ALERT_LINES = {};   // status.alert_lines, for the status sort
 const usualPrice = r => { const u = USUAL[r.key]; return u && ALERT_DROP && r.total <= r.ceil && r.total > u.median * (1 - ALERT_DROP / 100) ? u : null; };
 const isDeal = r => r.total <= r.ceil && !usualPrice(r);
-// What the watcher says this city alerts at (status.alert_lines); the alert price until it says.
+// This city's alert price: what the watcher says (status.alert_lines), or its region's limit until it says.
 const alertAt = (r, status) => status?.alert_lines?.[r.key] ?? r.ceil;
-// How far over the "alerts at" line a fare is; Close is within CLOSE_PCT of that line, Over is more than that.
+// How far over the alert price a fare is; Close is within CLOSE_PCT of that line, Over is more than that.
 const overLine = (r, status) => r.total - alertAt(r, status);
 const isClose = (r, status) => r.total > r.ceil && overLine(r, status) <= alertAt(r, status) * CLOSE_PCT;
 // The fare compared with its usual price. Deals fares use Google's usual price when we have none of our own.
@@ -1612,7 +1613,7 @@ function mobileCell(r, family, status) {
   const fold = checkedFold(check, status);
   const det = el("div", { class: "det" },
     time ? el("div", { text: [`${time} out`, slowNote].filter(Boolean).join(" · ") }) : null,
-    el("div", { text: [`Alerts at ${money(alertAt(r, status))}`, v ? `usual ${money(v.usual)}` : null].filter(Boolean).join(" · ") }),
+    el("div", { text: [`Alert price ${money(alertAt(r, status))}`, v ? `usual ${money(v.usual)}` : null].filter(Boolean).join(" · ") }),
     r.bag ? el("div", { text: `Includes a ${money(r.bag)} bag fee` }) : null,
     fold);
   const btn = el("button", { type: "button", class: "more-btn", "aria-label": `Details for ${r.city}` });
@@ -1664,7 +1665,7 @@ function renderTable(boxId, list, family, status, limit, sort) {
         r.bag ? el("div", { class: "small", text: `incl. ${money(r.bag)} bag` }) : null, priceBadge(r)),
       vsCell(r),
       family > 1 ? el("td", { class: "r num", "data-k": "x4", "data-mult": `×${family} travelers`, text: money(r.total * family) }) : null,
-      el("td", { "data-k": "status" }, el("div", {}, statusCell(r, status)), el("div", { class: "small num", text: `alerts at ${money(alertAt(r, status))}`,
+      el("td", { "data-k": "status" }, el("div", {}, statusCell(r, status)), el("div", { class: "small num", text: `alert price ${money(alertAt(r, status))}`,
           title: "The most this fare can cost and still alert: set for this kind of place, or 10% under this city's usual price if that is lower." })),
       el("td", { "data-k": "trip" }, el("div", { class: "num", text: fmtTrip(r.start_date, r.end_date) }),
         tripSmall(r), checkedFold(checkFor(r, status), status)),
@@ -1901,10 +1902,37 @@ function renderMap(list, family, status, showInTable) {
       const fs1 = 12 * ls, fs2 = 13 * ls, pad = 6 * ls, lh = 15 * ls, gap = 8 * ls;
       const narrow = (svg.getBoundingClientRect().width || W) < 620;   // phones: fewer labels, never one over another pin
       const important = p => kind(p.r) !== "over" || isFavorite(p.r);
+      // Phones: save a price-only spot for every deal and close fare first, then give the full label to those with
+      // room. Deals get their full label up front, unless that would leave another fare with no price at all.
+      const small = new Map();
+      if (narrow) {
+        const must = pts.filter(p => kind(p.r) !== "over").sort((a, b) => rank(a) - rank(b)), base = placed.length;
+        const spots = (p, w, h, gaps) => gaps.flatMap(g => [[p.x + g, p.y - h / 2], [p.x - w / 2, p.y + g], [p.x - w / 2, p.y - h - g], [p.x - w - g, p.y - h / 2],
+          [p.x + g * .7, p.y + g * .7], [p.x - w - g * .7, p.y + g * .7], [p.x + g * .7, p.y - h - g * .7], [p.x - w - g * .7, p.y - h - g * .7]])
+          .map(([x, y]) => ({ x, y, w, h })).filter(q => inView(q) && !hit(q, false) && !covers(q, p));
+        const plan = dealsFull => {
+          placed.length = base;
+          const got = new Map();
+          for (const p of must) {
+            const price = money(p.r.total), full = dealsFull && kind(p.r) === "deal";
+            const w = full ? Math.max(p.r.city.length * fs1 * 0.58, (price.length + 2) * 15 * ls * 0.62) + pad * 2 : price.length * fs2 * 0.62 + 8 * ls;
+            const q = spots(p, w, full ? lh * 2 + 8 * ls : 19 * ls, [6 * ls, 11 * ls])[0];
+            if (q) { placed.push(q); got.set(p, { q, full, label: { ...q, price, mark: "", fsv: fs2, small: true } }); }
+          }
+          return got;
+        };
+        const score = m => [...m.keys()].reduce((n, p) => n + (kind(p.r) === "deal" ? 100 : 1), 0);
+        const roomy = score(plan(true)), tight = score(plan(false));
+        const pick = plan(roomy >= tight);
+        for (const [p, v] of pick) small.set(p, v);
+      }
       for (const p of [...pts].sort((a, b) => rank(a) - rank(b))) {
         if (narrow && !important(p)) continue;   // lower-priority labels are hidden on small screens; the pin still opens its fare
         const b = priceBadge(p.r), mark = b ? (b.textContent.startsWith("Lowest") ? " ★" : " ↓") : "";
         const price = money(p.r.total);   // the label stays short; est. shows in the tap card
+        const saved = small.get(p);
+        if (saved?.full) { labels.set(p, { ...saved.q, price, mark, fsv: 15 * ls }); continue; }
+        if (saved) placed.splice(placed.indexOf(saved.q), 1);
         const fsv = kind(p.r) === "deal" ? 15 * ls : kind(p.r) === "close" ? 14 * ls : fs2;
         const w = Math.max(p.r.city.length * fs1 * 0.58, (price.length + mark.length) * fsv * 0.62) + pad * 2, h = lh * 2 + (fsv - fs2) + 6 * ls;
         const spots = [[p.x - w / 2, p.y - h - gap], [p.x + gap, p.y - h / 2], [p.x - w - gap, p.y - h / 2], [p.x - w / 2, p.y + gap]]
@@ -1917,6 +1945,7 @@ function renderMap(list, family, status, showInTable) {
         const q = spots.find(q => !hit(q)) || corners.find(q => !hit(q))
           || (must && ([...spots, ...corners].find(q => !hit(q, false) && !covers(q, p)) || (narrow ? null : (spots[0] || corners[0]))));
         if (q) { placed.push(q); labels.set(p, { ...q, price, mark, fsv }); }
+        else if (saved) { placed.push(saved.q); labels.set(p, saved.label); }
       }
       for (const p of pts) {
         const c = svgEl("circle", { class: `pin ${kind(p.r)}${labels.has(p) ? " lb" : ""}`, cx: p.x, cy: p.y, r: (labels.has(p) ? 4.5 : 3.5) * pr * (kind(p.r) === "deal" ? 1.25 : 1), tabindex: "0", "stroke-width": 1.5 * ls });
@@ -1931,9 +1960,9 @@ function renderMap(list, family, status, showInTable) {
       }
       for (const [p, l] of labels) {
         const g = svgEl("g", { class: `lab ${kind(p.r)}` });
-        g.append(svgEl("rect", { x: l.x, y: l.y, width: l.w, height: l.h, rx: 8 * ls, "stroke-width": ls }));
-        const t1 = svgEl("text", { x: l.x + pad, y: l.y + lh, class: "c", style: `font-size:${fs1}px` }); t1.textContent = p.r.city;  // the first city only, to keep labels short
-        const t2 = svgEl("text", { x: l.x + pad, y: l.y + lh * 2 + ls + (l.fsv - fs2), class: "v", style: `font-size:${l.fsv}px` }); t2.textContent = l.price;
+        g.append(svgEl("rect", { x: l.x, y: l.y, width: l.w, height: l.h, rx: (l.small ? 5 : 8) * ls, "stroke-width": ls }));
+        const t1 = svgEl("text", { x: l.x + pad, y: l.y + lh, class: "c", style: `font-size:${fs1}px` }); t1.textContent = l.small ? "" : p.r.city;  // the first city only, to keep labels short
+        const t2 = svgEl("text", { x: l.x + (l.small ? 4 * ls : pad), y: l.small ? l.y + 14 * ls : l.y + lh * 2 + ls + (l.fsv - fs2), class: "v", style: `font-size:${l.fsv}px` }); t2.textContent = l.price;
         if (l.mark) { const m = svgEl("tspan", { class: l.mark.includes("★") ? "lo" : "dn" }); m.textContent = l.mark; t2.append(m); }
         g.append(t1, t2);
         g.addEventListener("click", e => { e.stopPropagation(); if (!dragged) open(p, p.circle); });
@@ -2118,7 +2147,7 @@ function lineChart(container, points, ceiling, opts = {}) {
     const diff = Math.round(p.v - ceiling);
     tip.replaceChildren(...[el("strong", { text: money(p.v) + (p.est ? "*" : "") }), fmtDay(p.d) + (p.note ? ` · ${p.note}` : ""),
       p.est ? el("div", { class: "small", text: "* includes an estimate" }) : null,
-      el("div", { class: "small", text: Math.abs(diff) < 0.5 ? "At today's alerts-at price" : diff < 0 ? `${money(-diff)} under today's alerts-at price` : `${money(diff)} over today's alerts-at price` })].filter(Boolean));
+      el("div", { class: "small", text: Math.abs(diff) < 0.5 ? "At today's alert price" : diff < 0 ? `${money(-diff)} under today's alert price` : `${money(diff)} over today's alert price` })].filter(Boolean));
     tip.style.display = "block";
     const box = svg.getBoundingClientRect(), scale = box.width / W;
     const px = x(p.d) * scale, tw = tip.offsetWidth;
@@ -2328,6 +2357,7 @@ const stripTrip = (a, b) => {
   const mon = d => d.toLocaleDateString("en-US", { month: "short" });
   return mon(A) === mon(B) ? `${mon(A)} ${A.getDate()}–${B.getDate()}` : `${mon(A)} ${A.getDate()}–${mon(B)} ${B.getDate()}`;
 };
+const longLayover = r => tripDetail(r).includes("likely a long layover");
 function dealCard(r, family, status) {
   const st = fareStatus(r, status), v = vsInfo(r), usual = USUAL[r.key];
   const facts = [];
@@ -2336,8 +2366,8 @@ function dealCard(r, family, status) {
   if (!usual && !(Number(r.usual_price) > 0)) facts.push(el("span", { class: "fact new", text: "New city" }));
   let saveBig, saveSub;
   if (st.kind === "bargain") { saveBig = `−${r.discount_pct}%`; saveSub = "below Google's usual price"; }
-  else if (v && v.pct < 0) { saveBig = `−${Math.abs(v.pct)}%`; saveSub = st.under === 0 ? "vs usual · at the alerts-at price" : `vs usual · ${money(st.under)} under`; }
-  else { saveBig = st.under === 0 ? "At the price" : `${money(st.under)} under`; saveSub = `alerts at ${money(alertAt(r, status))}`; }
+  else if (v && v.pct < 0) { saveBig = `−${Math.abs(v.pct)}%`; saveSub = `vs usual · ${money(v.usual - r.total)} below`; }
+  else { saveBig = st.under === 0 ? "At alert price" : `${money(st.under)} under`; saveSub = `alert price ${money(alertAt(r, status))}`; }
   const ctx = !v ? "Usual price builds after 7 days of data." : v.google ? `Usually about ${money(v.usual)} (Google's figure; our own history is still building).` : `Usually about ${money(v.usual)}.`;
   const from = fromAirport(r, status);
   const check = checkedFold(checkFor(r, status), status);
@@ -2376,11 +2406,7 @@ function renderDeals(direct, family, status, onPick) {
   head.replaceChildren(...(deals.length ? [el("span", { class: "hl", text: String(deals.length) }), ` deal${deals.length === 1 ? "" : "s"} right now`] : ["No deals right now"]));
   const phone = window.matchMedia("(max-width: 539px)").matches;
   const shown = phone && !dealsExpanded ? deals.slice(0, 2) : deals;
-  // The highlighter goes on one card: the biggest % below usual; with no percentages, the biggest $ under; a tie goes to the bigger $ under.
-  const pctOf = r => { const k = fareStatus(r, status).kind, v = vsInfo(r); return k === "bargain" ? Number(r.discount_pct) || 0 : v && v.pct < 0 ? -v.pct : -1; };
-  let best = null;
-  for (const r of deals) { const k = [pctOf(r), fareStatus(r, status).under ?? 0]; if (!best || k[0] > best.k[0] || (k[0] === best.k[0] && k[1] > best.k[1])) best = { r, k }; }
-  for (const r of shown) { const card = dealCard(r, family, status); if (best && r === best.r) { card.classList.add("lead"); } grid.append(card); }
+  for (const r of shown) grid.append(dealCard(r, family, status));
   if (shown.length < deals.length) {
     const rest = deals.slice(shown.length), names = rest.map(r => r.city);
     const btn = el("button", { type: "button", text: `See ${rest.length} more deal${rest.length === 1 ? "" : "s"}: ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}` });
@@ -2400,8 +2426,8 @@ function renderDeals(direct, family, status, onPick) {
     almost.append(el("div", { class: "dc-strip near-strip" }, el("span", { class: "s-l", text: `${close.length} Almost there` })));
     const rows = el("div", { class: "near-list" });
     for (const r of boxes) {
-      const b = el("button", { type: "button", class: "near-tile", title: `${shownPlace(r)}: ${money(r.total)}, ${money(overLine(r, status))} over. Show in the fare table`, "aria-label": `${shownPlace(r)}, ${money(r.total)}, ${money(overLine(r, status))} over its alerts-at price. Show in the fare table` },
-        el("span", { class: "tl" }, el("span", { class: "tname", text: shownPlace(r) }), el("span", { class: "over", text: `${money(overLine(r, status))} over` })),
+      const b = el("button", { type: "button", class: "near-tile", title: `${shownPlace(r)}: ${money(r.total)}, ${money(overLine(r, status))} over. Show in the fare table`, "aria-label": `${shownPlace(r)}, ${money(r.total)}, ${money(overLine(r, status))} over its alert price. Show in the fare table` },
+        el("span", { class: "tl" }, el("span", { class: "tname", text: shownPlace(r) }), el("span", { class: "over" }, `${money(overLine(r, status))} over`, longLayover(r) ? el("span", { class: "ll", text: " · long layover" }) : null)),
         el("span", { class: "tpr num", text: money(r.total) }));
       b.addEventListener("click", () => onPick(r.key));
       rows.append(b);
@@ -2417,7 +2443,7 @@ function renderDeals(direct, family, status, onPick) {
     almost.append(el("span", { class: "near-tag" }, el("b", { text: String(close.length) }), " Almost there"));
     const chipMax = window.matchMedia("(max-width: 539px)").matches ? 3 : 6;
     for (const r of close.slice(0, chipMax)) {
-      const b = el("button", { type: "button", class: "chip", title: `${r.city} in the fare table` }, `${shownPlace(r)} `, el("b", { text: money(r.total) }), el("span", { class: "over", text: `${money(overLine(r, status))} over` }));
+      const b = el("button", { type: "button", class: "chip", title: `${r.city} in the fare table` }, `${shownPlace(r)} `, el("b", { text: money(r.total) }), el("span", { class: "over" }, `${money(overLine(r, status))} over`, longLayover(r) ? el("span", { class: "ll", text: " · long layover" }) : null));
       b.addEventListener("click", () => onPick(r.key));
       almost.append(b);
     }
@@ -2471,11 +2497,11 @@ function sinceInfo(a, city, rows, now, fromIso) {
   if (m > hi) { out.muted = true; const t = `Cheapest now ${money(L)}, any dates`; out.short = out.long = t; out.aria = `${t}. Alerted at ${money(P)}.`; return out; }
   const upDown = () => L > P ? `Up ${money(L - P)} since ${sd}` : L < P ? `Down ${money(P - L)} since ${sd}` : "Same as the alert";
   if (now === "gone") { out.chart = pts.length >= 2; return set("Expired", L > hi ? `Up ${money(L - P)}, then expired` : "Expired"); }
-  if (pts.length < 2) return set(L > hi ? "Above alert price" : L < lo ? "Below alert price" : "Same as the alert", upDown());
+  if (pts.length < 2) return set(L > hi ? "Above alerted price" : L < lo ? "Below alerted price" : "Same as the alert", upDown());
   out.chart = true;
   if (M <= hi && m >= lo) return set("Held steady", `Held at ${money(P)} for ${days} day${days === 1 ? "" : "s"}`);
-  if (near(L)) return set("Back to alert price", (M - P >= P - m) ? `Rose to ${money(M)}, back to ${money(L)}` : `Dipped to ${money(m)}, back to ${money(L)}`);
-  return set(L > P ? "Above alert price" : "Below alert price", upDown());
+  if (near(L)) return set("Back to alerted price", (M - P >= P - m) ? `Rose to ${money(M)}, back to ${money(L)}` : `Dipped to ${money(m)}, back to ${money(L)}`);
+  return set(L > P ? "Above alerted price" : "Below alerted price", upDown());
 }
 // 140×36 line of the daily cheapest fare (the same smooth, no-overshoot curve as the other charts), with a dashed line at the alerted price and a dot at the latest day.
 function sparkSvg(info) {
@@ -2845,12 +2871,12 @@ function render({ status, rows: allRows }) {
     const k = destSel.value;
     const mine = rows.filter(r => r.key === k);
     const pts = dailyCheapest(mine).map(p => ({ ...p, note: null }));
-    const ceiling = mine.length ? alertAt(mine[mine.length - 1], status) : 0;   // today's line, the same as the table's "alerts at"
+    const ceiling = mine.length ? alertAt(mine[mine.length - 1], status) : 0;   // today's line, the same as the table's alert price
     const box = document.getElementById("dest-chart");
     document.getElementById("dest-sub").textContent = mine.length
-      ? `Cheapest fare seen each day · alerts at ${money(ceiling)} today · ${regionOf(mine[0], status)}` : "";
+      ? `Cheapest fare seen each day · alert price ${money(ceiling)} today · ${regionOf(mine[0], status)}` : "";
     lineChart(box, pts, ceiling, { height: 240, label: `${labelOf(k)}: cheapest fare per day` });
-    dataTable(document.getElementById("dest-table"), ["Day", "Cheapest", "Alerts at (today)"], pts.map(p => [p.d, money(p.v) + (p.est ? "*" : ""), money(ceiling)]));
+    dataTable(document.getElementById("dest-table"), ["Day", "Cheapest", "Alert price (today)"], pts.map(p => [p.d, money(p.v) + (p.est ? "*" : ""), money(ceiling)]));
   };
   destSel.onchange = () => { saveDest(); drawDest(); };
   window.__redrawDest = () => { if (keys.length) drawDest(); };
