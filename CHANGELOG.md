@@ -19,58 +19,58 @@ Which section an entry goes in:
 Start each entry with a short bold label, then what changed, then why (with the evidence, if
 any). When an entry renames or replaces settings, name the old ones.
 
-## Upcoming: Jan 1 recheck
+## Upcoming: free plan on Jan 8
 
-Decisions for the free plan (250 searches a month), made with about 3 weeks of twice-daily data
-(Dec 8 to Jan 8) and applied on Jan 8, when twice-daily mode and the paid plan end. Move each
-item to that day's entry once it's done.
+The paid plan ends Jan 8 and the watcher goes back to 250 searches a month. The Jan 1 entry has the
+results behind these items. Move each item to that day's entry once it's done.
 
-**Plan and schedule**
+**Do on Jan 7**
 
-- [ ] **Free plan schedule (apply Jan 8):** from the Jan 1 results. About 159 credits a month for
-  searches plus 40 for deal checks, 199 of 250:
-  - Everywhere at 7:47 AM and 7:17 PM (60). The morning run moves from 9:17 AM to 7:47 AM on
-    cron-job.org, for the same credits.
-  - Hawaii on the morning run only (30, saves 30). It has no day setting, so this needs a code change.
-  - One month every evening (30), as now. No second one-month search: replayed on Dec 10 to Jan 1,
-    it added no alerts. It is the first thing to add if credits are left over.
-  - Caribbean Mon/Wed/Fri (13, from Tue) and Deals Mon/Wed/Fri (13, no change), Mexico two days a
-    week (9, from three), Alaska Thu (4).
-  - `DEAL_CHECK_BUDGET` 40 (from 30).
-- [ ] **Jan 8 cleanup:** `TWICE_DAILY_UNTIL` ends twice-daily mode. Remove the README's "Until Jan 8"
-  notes, update its schedule and the Guide's search-frequency lines, and end the second
-  cron-job.org job (set to end after Jan 7).
-- [ ] **American leaves Provo (Apr 5, 2027):** American ends Phoenix to Provo on Jan 5 and Dallas/Fort Worth to Provo on Apr 5, 2027 (news reports Dec 2026). After Apr 5, change American from "SLC/PVU" to "SLC" in `PVU_AIRLINES` (it feeds the Provo-only search and the "SLC or PVU" label), and check whether the Provo-only search is still worth its credits with only Allegiant and Breeze flying from Provo. The dashboard already treats later trips as SLC (`AMERICAN_LEAVES_PVU`).
+- [ ] **Move the morning run:** after the 9:17 AM scan, change the main cron-job.org job's morning time
+  from 9:17 AM to 7:47 AM. The evening stays at 7:17 PM. The free plan schedule (Jan 1 entry) is
+  built around these times and starts by itself on Jan 8.
+- [ ] **Calendar sweep (33 credits):** after the 2:47 PM scan, run "Calendar sweep" from the Actions
+  menu. It uses credits that expire the next day and compares prices with the Dec 8 sweep. It also
+  retries Saint Croix, San Diego and Los Angeles, which returned nothing then.
+- [ ] **Far-out dates the main search never shows (San Juan, Cancún, Punta Cana):** decide from the sweep
+  whether to look them up regularly. One Calendar lookup (1 credit) covers about six months for one
+  place, so a few beach places once a month would fit in the spare credits.
 
-**Alert prices and alerts**
+**Do on Jan 8**
 
-- [ ] **If the alert rules change, update the info page sample.** `info.html` hard-codes the sample row (Tampa, alert price $278, "Close · $21 over") and the legend and info wording of the four statuses. Change them together with the 15% close rule, the 10% under usual, or the alert prices.
-- [ ] **Per-city alert line:** decide whether to build "no more than the cheapest fifth of the last
-  60 days" in `alert_line()`, in place of 10% under the median. Tested on Jan 1 (see that day).
-- [ ] **Far-out dates the main search never shows (San Juan):** not before Jan 8 (credits are
-  tight). Decide once the free plan's schedule is set: a few chosen-date lookups for San Juan,
-  Cancún, Punta Cana and similar, about 1 credit each, 5 to 10 a month from the spare. Also
-  consider a free RSS feed from other deal sites for SLC departures (0 credits).
-- [ ] **Bag estimates vs. real prices:** still only one real price to compare (Allegiant to
-  Orlando, $79 against the $90 estimate). Compare the next checked Frontier, Allegiant, Breeze or
-  United fare's booking options with `CARRY_ON_FEES_RT` and `UNITED_NA_CARRY_ON_RT`.
+- [ ] **End twice-daily mode:** `TWICE_DAILY_UNTIL` does this by itself. Check that the first
+  7:47 AM scan ran on the free plan schedule and that the second cron-job.org job has ended (set to
+  end after Jan 7). Remove the README's "Until Jan 8" notes and update the run time in the comment in
+  `watch.yml`.
 
-**Data and charts**
+**Later**
 
-- [ ] **Calendar sweep:** use `data/history/calendar-sweep.csv` as a fallback usual price for
-  cities with under 7 days of history. The retry of Saint Croix, San Diego and Los Angeles (3
-  credits) waits until after Jan 8.
-- [ ] **One-month baselines:** per-city, per-month baselines from the `month-N` rows (since Dec
-  5): proposed on Jan 1, not built. Price research for about 30 more airports (about 30 credits)
-  is not recommended. A test of Aviasales as
-  a free source (no SerpAPI credits) is still open.
-- [ ] **Region price-level charts:** the "typical city" line sits at 100% on most days; decide
-  whether to change what it measures.
+- [ ] **Per-city alert line (February):** retest "no more than the cheapest fifth of the last 60 days" in
+  `alert_line()`, in place of 10% under the median, once there are 60 days of prices. On Jan 1 there
+  were 35, and it would have changed 1 of 11 alerts.
+- [ ] **American leaves Provo (Apr 5, 2027):** American ends Phoenix to Provo on Jan 5 and Dallas/Fort
+  Worth to Provo on Apr 5 (news reports Dec 2026). After Apr 5, change American from "SLC/PVU" to
+  "SLC" in `PVU_AIRLINES` (it feeds the "SLC or PVU" label). The dashboard already treats later trips
+  as SLC (`AMERICAN_LEAVES_PVU`).
+- [ ] **Bag estimates vs. real prices:** still only one real price to compare (Allegiant to Orlando, $79
+  against the $90 estimate). Compare the next checked Frontier, Allegiant, Breeze or United fare's
+  booking options with `CARRY_ON_FEES_RT` and `UNITED_NA_CARRY_ON_RT`.
+- [ ] **If the alert rules change, update the Guide's sample.** `info.html` hard-codes the sample row
+  (Tampa, alert price $278, "Close · $21 over") and the wording of the four statuses. Change them
+  together with the 15% close rule, the 10% under usual, or the alert prices.
 
 **Parked**
 
+- **Second one-month search (Jan 1):** replayed on Dec 10 to Jan 1, it added no alerts. It is the first
+  thing to add if credits are left over on the free plan.
+- **One-month baselines (dropped Jan 1):** a usual price per city and month. The one-month search mostly
+  repeats deals the everywhere search finds.
+- **Calendar sweep as a fallback usual price (dropped Jan 1):** its prices leave out carry-on fees, and a
+  new city has its own usual price in a week.
+- **More free data sources (Jan 1):** an Aviasales test and a second deal feed for SLC departures cost no
+  credits. Revisit if the free plan misses deals.
 - **One traveler vs. four (dropped Dec 13):** the searches and deal checks price 1 adult (`ADULTS` 1) and the dashboard multiplies by the number of travelers, but Google Flights opened for 4 travelers priced San Juan (SLC to SJU, May 4 to 11, 2027) at $1,824, $456 a person, against $384 for one, because airlines sell few seats at the lowest fare. A 1-versus-4 test would cost about 3 to 6 credits; it is dropped because the credits are tight on the free plan and the aim is a watcher more people can use. A note on the info page already says prices are for one traveler. Revisit only if group fares turn out to matter to alerts.
-- **Sign-up notifications for other people (idea, Dec 13):** start with public ntfy topics per region or airport (free, no accounts, nothing personal stored) before any email list or accounts. Credits depend on the routes watched, not the number of people, but the free plan has about 36 spare (about 214 of 250 used), so a second home airport (about 60 a month for a twice-daily search) has to replace something. Alert prices also follow one family's preferences today (carry-on, one-week trips, warm beaches).
+- **Sign-up notifications for other people (idea, Dec 13):** start with public ntfy topics per region or airport (free, no accounts, nothing personal stored) before any email list or accounts. Credits depend on the routes watched, not the number of people, but the free plan has about 50 spare (about 199 of 250 used), so a second home airport (about 60 a month for a twice-daily search) has to replace something. Alert prices also follow one family's preferences today (carry-on, one-week trips, warm beaches).
 - **Suggested dates on alerts (tabled Dec 8):** one Calendar lookup (1 credit) returns 181
   consecutive days for one trip length (Saint Thomas: cheapest $288, 30 low-price days, leaving
   Sunday to Tuesday from Jan 11 to Mar 21, then Apr 13 and Apr 25, none May to July). A mockup
@@ -86,8 +86,22 @@ item to that day's entry once it's done.
 - **Provo-only search turned off:** `PVU_SEARCH` is now False. Why: in 118 searches it never found a
   deal; it beat the combined search's price 8% of the time, never at a deal price. The everywhere
   search still covers Provo and still alerts on Provo fares. Saves 1 credit a run, about 33 by Jan 8.
-- **Free plan recheck, measured:** no other setting changed yet; the plan for Jan 8 is in the checklist
-  above. Data: 120 runs on the paid plan, Dec 8 to the 9:17 AM scan on Jan 1.
+- **Free plan schedule, starting Jan 8:** about 159 credits a month for searches plus 40 for deal
+  checks, 199 of 250. Nothing changes before then, because twice-daily mode is on until Jan 8.
+  Replayed on Dec 10 to Jan 1, it gives the same 9 alerts as the old plan, for 25 fewer search credits
+  a month.
+  - **Hawaii:** once a day on the first run, from twice (new setting `HAWAII_ONCE_A_DAY`, saves 30). If
+    that search fails, the evening run tries again.
+  - **Caribbean:** Mon, Wed and Fri, from Tue. San Juan's $384 was a deal from Dec 21 to 29, which a
+    Tuesday-only search would have caught on the last day.
+  - **Mexico:** Tue and Sat, from Mon, Wed and Fri. It found no deals.
+  - **Deal checks:** `DEAL_CHECK_BUDGET` is 40, from 30.
+  - **Morning run:** 7:47 AM, from 9:17 AM. The dashboard's next-run times switch on Jan 8.
+  - **No change:** everywhere twice a day, one month every evening, Alaska on Thu, and Deals on Mon, Wed
+    and Fri. Deals is a close call: one day a week would save 9 credits, but the credits fit, and it
+    found Gulfport and Akron, which no other search returned.
+- **Free plan recheck, measured:** the results behind the schedule. Data: 120 runs on the paid
+  plan, Dec 8 to the 9:17 AM scan on Jan 1.
   - **Credits:** 787 of 1,000 used: 686 on searches, 37 on deal checks, 64 on other lookups, mostly
     the calendar sweep and price research. About 80 should be left on Jan 8 with the
     Provo-only search off, or 53 if deal checks use the rest of their budget.
@@ -109,10 +123,6 @@ item to that day's entry once it's done.
   | Alaska | 55 | 0 | 0 (closest: Anchorage $465 against $430) |
   | Provo only | 118 | Data only | 0 |
 
-- **The plan has Caribbean (now Tuesdays) and Deals three days a week:** San Juan's $384 was a deal from
-  Dec 21 to 29, which a Tuesday-only search would have caught on the last day. Deals is a close call:
-  one day a week would save 9 credits, but the credits fit, and it found Gulfport and Akron, which
-  no other search returned.
 - **Alert rules checked, none changed:**
   - **Alert prices and the 10% drop rule:** the rule held back 15 places, mostly at their everyday
     price. The closest were Austin $229, Dallas $184, San Juan $384 and Saint Croix $274, all 8 to 9%
@@ -122,6 +132,8 @@ item to that day's entry once it's done.
   - **Bag estimates:** the $45 United estimate is still unproven, and the Dec 15 Miami alert ($286 on
     United) relied on it. One "Multiple airlines" fare was under its alert price without its
     bag fee (Minneapolis $174, really $254).
+  - **Caribbean usual prices:** Saint Thomas $380, Saint Croix $299 and San Juan $384 match the fares
+    seen, so the early deals didn't set them too low. Saint Thomas was the one at risk, after $288.
   - **Per-city alert line, tested:** of the 11 alerts since Dec 9 with 7 days of history, "within 15% of
     the 30-day low" would have dropped both Portland alerts ($190 and $181), and "cheapest fifth of the
     last 60 days" only the $190 one. Both reject San Diego at $177 on Dec 23.
