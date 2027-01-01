@@ -32,17 +32,17 @@ Every search is for one-week trips (6 to 8 days) with up to one stop, priced wit
 | Search | Covers | Runs | Setting |
 |---|---|---|---|
 | Everywhere | SLC and PVU to anywhere (in practice, the US, Canada and Mexico) | Twice a day | — |
-| Hawaii | SLC to Hawaii | Twice a day | — |
+| Hawaii | SLC to Hawaii | Once a day, on the first run | `HAWAII_ONCE_A_DAY` |
 | One month | Everywhere, for a single month 2 to 5 months ahead, a different month each time. Until Jan 8, every extra run of the day (cron-job.org) adds one more month, up to 4 a day, so all four months are searched daily. | Evening runs, every day | `MONTH_SCAN_DAYS`, `MONTH_SCAN_DAILY_FROM`, `MONTH_SCAN_EXTRA`, `MONTH_SCAN_PER_DAY`, `MONTH_EXTRA_MIN_CREDITS` |
-| Mexico | Beach towns such as Cancún, Puerto Vallarta, Tulum and Cozumel | Mon, Wed, Fri | `AREA_SCANS` |
-| Caribbean | San Juan, St. Thomas and the islands | Tue | `AREA_SCANS` |
+| Mexico | Beach towns such as Cancún, Puerto Vallarta, Tulum and Cozumel | Tue, Sat | `AREA_SCANS` |
+| Caribbean | San Juan, St. Thomas and the islands | Mon, Wed, Fri | `AREA_SCANS` |
 | Alaska | Anchorage and the rest of Alaska | Thu | `AREA_SCANS` |
 | Google Flights Deals | From SLC to anywhere, including the Caribbean and farther, with Google's usual price for each fare | Mon, Wed, Fri | `DEALS_SCAN_DAYS` |
 | Provo only | Explore from PVU alone, next to the everywhere search's price for each city. Data only, no alerts: it shows what Provo costs when Salt Lake is cheaper (`data/history/pvu-search.csv`). | Off since Jan 1, 2027 (it never found a deal) | `PVU_SEARCH` |
 
-The region and Deals searches run on the first run of their day.
+The Hawaii, region and Deals searches run on the first run of their day.
 
-> **Until Jan 8, 2027** (`TWICE_DAILY_FROM` to `TWICE_DAILY_UNTIL`, the paid plan's last day; `PLAN_RENEWS_FALLBACK` stands in for the renewal date, which SerpAPI stops giving once a plan is cancelled), the Mexico, Caribbean, Alaska, one-month and Deals searches all run every day on both runs, morning and evening. The days in the table above apply again on Jan 8. Delete this note after that date.
+> **Until Jan 8, 2027** (`TWICE_DAILY_FROM` to `TWICE_DAILY_UNTIL`, the paid plan's last day; `PLAN_RENEWS_FALLBACK` stands in for the renewal date, which SerpAPI stops giving once a plan is cancelled), the Mexico, Caribbean, Alaska, one-month and Deals searches all run every day on both runs, morning and evening. Hawaii runs on every run. The days in the table above apply on Jan 8. Delete this note after that date.
 
 Why the extra searches exist:
 
@@ -80,7 +80,7 @@ It prefers flights with no layover over 4 hours (`DEAL_CHECK_MAX_LAYOVER_MIN`) a
 - the fares on offer and their bag rules, for example "Basic Fare $130 (bags not listed); Economy Bundle $210 (1 free carry-on)"
 - Google's own view of the route, when the search returns it: its price level and typical range, and the lowest and highest price of the last days ("Google: low price; typical $385-$690, last 61 days $296-$655"). It comes free with the first lookup and is saved with the deal check, so the dashboard's Trip details show it too.
 
-Deal checks are capped at 30 credits per billing period (`DEAL_CHECK_BUDGET`, about 10 to 15 deals), or 60 while twice-daily mode is on (`DEAL_CHECK_BUDGET_TWICE_DAILY`, until Jan 8, 2027). They never run if they would leave fewer than 20 credits (`CREDIT_RESERVE`). The best fares are checked first. If a check can't run or fails, the alert still goes out without it.
+Deal checks are capped at 40 credits per billing period (`DEAL_CHECK_BUDGET`, about 13 to 20 deals), or 60 while twice-daily mode is on (`DEAL_CHECK_BUDGET_TWICE_DAILY`, until Jan 8, 2027). They never run if they would leave fewer than 20 credits (`CREDIT_RESERVE`). The best fares are checked first. If a check can't run or fails, the alert still goes out without it.
 
 ## Alert prices
 
@@ -134,7 +134,7 @@ You need a GitHub account, a [SerpAPI](https://serpapi.com) account (the free pl
 
 ### 2. Schedule (cron-job.org)
 
-The workflow has no GitHub schedule, because GitHub's scheduled runs were often hours late or skipped. Instead, cron-job.org starts a normal scan at **9:17 AM and 7:17 PM Mountain time** through GitHub's API. Airlines publish US fare changes on weekdays at about 8 AM, 11 AM, 2 PM and 6 PM Mountain time (3 PM on weekends), so each run comes after a batch.
+The workflow has no GitHub schedule, because GitHub's scheduled runs were often hours late or skipped. Instead, cron-job.org starts a normal scan at **7:47 AM and 7:17 PM Mountain time** through GitHub's API (the morning run is at 9:17 AM until Jan 8, 2027). Airlines publish US fare changes on weekdays at about 8 AM, 11 AM, 2 PM and 6 PM Mountain time (3 PM on weekends). Three weeks of five runs a day (Dec 2026) showed these two times catch nearly every deal. If you change them, change `runTimes` in `dashboard/index.html` too.
 
 1. **Create a GitHub token:** go to **Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token**. Under repository access, choose **Only select repositories** and pick this one. Under permissions, set **Actions** to **Read and write**. The token can only start and view this repository's workflow runs.
 2. **Create the cron-job.org job:** choose **Create cronjob > Import from cURL** and paste the command below. Replace `YOUR_TOKEN` with your token, and `soBradical/slc-pvu-flight-watcher` with your repository's owner and name.
@@ -168,14 +168,15 @@ When the token expires, cron-job.org emails you and the dashboard's "Last run" t
 
 | Item | Credits |
 |---|---|
-| Everywhere + Hawaii, twice a day | 28 a week |
+| Everywhere, twice a day | 14 a week |
+| Hawaii, once a day | 7 a week |
 | One-month search (every evening) | 7 a week |
-| Region searches: Mexico (×3), Caribbean, Alaska | 5 a week |
+| Region searches: Mexico (×2), Caribbean (×3), Alaska | 6 a week |
 | Deals (Mon, Wed, Fri) | 3 a week |
-| **Scheduled searches per month** | **about 184** |
-| Deal checks (2–3 per alert) | up to 30 a month |
+| **Scheduled searches per month** | **about 159** |
+| Deal checks (2–3 per alert) | up to 40 a month |
 
-That totals about 214 of the 250 free searches a month. Until Jan 8, 2027 (the paid plan's 1,000 searches), every search runs on both runs each day: 7 credits a run, about 420 a month, plus up to 60 for deal checks. On the free plan the scheduled searches use about 184 a month plus up to 30 for deal checks.
+That totals about 199 of the 250 free searches a month. Until Jan 8, 2027 (the paid plan's 1,000 searches), every search runs on both runs each day: 7 credits a run, about 420 a month, plus up to 60 for deal checks. On the free plan the scheduled searches use about 159 a month plus up to 40 for deal checks.
 
 Checking your credit balance is free. The watcher reads your plan's reset date from SerpAPI, so the deal-check budget and the low-credit warning reset when your credits do, or on the 1st of the month if SerpAPI gives no date.
 
@@ -185,7 +186,7 @@ Go to **Actions > Check SLC and PVU Flight Deals > Run workflow** and pick an op
 
 | Option | What it does | Credits |
 |---|---|---|
-| Normal scan | Same as a scheduled run. Sends real alerts. | 2, plus 1 for each Deals, region or one-month search due on that run |
+| Normal scan | Same as a scheduled run. Sends real alerts. | 1, plus 1 for each Hawaii, Deals, region or one-month search due on that run |
 | Test notification | Sends one test push and stops. | 0 |
 | Clean up alerts list | Removes alerts from Recent alerts whose price is over today's alert line. Run once when needed. | 0 |
 | Bags test | Compares Explore prices with and without a carry-on and shows which airline becomes cheapest. If the scan is using estimated bag fees and carry-on pricing works again, it also ends that fallback. | 2 |
