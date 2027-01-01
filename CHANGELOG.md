@@ -138,6 +138,13 @@ results behind these items. Move each item to that day's entry once it's done.
     the 30-day low" would have dropped both Portland alerts ($190 and $181), and "cheapest fifth of the
     last 60 days" only the $190 one. Both reject San Diego at $177 on Dec 23.
 
+### Fixed
+
+- **"Since alert" wording matches the Today column:** a fare that moved away and came back within 5% of
+  the alerted price now says "Below alerted price" if it is lower, "Near alerted price" if it is higher
+  and "Back to alerted price" only if it is the same. Before, all three said "Back to alerted price".
+  Why: Denver was $132 against an alerted $135, so it said that beside "$3 lower".
+
 ## 2026-12-31
 
 ### Changed
