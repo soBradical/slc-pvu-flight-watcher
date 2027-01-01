@@ -274,29 +274,29 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
         <div><div class="city">Tampa, FL</div><div class="small"><span class="mono">SLC<span class="arr">&rarr;</span>TPA</span> &middot; Florida &amp; Gulf</div></div>
         <div><div class="city mono">$299</div><div class="small">per person</div></div>
         <div><div class="mono">&minus;3%</div><div class="small">usual $309</div></div>
-        <div class="statusbox"><span class="st warning"><i class="mk"></i>Close &middot; $21 over</span><div class="small">alerts at $278</div></div>
+        <div class="statusbox"><span class="st warning"><i class="mk"></i>Close &middot; $21 over</span><div class="small">alert price $278</div></div>
         <div><div class="mono">Jan 17&ndash;Jan 26</div><div class="small">Delta &middot; nonstop &middot; 4h 05m out</div></div>
       </div>
       <div class="sentence">
         <div class="l1"><b>Tampa, FL</b> &mdash; <span class="mono">$299</span></div>
-        <div class="l2"><span class="mono">SLC<span class="arr">&rarr;</span>TPA</span> &middot; <span class="mono">Jan 17&ndash;Jan 26</span> &middot; Delta &middot; nonstop &middot; 4h 05m out</div>
-        <div class="l3 k-warning"><span class="slab"><span class="mk"></span>Close</span> &middot; $21 over alerts-at $278 &middot; usual $309</div>
+        <div class="l2">Jan 17&ndash;26 &middot; Delta &middot; nonstop</div>
+        <div class="l3 k-warning"><span class="slab"><span class="mk"></span>Close</span> &middot; $21 over alert price</div>
       </div>
     </div>
     <div class="prose">
       <p>Each row shows the price per person and one label. "est." after a price means part of it is an estimate, usually the bag fee. "vs. usual" compares the fare with that place's typical lowest fare over the past 30 days, and appears after about a week of data.</p>
-      <p>"Alerts at" is the price a fare has to be at or under to count as a deal. Tampa is $299 against $278, so it is $21 over. That is why it is Close.</p>
+      <p>The alert price is what a fare has to be at or under to count as a deal. Tampa is $299 against $278, so it is $21 over. That is why it is Close.</p>
     </div>
     <p style="margin:20px 0 4px"><b>The four labels.</b> Each fare gets the first one that fits.</p>
     <div class="ladderbox"><ol class="ladder4" aria-label="The four statuses, from cheapest to priciest">
-      <li class="s-deal"><b>Deal</b>At or under the alerts-at price. Can send an alert.</li>
+      <li class="s-deal"><b>Deal</b>At or under the alert price. Can send an alert.</li>
       <li class="s-normal"><b>Normal price</b>A bit above it, but about what that place usually costs. No alert.</li>
       <li class="s-close"><b>Close</b>Over it, by no more than 15%.<br><span class="you">Tampa: $21 over</span></li>
       <li class="s-over"><b>Over</b>More than 15% over it.</li>
     </ol>
     <div class="ladder-caption"><span>Cheaper</span><span>Pricier (not to scale)</span></div></div>
     <div class="prose" style="margin-top:20px">
-      <p>A <b>Bargain</b> sits outside the four: Google marks it 65% or more below normal, so it shows with the deals even when it is over its alerts-at price. The cards at the top are the Deals and Bargains right now, biggest saving first, and the yellow highlight marks the deal furthest below its usual price. "Almost there" lists the Close fares. On the map, grey dots are fares that aren't deals. "Deals &amp; close" hides them, but starred places always show.</p>
+      <p>A <b>Bargain</b> sits outside the four: Google marks it 65% or more below normal, so it shows with the deals even when it is over its alert price. The cards at the top are the Deals and Bargains right now, furthest under their alert price first. "Almost there" lists the Close fares and notes any with a likely long layover. On the map, grey dots are fares that aren't deals. "Deals &amp; close" hides them, but starred places always show.</p>
     </div>
     <h3 style="margin:28px 0 6px;font:600 19px/1.3 'IBM Plex Sans',system-ui,sans-serif">Recent alerts</h3>
     <div class="prose">
@@ -350,13 +350,13 @@ footer { margin-top: 56px; padding-top: 12px; border-top: 3px double var(--ink);
     <h2><span class="n">6</span>Glossary</h2>
     <dl class="glossary">
       <dt>Usual price</dt><dd>A place's typical lowest fare over the past 30 days (the middle value of each day's cheapest fare).</dd>
-      <dt>Alerts at</dt><dd>The price a fare must be at or under to be a deal and send an alert. It is the most a fare to that kind of trip can cost and still count as a deal, or 10% under the place's usual price if that is lower.</dd>
+      <dt>Alert price</dt><dd>The price a fare must be at or under to be a deal and send an alert. It is the most a fare to that kind of trip can cost and still count as a deal, or 10% under the place's usual price if that is lower.</dd>
       <dt>Price drop</dt><dd>A fare 10% or more under usual. Shown as a ↓ on the map.</dd>
       <dt>Lowest seen</dt><dd>The cheapest fare in the last 90 days, when it is also at least 5% under usual. Shown as a ★ on the map.</dd>
       <dt>Checked</dt><dd>The exact trip looked up again, with both flights and a carry-on, to confirm the price. Only some fares get one. Tap it to see the flights.</dd>
       <dt>est.</dt><dd>A price with a typical bag fee added.</dd>
       <dt>Sent<small>Recent alerts</small></dt><dd>The day the alert went out, how long ago, and how far under the place's usual price the fare was then.</dd>
-      <dt>Since alert<small>Recent alerts</small></dt><dd>How the cheapest fare to that place has moved since the alert, for any dates. The dashed line is the alerted price. The phrase says whether it held steady, came back to the alert price, or is above or below it. Within 5% counts as the same price.</dd>
+      <dt>Since alert<small>Recent alerts</small></dt><dd>How the cheapest fare to that place has moved since the alert, for any dates. The dashed line is the alerted price. The phrase says whether it held steady, came back to the alerted price, or is above or below it. Within 5% counts as the same price.</dd>
       <dt>Today<small>Recent alerts</small></dt><dd>The cheapest fare to that place in the latest scan, which can be for different dates than the trip that was alerted. The note under it says:
         <ul>
           <li><b>Deal now:</b> it is a Deal today at the same price as the alert (if it is cheaper, it says how much lower).</li>
