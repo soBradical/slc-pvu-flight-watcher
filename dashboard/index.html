@@ -2500,7 +2500,7 @@ function sinceInfo(a, city, rows, now, fromIso) {
   if (pts.length < 2) return set(L > hi ? "Above alerted price" : L < lo ? "Below alerted price" : "Same as the alert", upDown());
   out.chart = true;
   if (M <= hi && m >= lo) return set("Held steady", `Held at ${money(P)} for ${days} day${days === 1 ? "" : "s"}`);
-  if (near(L)) return set("Back to alerted price", (M - P >= P - m) ? `Rose to ${money(M)}, back to ${money(L)}` : `Dipped to ${money(m)}, back to ${money(L)}`);
+  if (near(L)) return set(L < P ? "Below alerted price" : L > P ? "Near alerted price" : "Back to alerted price", (M - P >= P - m) ? `Rose to ${money(M)}, back to ${money(L)}` : `Dipped to ${money(m)}, back to ${money(L)}`);
   return set(L > P ? "Above alerted price" : "Below alerted price", upDown());
 }
 // 140×36 line of the daily cheapest fare (the same smooth, no-overshoot curve as the other charts), with a dashed line at the alerted price and a dot at the latest day.
