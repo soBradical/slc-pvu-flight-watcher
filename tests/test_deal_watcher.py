@@ -243,7 +243,7 @@ class TestCeilingsAndFees(unittest.TestCase):
         self.assertEqual((shipped.TWICE_DAILY_FROM, shipped.TWICE_DAILY_UNTIL), ("2026-12-08", "2027-01-08"))
         self.assertEqual((shipped.DEAL_CHECK_BUDGET, shipped.DEAL_CHECK_BUDGET_TWICE_DAILY), (30, 60))
         self.assertEqual(shipped.ALSO_WATCHED_ABROAD, {"Canada"})
-        self.assertTrue(shipped.PVU_SEARCH)
+        self.assertFalse(shipped.PVU_SEARCH)
         self.assertEqual(shipped.CITY_CEILINGS, {
             "Seattle": 195, "San Diego": 215, "San Francisco": 215, "Portland": 235,
             "Austin": 255, "Houston": 255, "Minneapolis": 235, "New Orleans": 300,
@@ -2279,6 +2279,7 @@ class TestMonthSearch(InTempDir):
             def now(cls, tz=None):
                 return datetime(2026, 12, 8, 12, 0, tzinfo=tz or timezone.utc)
         m.datetime = FakeNow
+        m.PVU_SEARCH = True
         self.assertEqual(m.monthly_scan_credits(), 8 * 2 * 30, "7 searches a run plus the Provo-only search")
         m.PVU_SEARCH = False
         self.assertEqual(m.monthly_scan_credits(), 7 * 2 * 30)
@@ -2298,6 +2299,7 @@ class TestMonthSearch(InTempDir):
 
     def test_pvu_search_is_data_only_and_follows_twice_daily_mode(self):
         m = self.env(hour=9)
+        m.PVU_SEARCH = True
         m.PVU_SEARCH_PATH = os.path.join("history", "pvu-search.csv")
         seen = []
 
