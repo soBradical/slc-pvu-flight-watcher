@@ -171,6 +171,10 @@ item to that day's entry once it's done.
 ### Changed
 
 - **Shorter fare table:** it opens with your favorites plus 10 other fares instead of 25, or every deal and close fare if there are more than 10. "Show all" is now "Show 25 more", with a count and "Show fewer" (`DIRECT_ROWS`, `MORE_ROWS`). Picking a region still shows all of its fares. The 10-fare version went live on Dec 30. Why: the best fares sort to the top, and the long list pushed Recent alerts far down the page. A flat 10 would have hidden two of the 12 deals and close fares on Dec 31.
+- **Clearer deal cards:** they show how far a fare is below its usual price ("−34% vs usual · $94 below") instead of mixing that with the alert price ("−34% vs usual · $54 under", which read as $54 under usual). The yellow highlight on the biggest discount is gone, since it looked like the amber for Close; it stays on the deal count.
+- **"Alert price" everywhere:** replaces "alerts-at price" and "alerts at $X" on the site, the Guide and the README. The phone cards say "$54 under alert price". Recent alerts says "alerted price" for the price a deal had when it was sent, so the two aren't confused.
+- **Long layovers in "Almost there":** fares with a likely long layover say so, as they already did in the table. Why: Houston and Dallas looked like good near misses there, but their flights out took over 10 hours.
+- **Phone map prices:** on phones, a deal or close fare whose full label doesn't fit gets a small label with just its price. Why: at 375px, Denver, Houston and Honolulu had no price, and at 320px neither deal did. The narrowest phones can still miss one or two.
 
 ### Fixed
 
