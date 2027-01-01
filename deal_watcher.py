@@ -108,10 +108,12 @@ CARRY_ON_RETRY_DAYS = 1       # If the everywhere search can't price a carry-on,
 # San Juan, St. Thomas, Anchorage). Each has its own days and flight-out limit; a search's
 # results only add places the everywhere search didn't return. "" days turns one off.
 AREA_SCANS = {
-    "Mexico": {"area": "/m/0b90_r", "days": "Mon,Wed,Fri", "max_hours": 11},  # beach towns 5-9h with a stop
-    "Caribbean": {"area": "/m/0261m", "days": "Tue", "max_hours": 14},         # islands 8-11h+ with a stop
+    "Mexico": {"area": "/m/0b90_r", "days": "Tue,Sat", "max_hours": 11},      # beach towns 5-9h with a stop
+    "Caribbean": {"area": "/m/0261m", "days": "Mon,Wed,Fri", "max_hours": 14},  # islands 8-11h+ with a stop
     "Alaska": {"area": "/m/0hjy", "days": "Thu", "max_hours": 11},
 }
+HAWAII_ONCE_A_DAY = True          # Hawaii search on the day's first run only (30 credits a month instead of 60). Twice-daily
+                                  # mode searches it on every run. False = every run.
 AREA_SCANS_FROM = "2026-12-27"    # They start when SerpAPI credits renew (not enough to spare before then)
 # Twice-daily mode, for a month on the paid plan (1,000 searches until it renews Jan 8, 2027): the
 # region, one-month and Deals searches all run every day on both runs (morning and evening). On
@@ -135,7 +137,7 @@ SLOW_EXTRA_MIN = 240              # A flight out this much slower than the faste
 DEALS_SCAN_DAYS = "Mon,Wed,Fri"  # Google Flights Deals search
 LINK_SLACK_MIN = 180          # extra flight-length room for the flight back in Google Flights links
 DEALS_DEPARTURE = "SLC"       # Deals finds nothing when given two airports, so it searches from SLC only
-DEAL_CHECK_BUDGET = 30        # SerpAPI credits per billing period for checking alerted fares (3 per deal)
+DEAL_CHECK_BUDGET = 40        # SerpAPI credits per billing period for checking alerted fares (3 per deal)
 DEAL_CHECK_BUDGET_TWICE_DAILY = 60   # ...while twice-daily mode is on (was 100). Kept below the credits left to spare until Jan 8, so deal checks can't use up the scheduled scans' credits
 DEAL_CHECK_MAX_LAYOVER_MIN = 240  # A deal check prefers flights with no layover longer than this (or overnight)
 EXCEPTIONAL_DISCOUNT_PCT = 65 # A Deals fare this far below Google's usual price alerts even over its ceiling
@@ -922,12 +924,19 @@ def monthly_scan_credits() -> int:
         per_run += 1 if PVU_SEARCH else 0
         per_run += sum(1 for a in AREA_SCANS.values() if a["days"])
         return per_run * 2 * 30
-    per_week = 7 * 2 * 2 * len(TRIP_DURATIONS)  # 2 runs a day: everywhere + Hawaii
+    per_week = 7 * (2 + (1 if HAWAII_ONCE_A_DAY else 2)) * len(TRIP_DURATIONS)  # everywhere on 2 runs a day, plus Hawaii
     per_week += len(scan_days(DEALS_SCAN_DAYS))
     if area_scans_started():  # region searches only count once they've started (AREA_SCANS_FROM)
         per_week += sum(len(scan_days(a["days"])) for a in AREA_SCANS.values())
     per_week += 7 if f"{datetime.now(UTAH_TIME):%Y-%m-%d}" >= MONTH_SCAN_DAILY_FROM else len(scan_days(MONTH_SCAN_DAYS))
     return round(per_week * 30 / 7)
+
+
+def hawaii_scan_due(conn: sqlite3.Connection) -> bool:
+    """True unless Hawaii runs once a day (HAWAII_ONCE_A_DAY) and already ran today."""
+    if not HAWAII_ONCE_A_DAY or twice_daily_on():
+        return True
+    return conn.execute("SELECT 1 FROM seen_deals WHERE deal_key = ?", (once_key("hawaii-scan"),)).fetchone() is None
 
 
 def month_scan_key() -> str:
@@ -2586,7 +2595,7 @@ def recent_deal_checks(conn: sqlite3.Connection, limit: int = 30) -> dict:
 
 
 BOOKKEEPING_KEEP_DAYS = 45
-BOOKKEEPING_PREFIXES = ("deals-scan|", "area-scan|", "mexico-scan|", "month-scan|", "hub-scan|", "hub-credits|",
+BOOKKEEPING_PREFIXES = ("deals-scan|", "hawaii-scan|", "area-scan|", "mexico-scan|", "month-scan|", "hub-scan|", "hub-credits|",
                         "hubcheck|", "error|", "quota-empty|", "quota-warning|", "deal-credits|",
                         "rss-fail|", "rss|")
 
@@ -2676,7 +2685,7 @@ def search_schedule() -> dict:
     set in cron-job.org). Days are weekday names; "once" searches run on the first run of the day."""
     sched = {
         "general": {"days": "daily"},
-        "SLC-Hawaii": {"days": "daily"},
+        "SLC-Hawaii": {"days": "daily", **({"once": True} if HAWAII_ONCE_A_DAY and not twice_daily_on() else {})},
         "Month": {"days": MONTH_SCAN_DAYS, "daily_from": MONTH_SCAN_DAILY_FROM, "evenings": True},
         "Deals": {"days": DEALS_SCAN_DAYS, "once": True, "trial": True},
     }
@@ -2778,9 +2787,16 @@ def run(fixture: dict | None = None, save_fixture: str | None = None):
             bags_included = bool(SEARCH_BAGS)
             general_batch, general_bags = fetch_general(conn, dur)
             guarded("PVU search", run_pvu_search, conn, dur, general_batch)
-            hawaii_batch = safe_fetch(
-                "SLC-Hawaii", dur, departure_id="SLC", arrival_area_id="/m/03gh4", bags=SEARCH_BAGS, conn=conn
-            )
+            hawaii_batch = []
+            if hawaii_scan_due(conn):
+                hawaii_batch = safe_fetch(
+                    "SLC-Hawaii", dur, departure_id="SLC", arrival_area_id="/m/03gh4", bags=SEARCH_BAGS, conn=conn
+                )
+                if STATUS["searches"].get("SLC-Hawaii", {}).get("status") == "ok" and not DRY_RUN:
+                    remember_price(conn, once_key("hawaii-scan"), 0)
+            else:
+                print("Hawaii search skipped: already ran today.")
+                STATUS["searches"]["SLC-Hawaii"] = {"status": "skipped"}
             for d in hawaii_batch:
                 d["_departure"] = "SLC"  # this search only leaves from SLC
             month_batch = []
