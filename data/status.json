@@ -1,19 +1,15 @@
 {
  "schema": 1,
- "last_run": "2027-01-01T16:17:26+00:00",
- "credits_left": 213,
+ "last_run": "2027-01-01T18:47:18+00:00",
+ "credits_left": 210,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
  },
- "scan_credits_per_day": 16,
+ "scan_credits_per_day": 14,
  "out_of_credits": false,
  "searches": {
   "general": {
-   "status": "ok",
-   "results": 86
-  },
-  "PVU": {
    "status": "ok",
    "results": 87
   },
@@ -23,8 +19,8 @@
   },
   "Month": {
    "status": "ok",
-   "results": 87,
-   "month": 4
+   "results": 86,
+   "month": 5
   },
   "Mexico": {
    "status": "skipped"
@@ -132,18 +128,6 @@
    "twice_until": "2027-01-08"
   },
   "Alaska": {
-   "days": [
-    "Mon",
-    "Tue",
-    "Wed",
-    "Thu",
-    "Fri",
-    "Sat",
-    "Sun"
-   ],
-   "twice_until": "2027-01-08"
-  },
-  "PVU": {
    "days": [
     "Mon",
     "Tue",
@@ -330,16 +314,6 @@
    "city": "San Diego",
    "price": 178,
    "usual": 177
-  },
-  {
-   "city": "Las Vegas",
-   "price": 117,
-   "usual": 102
-  },
-  {
-   "city": "Austin",
-   "price": 253,
-   "usual": 252
   }
  ],
  "deal_checks": {
@@ -1908,6 +1882,18 @@
    57.053,
    -135.335
   ],
+  "Washington, D.C.|United States": [
+   38.907,
+   -77.037
+  ],
+  "Québec City|Canada": [
+   46.813,
+   -71.207
+  ],
+  "Baltimore|United States": [
+   39.291,
+   -76.61
+  ],
   "San Jose|United States": [
    37.339,
    -121.885
@@ -1920,17 +1906,13 @@
    35.469,
    -97.52
   ],
+  "Monterrey|Mexico": [
+   25.687,
+   -100.316
+  ],
   "St. George|United States": [
    37.097,
    -113.568
-  ],
-  "Loreto|Mexico": [
-   26.012,
-   -111.348
-  ],
-  "Bismarck|United States": [
-   46.804,
-   -100.788
   ],
   "Grand Forks|United States": [
    47.925,
@@ -2020,10 +2002,6 @@
    25.762,
    -80.192
   ],
-  "Washington, D.C.|United States": [
-   38.907,
-   -77.037
-  ],
   "Orlando|United States": [
    28.538,
    -81.379
@@ -2068,10 +2046,6 @@
    29.425,
    -98.495
   ],
-  "Québec City|Canada": [
-   46.813,
-   -71.207
-  ],
   "Tampa|United States": [
    27.952,
    -82.459
@@ -2107,10 +2081,6 @@
   "Santa Barbara|United States": [
    34.42,
    -119.699
-  ],
-  "Baltimore|United States": [
-   39.291,
-   -76.61
   ],
   "Pittsburgh|United States": [
    40.439,
@@ -2164,10 +2134,6 @@
    23.249,
    -106.411
   ],
-  "Monterrey|Mexico": [
-   25.687,
-   -100.316
-  ],
   "Rapid City|United States": [
    44.081,
    -103.231
@@ -2175,6 +2141,14 @@
   "San José del Cabo|Mexico": [
    23.142,
    -109.69
+  ],
+  "Loreto|Mexico": [
+   26.012,
+   -111.348
+  ],
+  "Bismarck|United States": [
+   46.804,
+   -100.788
   ]
  }
 }
