@@ -123,7 +123,12 @@ results behind these items. Move each item to that day's entry once it's done.
   | Alaska | 55 | 0 | 0 (closest: Anchorage $465 against $430) |
   | Provo only | 118 | Data only | 0 |
 
-- **Alert rules checked, none changed:**
+- **Any deal can alert again after 30 days:** new setting `RE_ALERT_ANY_DAYS` (30; 0 turns it off). Before,
+  a place had to drop to its last alerted price or lower, however long ago that was. The alert's title
+  then says "(last alert $351)". Why: Kauai alerted at $351 on Dec 2, so a later deal at $370 would have
+  sent nothing. Replayed on the scans from Nov 28 to Jan 1, it adds 1 alert to 15 (Portland $181); 14
+  days would add 3.
+- **Other alert rules checked, none changed:**
   - **Alert prices and the 10% drop rule:** the rule held back 15 places, mostly at their everyday
     price. The closest were Austin $229, Dallas $184, San Juan $384 and Saint Croix $274, all 8 to 9%
     under usual. In Canada only Montreal ($314 to $341) came near its $340; Toronto's cheapest was $602.
@@ -144,6 +149,16 @@ results behind these items. Move each item to that day's entry once it's done.
   the alerted price now says "Below alerted price" if it is lower, "Near alerted price" if it is higher
   and "Back to alerted price" only if it is the same. Before, all three said "Back to alerted price".
   Why: Denver was $132 against an alerted $135, so it said that beside "$3 lower".
+- **Expired alerts show how much higher the fare is:** "Expired · ▲ $45" instead of "Expired · Normal
+  price". "Normal price" stays only when the fare isn't higher than the alerted price. Why: San Diego
+  was $178 against an alerted $133, and the row didn't say it had gone up.
+- **The green "under" amount in Recent alerts counts from the alert price that day:** it counted from the
+  fixed maximum and left out the 10% under usual rule. San Diego's $133 said "$82 under" ($215) when
+  its alert price was $159. Places capped by the fixed maximum don't change.
+- **Small changes look small in the "Since alert" charts:** each chart now covers at least 20% of the
+  alerted price. Why: Akron going from $207 to $208 looked like a big jump.
+- **"Since alert" and Today use the same price:** both now use the latest scan. Why: on phones Kauai said
+  "Up $128" (the day's cheapest scan, $479) under "▲ $287" (the latest, $638).
 
 ## 2026-12-31
 
