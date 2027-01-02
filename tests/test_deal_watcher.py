@@ -251,7 +251,8 @@ class TestCeilingsAndFees(unittest.TestCase):
             "Fort Lauderdale": 300, "Pensacola": 300})
         self.assertEqual(len(shipped.CALENDAR_SWEEP), 33)
         self.assertFalse(hasattr(shipped, "HUB_SCAN_DAYS"), "hub scan removed Dec 5")
-        self.assertEqual((shipped.DEALS_MIN_NIGHTS, shipped.DEALS_MAX_NIGHTS, shipped.RE_ALERT_AFTER_DAYS), (5, 10, 14))
+        self.assertEqual((shipped.DEALS_MIN_NIGHTS, shipped.DEALS_MAX_NIGHTS, shipped.RE_ALERT_AFTER_DAYS,
+                          shipped.RE_ALERT_ANY_DAYS), (5, 10, 14, 30))
 
     def test_shipped_ceilings(self):
         """The ceilings approved on Nov 29, 2026 (load() pins test values, so read the file as shipped)."""
@@ -778,6 +779,28 @@ class TestDealCheckOnAlerts(InTempDir):
         self.assertIn("(back at $150 or less)", self.pushes[0][0])
         self.quiet(m.run)
         self.assertEqual(len(self.pushes), 1, "the clock restarts")
+
+    def test_any_deal_alerts_again_after_30_days(self):
+        m = self.env(price=180, alert_price=215)
+        conn = m.init_db()
+
+        def last_alert(days):
+            conn.execute("INSERT OR REPLACE INTO seen_deals VALUES ('SLC/PVU|Dallas', 150, ?)",
+                         ((datetime.now(timezone.utc) - timedelta(days=days)).isoformat(),))
+            conn.commit()
+
+        last_alert(29)
+        self.quiet(m.run)
+        self.assertEqual(self.pushes, [], "29 days and over the last alert's $150")
+        last_alert(31)
+        m.RE_ALERT_ANY_DAYS = 0
+        self.quiet(m.run)
+        self.assertEqual(self.pushes, [], "0 turns it off")
+        m.RE_ALERT_ANY_DAYS = 30
+        self.quiet(m.run)
+        conn.close()
+        self.assertEqual(len(self.pushes), 1)
+        self.assertIn("(last alert $150)", self.pushes[0][0])
 
     def test_one_alert_per_destination_whatever_the_dates(self):
         m = self.env(price=150)
