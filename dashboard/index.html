@@ -2479,7 +2479,8 @@ function alertNow(a, row, status) {
 // How the cheapest fare to this place has moved since the alert went out. Same basis as the Today column:
 // the cheapest fare for any dates, one number per Utah day. Phrases come from the real series.
 // fromIso: where the line starts, the first alert for this place when later alerts were folded into the same row.
-function sinceInfo(a, city, rows, now, fromIso) {
+// row: the fare in the Today column. It stands for its day, so the phrase and the dot agree with that column.
+function sinceInfo(a, city, rows, now, fromIso, row) {
   const P = a.price, sentDay = utahDay(fromIso || a.sent_at), sd = fmtDay(sentDay);
   const days = Math.max(1, dayNum(utahDay(Date.now())) - dayNum(sentDay));
   const by = new Map();
@@ -2488,6 +2489,7 @@ function sinceInfo(a, city, rows, now, fromIso) {
     if (r.city !== city && city.split(" / ")[0] !== r.city) continue;
     if (!by.has(r.day) || r.total < by.get(r.day)) by.set(r.day, r.total);
   }
+  if (row && by.has(row.day)) by.set(row.day, row.total);
   const pts = [...by.entries()].sort((x, y) => (x[0] < y[0] ? -1 : 1));
   const out = { P, pts, state: now, chart: false, muted: false, short: "", long: "" };
   if (!pts.length) return Object.assign(out, { muted: true, short: "No price history yet", long: "No price history yet", aria: "No price history yet" });
@@ -2506,7 +2508,9 @@ function sinceInfo(a, city, rows, now, fromIso) {
 // 140×36 line of the daily cheapest fare (the same smooth, no-overshoot curve as the other charts), with a dashed line at the alerted price and a dot at the latest day.
 function sparkSvg(info) {
   const W = 140, H = 36, padX = 5, padY = 6, pts = info.pts, P = info.P;
-  const v = pts.map(p => p[1]).concat(P), lo = Math.min(...v), hi = Math.max(...v);
+  const v = pts.map(p => p[1]).concat(P);
+  // The height covers at least 20% of the alerted price, so a $1 change doesn't look like a jump.
+  const mid = (Math.min(...v) + Math.max(...v)) / 2, half = Math.max(Math.max(...v) - Math.min(...v), P * 0.2) / 2, lo = mid - half, hi = mid + half;
   const y = x => hi === lo ? H / 2 : padY + (hi - x) / (hi - lo) * (H - 2 * padY);
   const d0 = dayNum(pts[0][0]), span = Math.max(1, dayNum(pts[pts.length - 1][0]) - d0);
   const X = d => padX + (dayNum(d) - d0) / span * (W - 2 * padX);
@@ -2532,18 +2536,24 @@ function todayCell(a, row, seen, status) {
       ? (diff <= 0 ? el("div", { class: "t2 deal", text: diff < 0 ? `▼ ${money(-diff)} lower` : "● Deal now" })
                    : el("div", { class: "t2 up", text: `▲ ${money(diff)} higher` }))
     : kind === "close" ? el("div", { class: "t2 close", text: diff > 0 ? `▲ ${money(diff)} higher` : "Close now" })
-    : kind === "usual" ? el("div", { class: "t2 over", text: "Expired · Normal price" })
+    : kind === "usual" && diff <= 0 ? el("div", { class: "t2 over", text: "Expired · Normal price" })   // not higher, but no longer under its usual price
     : el("div", { class: "t2 over", text: diff > 0 ? `Expired · ▲ ${money(diff)}` : "Expired · Over" }));
   td.append(el("div", { class: "t3" }, el("span", { class: "mono", text: fmtTrip(row.start_date, row.end_date) })));
   return td;
 }
-function alertStatusText(a, seen) {
-  const gap = a.price - seen.ceil;
+// The alert price on the day it was sent: the fixed price, or 10% under that day's usual when that is lower.
+// An alert from before the 10% rule can be over that line; it is compared with the fixed price it was sent under.
+function sentLine(a, seen, usual, status) {
+  const line = usual ? Math.min(seen.ceil, Math.floor(usual * (100 - (status?.alert_min_drop_pct ?? 10)) / 100 + 1e-9)) : seen.ceil;
+  return a.price <= line ? line : seen.ceil;
+}
+function alertStatusText(a, seen, line) {
+  const gap = a.price - line;
   if (gap <= 0) return Math.round(-gap) <= 0 ? "At price" : `${money(-gap)} under`;
   return gap <= seen.ceil * CLOSE_PCT ? `Close · ${money(gap)} over` : `Over · ${money(gap)}`;
 }
-function alertStatusBadge(a, seen) {
-  const gap = a.price - seen.ceil;
+function alertStatusBadge(a, seen, line) {
+  const gap = a.price - line;
   if (gap <= 0) return badge("good", Math.round(-gap) <= 0 ? "At price" : `${money(-gap)} under`);
   if (gap <= seen.ceil * CLOSE_PCT) return badge("warning", `Close · ${money(gap)} over`);
   return badge("over", `Over · ${money(gap)}`);
@@ -2598,13 +2608,14 @@ function renderAlerts(status, direct = [], rows = [], family = 1) {
     const region = seen ? regionOf(seen, status) : null;
     const ageDays = dayNum(utahDay(Date.now())) - dayNum(utahDay(a.sent_at));
     const ago = ageDays <= 0 ? "today" : ageDays === 1 ? "yesterday" : `${ageDays} days ago`;
-    const info = sinceInfo(a, city, rows, now, first);
+    const info = sinceInfo(a, city, rows, now, first, row);
     // Without 7 days of our own history before the alert, a Deals fare uses Google's usual price, as in the fare table.
     const google = !usual && Number(seen?.usual_price) > 0 ? Number(seen.usual_price) : null;
     const base = usual || google, pct = base ? Math.round((a.price / base - 1) * 100) : null;
-    const underText = seen ? alertStatusText(a, seen) : null;
+    const line = seen ? sentLine(a, seen, usual, status) : null;
+    const underText = seen ? alertStatusText(a, seen, line) : null;
     const cueNodes = [];
-    if (seen) cueNodes.push(alertStatusBadge(a, seen));
+    if (seen) cueNodes.push(alertStatusBadge(a, seen, line));
     const vsNode = () => el("span", { class: "vs-inline" }, el("span", { class: "vs-n", text: signedPct(pct) }), el("span", { class: "vs-w", text: "vs usual" }));
     const tripDates = seen ? fmtTrip(seen.start_date, seen.end_date) : null;
     const usualNote = usual ? `Usual ${money(usual)} (median of ${days} days before alert)`
