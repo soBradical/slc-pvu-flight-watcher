@@ -2613,6 +2613,13 @@ function renderAlerts(status, direct = [], rows = [], family = 1) {
     const google = !usual && Number(seen?.usual_price) > 0 ? Number(seen.usual_price) : null;
     const base = usual || google, pct = base ? Math.round((a.price / base - 1) * 100) : null;
     const line = seen ? sentLine(a, seen, usual, status) : null;
+    // An expired alert says so when its alert price has since moved (by more than 5%): a fare can be about
+    // the same as when it was sent and still not be a deal any more.
+    if (now === "gone" && row && line && Math.abs(alertAt(row, status) / line - 1) > 0.05) {
+      const t = `Alert price now ${money(alertAt(row, status))}`;
+      info.short = info.long = t;
+      info.aria = `Expired. ${t}, was ${money(line)}. Today ${money(row.total)}, alerted at ${money(a.price)}.`;
+    }
     const underText = seen ? alertStatusText(a, seen, line) : null;
     const cueNodes = [];
     if (seen) cueNodes.push(alertStatusBadge(a, seen, line));
