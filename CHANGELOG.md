@@ -157,6 +157,10 @@ results behind these items. Move each item to that day's entry once it's done.
   its alert price was $159. Places capped by the fixed maximum don't change.
 - **Small changes look small in the "Since alert" charts:** each chart now covers at least 20% of the
   alerted price. Why: Akron going from $207 to $208 looked like a big jump.
+- **Expired alerts say when the alert price has changed:** "Alert price now $186" replaces "Expired" under
+  the chart if it moved by more than 5%. Why: Akron was $207 when alerted and $208 today, which didn't
+  explain why it had expired. Its alert price had dropped from $270 to $186, because $207 became its
+  usual price.
 - **"Since alert" and Today use the same price:** both now use the latest scan. Why: on phones Kauai said
   "Up $128" (the day's cheapest scan, $479) under "▲ $287" (the latest, $638).
 
