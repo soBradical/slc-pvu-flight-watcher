@@ -97,6 +97,8 @@ ALERT_MIN_DROP_PCT = 10
 USUAL_DAYS = 30               # "Usual" = median of the cheapest fare per day over the 30 days before today
 USUAL_MIN_DAYS = 7            # ...with at least this many days of data
 RE_ALERT_AFTER_DAYS = 14      # ...or, after this many days, if it's back at (or under) the last alert's price
+RE_ALERT_ANY_DAYS = 30        # ...or, after this many days, at any price that passes the alert rules, so one very low
+                              # price doesn't keep a place quiet for months. 0 turns this off.
 LOW_QUOTA_WARN = 20           # Push a warning (once a month) when SerpAPI credits left drop below this
 CARRY_ON_RETRY_DAYS = 1       # If the everywhere search can't price a carry-on, use fee estimates this many days
 # Which Utah weekdays the occasional searches run, on that day's first run (1 credit each).
@@ -1927,7 +1929,7 @@ def process_destinations(
             continue
 
         # One alert per destination: a fare re-alerts only when it drops $25 below the last
-        # one, whatever its dates. Keys with dates (before Nov 30, 2026) still count.
+        # one, whatever its dates, or after a while (RE_ALERT_AFTER_DAYS, RE_ALERT_ANY_DAYS). Keys with dates (before Nov 30, 2026) still count.
         deal_key = f"{origin_label}|{city}"
         trip_key = f"{origin_label}|{city}|{start_date}|{end_date}"
         row = conn.execute(
@@ -1939,7 +1941,8 @@ def process_destinations(
         if row is not None and row[1]:
             try:
                 age = datetime.now(timezone.utc) - datetime.fromisoformat(row[1])
-                stale = age >= timedelta(days=RE_ALERT_AFTER_DAYS) and effective_price <= row[0]
+                stale = ((age >= timedelta(days=RE_ALERT_AFTER_DAYS) and effective_price <= row[0])
+                         or (RE_ALERT_ANY_DAYS > 0 and age >= timedelta(days=RE_ALERT_ANY_DAYS)))
             except ValueError:
                 pass
         seen_prices = [row[0]] if row is not None else []
@@ -1968,7 +1971,9 @@ def process_destinations(
         code_label = f" ({airport_code})" if airport_code else ""
         drop_note = ""
         if row:
-            if effective_price > row[0] - RE_ALERT_DROP:
+            if effective_price > row[0]:
+                drop_note = f" (last alert ${row[0]})"
+            elif effective_price > row[0] - RE_ALERT_DROP:
                 drop_note = f" (back at ${row[0]} or less)"
             else:
                 drop_note = f" (down from ${row[0]})"
