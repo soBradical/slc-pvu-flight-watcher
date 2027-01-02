@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "last_run": "2027-01-02T18:47:18+00:00",
- "credits_left": 189,
+ "last_run": "2027-01-02T21:47:19+00:00",
+ "credits_left": 187,
  "plan": {
   "searches_per_month": 1000,
   "renews": "2027-01-08"
@@ -284,18 +284,18 @@
  "alert_min_drop_pct": 10,
  "not_a_drop": [
   {
-   "city": "Las Vegas",
-   "price": 103,
-   "usual": 102
-  },
-  {
    "city": "San Diego",
    "price": 178,
    "usual": 177
   },
   {
+   "city": "Las Vegas",
+   "price": 112,
+   "usual": 102
+  },
+  {
    "city": "Phoenix",
-   "price": 123,
+   "price": 122,
    "usual": 120
   },
   {
